@@ -1,0 +1,40 @@
+export const names = ['伊芙', '祁川']
+export const presets = [
+  {
+    build:0, waistFit:0, volume:.32, pose:'idle', gender: 0, age: .097, weight: .433, height: .66, muscle: .36, proportions: .88,
+    cupSize: .56, firmness: .64, asian: .39, caucasian: .52, african: .09,
+    skin: 'young_caucasian_female2', skinTint: '#fff7f5', eyes: 'brownlight',
+    eyebrows: 'eyebrow002', eyebrowColor: '#4f2c24', eyelashes: 'eyelashes04',
+    hair: 'long01', hairColor: '#4d3029', clothes: ['top_crop','bottom_jeans','shoes05'],
+    topColor:'#e8d9cc', bottomColor:'#6583a3',
+    detail: { earSize:0,
+      headHeart: .49, headOval: .34, faceFat: -.29, headWidth: -.13, headHeight: -.11,
+      jaw: -.52, chinWidth: -.48, chinHeight: .03, cheekBones: .23, cheekVolume: .075,
+      eyeSize: .34, eyeOpening: -.005, eyeSpacing: -.02, eyeTilt: .19,
+      eyeBags: -.26, browAngle: .02, browHeight: .25, browDepth: -.12,
+      noseWidth: -.54, noseLength: -.12, noseBridge: -.1, noseDepth: .08,
+      noseTip: .18, noseTipWidth: -.14, nostrils: -.16,
+      mouthWidth: -.09, upperLip: .29, lowerLip: .34, mouthHeight: .015,
+      mouthCorners: .247, cupidsBow: .26, mouthDepth: .11,
+      neckWidth: -.09, neckLength: .13, waist: -.2, hips: .14,
+    }
+  },
+  {
+    build:0, waistFit:0, volume:.45, pose:'idle', taper:.76, gender: 1, age: .122, weight: .45, height: .68, muscle: .61, proportions: .94,
+    asian: .5, caucasian: .44, african: .06,
+    skin: 'young_caucasian_male2', skinTint: '#f7ede8', eyes: 'brown',
+    eyebrows: 'eyebrow012', eyebrowColor: '#241b19', eyelashes: 'eyelashes01',
+    hair: 'short04', hairColor: '#231c20', clothes: ['top_shirt','bottom_wash','shoes03'],
+    topColor:'#1e1d25', bottomColor:'#414253',
+    detail: { earSize:0,
+      headOval: .08, headWidth: -.145, headHeight: -.11, faceFat: -.27, jaw: -.085,
+      chinWidth: -.17, chinHeight: -.1, chinProminence: .18, cheekBones: .29,
+      eyeSize: .22, eyeTilt: .19, eyeOpening: -.04, eyeSpacing: -.04, eyeBags: -.32,
+      browAngle: .09, browHeight: -.22, browDepth: .13,
+      noseWidth: -.45, noseBridge: .03, noseLength: -.07, noseDepth: .13,
+      noseTip: .03, noseTipWidth: -.19, nostrils: -.19, mouthWidth: -.09,
+      upperLip: .09, lowerLip: .14, mouthCorners: .18, cupidsBow: .07,
+      neckWidth: -.11, shoulders: -.01, vShape: .16, waist: -.08,
+    }
+  },
+]

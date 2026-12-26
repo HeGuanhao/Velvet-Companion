@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8"><title>绮遇 · 衣柜缩略图</title><base href="/"><link rel="icon" href="/velvet.svg">
+<style>body{margin:0}canvas{width:224px;height:224px;display:block}</style>
+<canvas></canvas><script type=module>
+import * as T from 'three'
+import {studio} from '/src/studio.js'
+import {restoreLining} from '/src/fit.js'
+import {presets} from '/src/looks.js'
+import {hair,tops,bottoms,shoes} from '/src/catalog.js'
+const canvas=document.querySelector('canvas')
+const {actors,renderer,scene,camera}=await studio(canvas)
+renderer.setPixelRatio(1)
+renderer.setSize(336,336,false)
+const results={}
+for(const [i,a] of actors.entries()){
+  actors.forEach(b=>{b.root.visible=b===a;b.shadow.forEach(s=>s.visible=false)})
+  for(const [key] of hair[i]){
+    await a.dress({...presets[i],hair:key})
+    a.root.rotation.y=({flow_tail:1.07,flow_mid:.18,flow_37:.46,flow_crop:-.24,flow_back:.77,
+      flow_glam:-.29,flow_lob:.44,ponytail01:-1.04,rehmanpolanski_hair_bun_brown:1.16})[key]??(i?.32:-.36)
+    a.pose()
+    camera.fov=18
+    const long=['flow_tail','flow_glam','flow_lob','long01','culturalibre_hair_01','ponytail01'].includes(key)
+    camera.position.set(0,a.eyeY-(long?.058:.03),long?1.5:1.19)
+    camera.updateProjectionMatrix()
+    renderer.render(scene,camera)
+    results['hair-'+i+'-'+key]=canvas.toDataURL('image/webp',.937).split(',')[1]
+  }
+  for (const [slot,list] of [tops[i],bottoms[i],i?[]:shoes].entries()){
+    for (const [key,,color] of list){
+      const config=structuredClone(presets[i])
+      config.clothes[slot]=key
+      if(slot===0)config.topColor=color
+      if(slot===1)config.bottomColor=color
+      await a.dress(config)
+      if(slot===1)restoreLining(a)
+      const m=slot===2?a.footwear:a.root.getObjectByName('clothes-'+key)
+      const prior=a.root.children.filter(c=>c.visible)
+      for(const c of prior)c.visible=(c===m)
+      a.jewelry.lobes.visible=a.jewelry.pendant.visible=false
+      a.root.rotation.y=slot===2?.75:-.19
+      a.pose()
+      for(const c of prior)c.visible=(c===m)
+      const bbox=new T.Box3(),p=new T.Vector3()
+      for(const v of new Set(m.geometry.index.array)){
+        m.getVertexPosition(v,p).applyMatrix4(m.matrixWorld)
+        bbox.expandByPoint(p)
+      }
+      const center=bbox.getCenter(new T.Vector3()),size=bbox.getSize(p)
+      const span=Math.max(size.x,size.y)*1.16
+      camera.fov=15
+      camera.position.copy(center)
+      camera.position.z+=span/(2*Math.tan(Math.PI/24))
+      if(slot===2)camera.position.y+=.36
+      camera.lookAt(center)
+      camera.updateProjectionMatrix()
+      renderer.render(scene,camera)
+      results[key]=canvas.toDataURL('image/webp',.937).split(',')[1]
+      for(const c of prior)c.visible=true
+      camera.rotation.set(0,0,0)
+    }
+  }
+}
+window.done=Object.keys(results).length
+const a=document.createElement('a')
+a.href=URL.createObjectURL(new Blob([JSON.stringify(results)],{type:'application/json'}))
+a.download='thumbs.json'
+a.textContent='导出衣柜缩略图'
+document.body.append(a)
+</script>

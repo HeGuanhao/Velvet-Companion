@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>绮遇 · Velvet</title>
+  <defs>
+    <radialGradient id="lacquer" cx=".23" cy="0" r="1.16">
+      <stop stop-color="#ee7989"/><stop offset=".22" stop-color="#c34868"/>
+      <stop offset=".51" stop-color="#8f1e46"/><stop offset=".8" stop-color="#4c0d31"/>
+      <stop offset="1" stop-color="#230e25"/>
+    </radialGradient>
+    <linearGradient id="rim" x1=".24" y1="0" x2=".82" y2="1">
+      <stop stop-color="#fff1c7"/><stop offset=".23" stop-color="#fd99a2"/>
+      <stop offset=".51" stop-color="#76303e"/><stop offset=".83" stop-color="#dd8f74"/>
+      <stop offset="1" stop-color="#812839"/>
+    </linearGradient>
+    <linearGradient id="satin" x1=".73" y1=".06" x2=".1" y2=".98">
+      <stop stop-color="#b7624e"/><stop offset=".13" stop-color="#ffe9c8"/>
+      <stop offset=".28" stop-color="#fff8e7"/><stop offset=".43" stop-color="#ffcba8"/>
+      <stop offset=".66" stop-color="#b15350"/><stop offset=".84" stop-color="#fff1c7"/>
+      <stop offset="1" stop-color="#e99979"/>
+    </linearGradient>
+    <linearGradient id="pearl" x1="0" y1=".32" x2=".9" y2=".71">
+      <stop stop-color="#ffd2ad"/><stop offset=".23" stop-color="#fff3d4"/>
+      <stop offset=".47" stop-color="#fffde9"/><stop offset=".84" stop-color="#fcb68e"/>
+      <stop offset="1" stop-color="#cd7363"/>
+    </linearGradient>
+    <linearGradient id="silk" x1=".04" y1=".1" x2=".94" y2=".67">
+      <stop stop-color="#a63a55"/><stop offset=".44" stop-color="#de6b78"/>
+      <stop offset=".82" stop-color="#ffa486"/><stop offset="1" stop-color="#81344f"/>
+    </linearGradient>
+    <path id="base" d="M256 9C455 9 503 57 503 256S455 503 256 503 9 455 9 256 57 9 256 9Z"/>
+    <clipPath id="clip"><use href="#base"/></clipPath>
+    <g id="ribbon">
+      <path d="M218 399C275 355 308 147 402 118C435 108 450 129 441 151C421 140 397 155 374 194C334 260 305 362 253 395C242 402 230 403 218 399Z" fill="url(#satin)" stroke="#ffc79f" stroke-width="2"/>
+      <path d="M222 396C274 353 315 226 353 181C317 240 302 314 257 373Z" fill="#8c3040" opacity=".72"/>
+      <path d="M72 158C90 119 146 111 189 146C235 183 249 292 274 329L248 374L226 366C198 296 180 229 152 184C129 148 102 151 72 158Z" fill="url(#pearl)"/>
+      <path d="M112 130C180 119 199 196 226 272C246 331 260 348 284 347C270 373 247 397 218 399C192 341 166 232 138 180C119 147 97 146 72 158C81 143 93 134 112 130Z" fill="url(#silk)" stroke="#ffcd99" stroke-width="2.4"/>
+      <path d="M76 156C146 92 175 213 200 287C217 337 232 371 256 372C244 391 228 399 218 399C208 340 159 142 101 147Z" fill="url(#pearl)"/>
+      <g transform="translate(32 23) scale(.85)"><path d="M298 119C304 161 316 173 352 180C315 187 305 201 298 244C291 201 281 187 244 180C280 173 292 161 298 119Z" fill="#fff6cf"/>
+      <path d="M298 135L304 179L298 228L292 179Z" fill="#fff"/></g>
+    </g>
+  </defs>
+  <use href="#base" fill="url(#lacquer)" stroke="url(#rim)" stroke-width="5"/>
+  <g clip-path="url(#clip)">
+    <path d="M-20 389Q166 519 360 403Q547 289 557 129L531 550H-10Z" fill="#741038" opacity=".39"/>
+    <path d="M-4 342Q88 33 467 67L431 -21H-3Z" fill="#fff2df" opacity=".085"/>
+    <path d="M-26 379C55 97 310 6 535 85" fill="none" stroke="#fcc097" stroke-width="1.7" opacity=".39"/>
+    <path d="M-26 412C154 579 513 360 534 175" fill="none" stroke="#fa9d8e" stroke-width="1.7" opacity=".27"/>
+  </g>
+  <use href="#base" transform="translate(17 17) scale(.934)" fill="none" stroke="url(#rim)" stroke-width="2" opacity=".76"/>
+  <use href="#ribbon" transform="translate(1 12)" style="filter:brightness(0)" opacity=".21"/>
+  <use href="#ribbon"/>
+  <path fill="#ffdcaf" d="M242 83Q244 108 263 111Q244 115 242 139Q239 115 221 111Q239 108 242 83ZM359 299Q361 317 377 320Q361 323 359 342Q357 323 341 320Q357 317 359 299Z"/>
+</svg>

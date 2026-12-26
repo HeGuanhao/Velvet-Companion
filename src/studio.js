@@ -1,0 +1,183 @@
+import * as T from 'three'
+import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
+import {poseFor,gestureAt} from './poses.js'
+import {loadActors} from './actors.js'
+
+export async function studio(canvas,looks,recovering=false){
+ const native=!!window.chrome?.webview
+ const density=native?Math.min(devicePixelRatio,1.38):Math.min(Math.max(devicePixelRatio,1.4),1.75)
+ const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true})
+ const scene=new T.Scene()
+ renderer.shadowMap.enabled=true
+ renderer.shadowMap.type=T.PCFShadowMap
+ let lighting
+ function bakeLighting(){
+   const pmrem=new T.PMREMGenerator(renderer),room=new RoomEnvironment()
+   lighting?.dispose()
+   lighting=pmrem.fromScene(room,.04)
+   scene.environment=lighting.texture
+   scene.environmentIntensity=.28
+   pmrem.dispose()
+   room.dispose()
+ }
+ bakeLighting()
+ const camera=new T.PerspectiveCamera(19,1,.02,30)
+ const sun=(color,intensity,x,y,z)=>{
+   const l=new T.DirectionalLight(color,intensity)
+   l.position.set(x,y,z)
+   scene.add(l)
+   return l
+ }
+ scene.add(new T.HemisphereLight(0xfff5f0,0xffccbc,.54))
+ const key=sun(0xfff6f2,1.97,-4,5,4)
+ key.target.position.y=1.15
+ scene.add(key.target)
+ key.castShadow=true
+ key.shadow.mapSize.setScalar(recovering||native?1024:1536)
+ canvas.addEventListener('webglcontextrestored',()=>{
+   recovering=true
+   key.shadow.map?.dispose()
+   key.shadow.map=null
+   key.shadow.mapSize.setScalar(1024)
+   bakeLighting()
+ })
+ Object.assign(key.shadow.camera,{left:-1.25,right:1.25,top:1.2,bottom:-1.2,near:.2,far:12})
+ key.shadow.intensity=.55
+ key.shadow.normalBias=.002
+ key.shadow.bias=-.00015
+ key.shadow.radius=3.5
+ sun(0xebefff,.62,3,1,4)
+ sun(0xffe6c8,3.2,2,4,-4)
+ sun(0xffdfcf,1.38,-3,2,-3)
+ const actors=await loadActors(looks)
+ let pet=false
+ const brush=document.createElement('canvas')
+ brush.width=brush.height=128
+ const ctx=brush.getContext('2d')
+ const shade=ctx.createRadialGradient(64,64,0,64,64,64)
+ shade.addColorStop(0,'rgba(48,22,22,.83)')
+ shade.addColorStop(.38,'rgba(52,28,26,.52)')
+ shade.addColorStop(.69,'rgba(52,28,26,.106)')
+ shade.addColorStop(1,'rgba(52,28,26,0)')
+ ctx.fillStyle=shade
+ ctx.fillRect(0,0,128,128)
+ const map=new T.CanvasTexture(brush)
+ const plane=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2)
+ function footprint() {
+   const s=new T.Mesh(plane,new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
+   scene.add(s)
+   return s
+ }
+ const direction=new T.Vector3(),base=new T.Vector3(),q=new T.Quaternion(),inverse=new T.Quaternion()
+ // Follow each sole in world space. A raised toe should not leave a dark
+ // contact patch behind the heel when the avatar sits down or turns away.
+ function ground(a,seated,feet){
+   const s=a.male?1:.864, diffuse=a.shadow[0]
+   diffuse.position.set(a.root.position.x,-.021,a.root.position.z)
+   diffuse.scale.set(seated?.89:.94,1,seated?.86:.71)
+   diffuse.material.opacity=feet?.24:seated?.8:.48
+   for(const [i,joint] of ['LeftFoot','RightFoot'].entries()){
+     const bone=a.bones[joint]
+     bone.getWorldPosition(base)
+     bone.getWorldQuaternion(q).multiply(inverse.copy(a.rest[joint].w).invert())
+     direction.set(0,0,1).applyQuaternion(q)
+     const yaw=Math.atan2(direction.x,direction.z)
+     for(let end=0;end<2;end++){
+       const patch=a.shadow[1+2*i+end]
+       const p=patch.position.set(0,-.084*s,(end?.144:-.004)*s).applyQuaternion(q).add(base)
+       const lift=T.MathUtils.smoothstep(p.y,.005,.14)
+       patch.rotation.y=yaw
+       patch.scale.set((end?.244:.209)*s,1,(end?.34:.31)*s)
+       patch.material.opacity=(end?.94:.83)*(1-.94*lift)
+       p.y=Math.min(p.y-.003,base.y-.085*s)
+     }
+   }
+ }
+ actors.forEach(a=>{
+   scene.add(a.root)
+   a.shadow=Array.from({length:5},footprint)
+ })
+ function draw(view='full',rotate=0,time=0,active=-1){
+   const eyeView=view==='eyes'&&active>=0,portrait=view==='face'||eyeView, h=canvas.clientHeight,w=canvas.clientWidth, ar=w/h
+   if(w<1||h<1||renderer.getContext().isContextLost())return 0
+   // Allocate the resized buffer once, including when switching into pet
+   // mode. Limit MSAA cost on high-DPI screens and after device resets.
+   const ratio=Math.min(recovering?1:pet?1.15:density,Math.sqrt((recovering?1350000:2304000)/(w*h)))
+   if(Math.floor(w*ratio)!==canvas.width || Math.floor(h*ratio)!==canvas.height)
+     renderer.setDrawingBufferSize(w,h,ratio)
+   camera.aspect=ar
+   const pair=active<0, M=active===1,feet=!pair&&view==='feet'
+   const widePair=pair&&actors.some(a=>poseFor(a.config).seated)
+   const offset=portrait?.233:view==='half'?.302:widePair?.49:.344
+   const half=view==='half', seated=!pair&&poseFor(actors[active].config).seated
+   const sittingAngle=seated?(M?-.37:/pencil|shorts/.test(actors[active].config.clothes[1])?-.49:.025)+rotate:0
+   const action=seated&&gestureAt(actors[active],time)
+   const spinRoom=action?.id==='spin'?T.MathUtils.smoothstep(Math.min(action.t,1-action.t),0,.115):0
+   const waveRoom=action?.id==='wave'?Math.sin(Math.PI*action.blend):0
+   const feetSpace=Math.max(1.59*spinRoom,.93+.51*Math.abs(Math.sin(sittingAngle))+.12*waveRoom)
+   const frame=eyeView?Math.max(.143,.207/ar):portrait?Math.max(pair ? .51:.505,(pair ? .87:.34)/ar):half?Math.max(.946,(pair ? 1.34:.64)/ar):Math.max(seated?(M?1.52:1.42):pet?1.98:!pair&&!M?1.87:2.04,(pair?(widePair?2.16:1.56):seated?feetSpace:1.12)/ar)
+   camera.fov=portrait?15:19
+   const mid = eyeView?1.55:portrait?(pair?1.459:1.479):half?1.285:seated?(pet?frame/2-.216-.125*spinRoom:.467):pet?frame/2-.12:!pair&&!M ? .82:.895
+   const distance=frame/(2*Math.tan(T.MathUtils.degToRad(camera.fov*.5)))
+   const tilt=!portrait&&!half&&seated?.242:0
+   camera.position.set(0,mid+Math.sin(tilt)*distance,Math.cos(tilt)*distance+(portrait ? .1:0))
+   camera.rotation.x=-tilt
+   camera.updateProjectionMatrix()
+   for(const [i,a] of actors.entries()){
+     a.root.visible=pair||i===active
+     for(const s of a.shadow)s.visible=a.root.visible&&!pet&&!portrait&&!half
+     if(!a.root.visible)continue
+     a.root.position.set(pair?(i?1:-1)*offset:0,portrait?1.55-a.eyeY:half?1.585-a.eyeY:0,0)
+     const pose=poseFor(a.config),g=gestureAt(a,time)
+     const spin=g?.id==='spin'?2*Math.PI*g.t*g.t*(3-2*g.t):0
+     a.root.rotation.y=(i?-.19:.205)+rotate+pose.turn+spin
+     if(pose.seated&&/pencil|shorts/.test(a.config.clothes[1]))a.root.rotation.y-=.515
+     if(pose.seated&&pair&&!portrait&&!half)a.root.rotation.y+=i?.58:-.31
+     if(pose.seated&&!portrait&&!half){
+       a.root.position.x-=.370*Math.sin(a.root.rotation.y)
+       a.root.position.z=-.355*Math.cos(a.root.rotation.y)
+     }
+     a.pose(time)
+     if(pose.seated&&!portrait&&!half){
+       a.root.position.y=a.seat.height-a.rest.Hips.point.y
+       a.root.updateMatrixWorld(true)
+     }
+     a.footwear.visible=!portrait&&!half
+     a.hair.visible=!!a.config.hair&&!feet
+     a.detailMesh.mesh.visible=!feet
+     if(portrait || half){
+       const head=a.bones.Head.getWorldPosition(new T.Vector3())
+       a.root.position.y+=(portrait?1.55:1.585)-head.y-(a.eyeY-a.rest.Head.point.y)
+       a.root.position.x+=(pair?(i?1:-1)*offset:0)-head.x
+       if(eyeView){
+         const q=a.bones.Head.getWorldQuaternion(new T.Quaternion()).multiply(a.rest.Head.w.clone().invert())
+         const eyes=a.eyes.geometry.boundingBox.getCenter(new T.Vector3()).sub(a.rest.Head.point).applyQuaternion(q)
+         a.root.position.x-=eyes.x
+         a.root.position.y+=a.eyeY-a.rest.Head.point.y-eyes.y
+       }
+     }
+     if(a.shadow[0].visible)ground(a,pose.seated,feet)
+   }
+   if(feet){
+     const a=actors[active]
+     const footCentre=side=>{
+       const bone=a.bones[side+'Foot'],p=bone.getWorldPosition(new T.Vector3())
+       const q=bone.getWorldQuaternion(new T.Quaternion()).multiply(a.rest[side+'Foot'].w.clone().invert())
+       return p.add(new T.Vector3(0,-.008,a.male?.066:.056).applyQuaternion(q))
+     }
+     const one=footCentre('Right'),two=footCentre('Left')
+     const middle=one.clone().lerp(two,.5)
+     const side=one.distanceTo(two)
+     const span=Math.max(.394,(side+.45)/ar,.31+.48*Math.abs(one.z-two.z)+Math.abs(one.y-two.y))
+     const d=span/(2*Math.tan(T.MathUtils.degToRad(10)))
+     middle.y+=.015
+     camera.position.copy(middle).add(new T.Vector3(0,.299*d,.954*d))
+     camera.fov=20
+     camera.lookAt(middle)
+     camera.updateProjectionMatrix()
+   }
+   renderer.render(scene,camera)
+   return pair ? Math.min(.25,offset/(frame*ar)) : 0
+ }
+ return {actors,draw,renderer,scene,camera,setPet(value){pet=value}}
+}
