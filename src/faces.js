@@ -1,0 +1,56 @@
+import {sliders} from './catalog.js'
+import {presets} from './looks.js'
+
+// Morph values live in the same units as the individual controls. Keep
+// only the resulting detail values in the profile, never a preset index.
+const styles=[
+  [
+    ['明艳',{}],
+    ['清冷',{
+      headWidth:-.249,headHeight:.014,faceFat:-.39,jaw:-.533,chinWidth:-.408,chinHeight:.052,
+      cheekVolume:-.174,cheekBones:.38,browHeight:.14,browAngle:.43,eyeTilt:.372,eyeOpening:-.293,
+      eyeSpacing:-.141,eyeSize:.186,eyeFold:.14,noseLength:.006,noseDepth:.203,noseBridge:.046,
+      noseWidth:-.564,mouthWidth:.033,mouthCorners:.137,upperLip:.119,lowerLip:.187,cupidsBow:.302}],
+    ['柔和',{
+      headWidth:-.087,headHeight:-.168,faceFat:.052,jaw:-.434,chinWidth:-.317,chinHeight:-.233,
+      cheekBones:-.033,cheekVolume:.366,eyeSpacing:.124,eyeSize:.401,eyeOpening:.021,eyeTilt:-.053,
+      browAngle:-.16,browHeight:.156,eyeFold:-.215,noseDepth:-.113,noseLength:-.31,noseWidth:-.479,
+      noseTip:.255,mouthWidth:-.228,mouthCorners:.43,upperLip:.31,lowerLip:.36,mouthHeight:.17,
+      dimples:.29}]
+  ],
+  [
+    ['清俊',{}],
+    ['英挺',{
+      headWidth:-.096,headHeight:-.031,jaw:.247,chinWidth:.057,chinHeight:-.075,faceFat:-.296,
+      chinProminence:.397,cheekBones:.31,cheekVolume:-.11,eyeSize:.166,eyeOpening:-.188,
+      eyeTilt:.366,eyeSpacing:-.079,browDepth:.299,browHeight:-.276,browAngle:.3,noseLength:.008,
+      noseDepth:.347,noseBridge:.147,noseWidth:-.406,noseTip:-.025,mouthWidth:.071,
+      mouthHeight:-.084,mouthCorners:.138,upperLip:-.041,lowerLip:.088}],
+    ['温润',{
+      headWidth:-.197,headHeight:-.187,jaw:-.223,chinWidth:-.372,chinHeight:-.268,faceFat:.072,
+      chinProminence:.091,cheekBones:.007,cheekVolume:.217,eyeSize:.393,eyeOpening:.022,
+      eyeTilt:.017,eyeSpacing:.102,browHeight:.086,browAngle:-.098,browDepth:-.069,noseDepth:.068,
+      noseLength:-.277,noseBridge:-.168,noseWidth:-.535,mouthWidth:-.134,mouthHeight:.088,
+      mouthCorners:.34,lowerLip:.159,upperLip:.048,dimples:.188}]
+  ]
+]
+const keys=sliders.flatMap(([,fields],part)=>part===4?[]:fields.map(([name])=>name))
+export const faces=styles.map((set,i)=>set.map(([name,shape],n)=>{
+  const values={...presets[i].detail,...shape}
+  const detail=Object.fromEntries(keys.filter(k=>values[k]!==undefined).map(k=>[k,values[k]]))
+  return {name,detail,id:'face-'+i+'-'+n}
+}))
+
+export function faceChoice(look){
+  return faces[look.gender].findIndex(({detail})=>
+    keys.every(k=>(look.detail[k]??0)===(detail[k]??0)))
+}
+
+export function sculptFace(look,n){
+  const target=faces[look.gender][n]
+  if(!target)return
+  for(const key of keys){
+    if(target.detail[key]===undefined)delete look.detail[key]
+    else look.detail[key]=target.detail[key]
+  }
+}

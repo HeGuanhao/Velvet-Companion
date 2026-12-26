@@ -1,0 +1,68 @@
+import {Color,MathUtils,Vector4} from 'three'
+
+// Keep asset IDs stable. The ordinal is also the thumbnail's stable ID.
+const labels=['柔平眉','挑月眉','高挑眉','细长眉','轻弧眉','柳叶眉',
+  '纤细眉','雾感眉','原生眉','细弯眉','短挑眉','英气眉']
+export const brows=labels.map((title,i)=>['eyebrow'+String(i+1).padStart(3,'0'),title])
+export const browTints=['#1c1719','#382723','#53372c','#68493e','#795b46','#a1775f','#9a8b83','#8e635e']
+
+export const cosmetics=[
+  ['lip','唇色',['#a83f4f','#c25857','#ab5c57','#ae3c41','#90354b','#bc5a75','#8d3c37','#c7786d']],
+  ['blush','腮红',['#e18686','#ed997a','#dc7f87','#e59a9b','#bf6572','#edabb2','#b77567','#c98392']],
+  ['shadow','眼影',['#865047','#a46d61','#884b64','#a76d72','#6e4647','#714d62','#a37d5a','#545165']]
+]
+export const hairModes=['混色','挑染','渐变']
+export const makeupPresets=[
+  ['裸妆',0,0,0],
+  ['玫瑰茶',.68,.37,.49,'#ac4958','#dc7f87','#865047'],
+  ['杏桃',.51,.34,.36,'#c7786d','#ed997a','#a37d5a'],
+  ['冷莓',.69,.32,.57,'#90354b','#c98392','#714d62'],
+  ['暖棕',.36,.19,.34,'#ab5c57','#b77567','#6e4647']
+]
+export const clampRatio=value=>Number.isFinite(value)?MathUtils.clamp(value,0,1):0
+export function applyMakeup(look,index){
+  const kit=makeupPresets[index]
+  if(!kit)return
+  cosmetics.forEach(([key],i)=>{
+    look[key+'Amount']=kit[i+1]
+    if(kit[i+4])look[key+'Color']=kit[i+4]
+  })
+}
+export function hairTint(look){
+  const weight=clampRatio(look.hairMix)
+  const a=new Color(look.hairColor),b=new Color(look.accentColor||look.hairColor)
+  const mode=hairModes[look.hairMode]?look.hairMode:0
+  const combined=a.clone().lerp(b,weight)
+  // In an ombré the last part to pick up pigment is the root.
+  const base=mode===2?a.clone().lerp(b,MathUtils.smoothstep(weight,.91,1)):combined
+  return {a,b,base,combined,weight,mode}
+}
+
+export function paintBrow(mat,look){
+  mat.color.set(look.eyebrowColor)
+  mat.opacity=clampRatio(look.eyebrowDensity??.82)
+  mat.transparent=true
+  mat.depthWrite=false
+  mat.roughness=.93
+}
+
+export function paintFace(material,look){
+  const {userData:data}=material
+  for(const [key] of cosmetics){
+    const tint=new Color(look[key+'Color']||'#9c655c')
+    const u=data[key]??=new Vector4()
+    u.set(tint.r,tint.g,tint.b,clampRatio(look[key+'Amount']))
+  }
+  const tint=hairTint(look).base
+  data.roots.set(tint.r,tint.g,tint.b,look.hair?1:0)
+}
+
+// Uniform-only edits keep the character, clothing and skeleton intact while
+// scrubbing. Material setup uses the very same setters after a mesh change.
+export const tintFields=new Set(['eyebrowColor','eyebrowDensity','hairColor','accentColor','hairMix','hairMode',
+  ...cosmetics.flatMap(([key])=>[key+'Color',key+'Amount'])])
+export function retouch(actor,look){
+  paintFace(actor.root.getObjectByName('body').material,look)
+  for(const child of actor.root.children)if(child.name.startsWith('eyebrows-'))paintBrow(child.material,look)
+  actor.hair.setTint(look)
+}

@@ -1,0 +1,351 @@
+import {MathUtils,Matrix4,Quaternion,Vector3} from 'three'
+import {Surface} from './surface.js'
+import {lowerCut} from './garments.js'
+const v=(...args)=>new Vector3(...args)
+const {clamp}=MathUtils
+
+// Resolve a two-bone chain in avatar space. The pole determines elbow/knee direction.
+export function aim(a,joint,child,direction){
+  const b=a.bones[joint], target=a.bones[child].position.clone().applyQuaternion(b.quaternion).normalize()
+  const parentWorld=b.parent.getWorldQuaternion(new Quaternion())
+  const local=direction.clone().applyQuaternion(a.root.getWorldQuaternion(new Quaternion())).applyQuaternion(parentWorld.invert()).normalize()
+  b.quaternion.premultiply(new Quaternion().setFromUnitVectors(target,local))
+}
+export function reach(a,side,goal,pole){
+  const upper=side+'Arm',lower=side+'ForeArm',hand=side+'Hand'
+  const start=a.root.worldToLocal(a.bones[upper].getWorldPosition(new Vector3()))
+  const forward=goal.clone().sub(start)
+  const len1=a.bones[lower].position.length(), len2=a.bones[hand].position.length()
+  const d=Math.min(forward.length(),len1+len2-.001)
+  forward.normalize()
+  pole.addScaledVector(forward,-pole.dot(forward)).normalize()
+  const along=(d*d+len1*len1-len2*len2)/(2*d)
+  const toElbow=forward.clone().multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,len1*len1-along*along)))
+  aim(a,upper,lower,toElbow)
+  aim(a,lower,hand,forward.multiplyScalar(d).sub(toElbow))
+}
+
+const point=(a,name)=>a.root.worldToLocal(a.bones[name].getWorldPosition(v()))
+const direction=(a,from,to)=>a.rest[to].point.clone().sub(a.rest[from].point).normalize()
+
+// Express a model-space orientation under an arbitrary rotated parent.
+function rotate(a,key,delta){
+  const b=a.bones[key]
+  b.quaternion.copy(b.parent.getWorldQuaternion(new Quaternion()).invert()
+    .multiply(a.root.getWorldQuaternion(new Quaternion()))
+    .multiply(delta).multiply(a.rest[key].w))
+}
+function basis(forward,side){
+  const normal=v().crossVectors(forward,side).normalize()
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(forward,
+    v().crossVectors(normal,forward).normalize(),normal))
+}
+function handFrame(a,key,axis,normal){
+  const left=key==='LeftHand'
+  const toward=direction(a,key,key+'Middle1')
+  const across=direction(a,key+'Pinky1',key+'Index1')
+  const tangent=v().crossVectors(axis,normal).normalize().multiplyScalar(left?1:-1)
+  return {across:tangent,rotation:basis(axis,tangent).multiply(basis(toward,across).invert())}
+}
+
+// Articulate the hand in a palm-local frame. Each phalanx has its own
+// cumulative bend so a closed finger curves into the hand instead of
+// spinning all three bones around the wrist.
+export function poseHand(a,side,axis,palm,form='wave',flex=0){
+  const key=side+'Hand',n=palm.clone().negate()
+  axis.normalize()
+  n.addScaledVector(axis,-n.dot(axis)).normalize()
+  const {rotation,across}=handFrame(a,key,axis,n)
+  rotate(a,key,rotation)
+  const fingers=['Index','Middle','Ring','Pinky']
+  const set=(finger,j,dir)=>{
+    const digit=key+finger,joint=digit+j
+    const original=j===3?direction(a,digit+2,joint):direction(a,joint,digit+(j+1))
+    rotate(a,joint,new Quaternion().setFromUnitVectors(original.applyQuaternion(rotation),dir.normalize()).multiply(rotation))
+  }
+  const wave=form==='wave',peace=form==='peace'
+  for(const [i,finger] of fingers.entries()){
+    const closed=!wave&&(i>=2||(!peace&&i===1))
+    const bend=closed?[1.16+i*.049,2.41+i*.038,2.94+i*.04]:
+      wave?[.045+.018*i,.133+.028*i,.225+.042*i]:
+      peace?[.018,.104,.19]:[.094,.22,.31]
+    const spread=closed?(1.85-i)*.031:wave?[.14,.032,-.052,-.173][i]:peace?[.216,-.231][i]:.35
+    for(let k=0;k<3;k++){
+      if(form==='heart'&&i===0){
+        const [up,out,front]=[[.128,.056,.976],[-.26,.11,.91],[-.235,.20,.85]][k]
+        set(finger,k+1,axis.clone().multiplyScalar(up).addScaledVector(across,out).addScaledVector(n,-front))
+        continue
+      }
+      const t=bend[k]+flex*(.48+k*.29)
+      const dir=axis.clone().multiplyScalar(Math.cos(t)).addScaledVector(n,-Math.sin(t))
+        .addScaledVector(across,spread*(k===0?1:.86))
+      set(finger,k+1,dir)
+    }
+  }
+  const thumb=wave?[[.62,.78,.07],[.74,.64,.09],[.8,.56,.15]]:
+    peace?[[.51,-.05,.86],[.37,-.8,.39],[.19,-.98,-.06]]:
+    [[.91,.23,.22],[.96,-.03,.09],[.96,-.29,.07]]
+  thumb.forEach(([up,out,front],k)=>set('Thumb',k+1,
+    axis.clone().multiplyScalar(up).addScaledVector(across,out).addScaledVector(n,-front)))
+}
+
+const sideFor=kind=>kind==='floor'||(kind.startsWith('chest/')&&kind!=='chest/sit')?'Right':'Left'
+
+// Use the actual outer shell. Broad bind-space windows reject sleeves,
+// the other arm and any portion of hair hanging in front of the body.
+function target(a,kind){
+  const h=a.rest.Hips.point.y,body=a.root.getObjectByName('body')
+  const [top,lower]=a.fabric
+  if(kind.startsWith('chest/')){
+    const side=sideFor(kind),s=side==='Right'?-1:1
+    const collar=point(a,'Neck')
+    const anchor=collar.clone().add(v(s*.002,a.male?-.124:-.103,.096))
+    const n=v(0,.21,1).normalize()
+    const axis=v(-s,.36,-.07).normalize()
+    const torso=p=>Math.abs(p.x)<(a.male?.206:.16)&&p.y>h+.1&&p.y<h+.59&&p.z>-.018
+    const map=new Surface(anchor,n,.49,96).add(body,torso).add(top.mesh,torso)
+    for(const layer of [a.edging,a.welts,a.detailMesh.mesh])if(layer?.geometry.index)map.add(layer,torso)
+    const goal=map.place(anchor.clone(),a.male?.024:.022).addScaledVector(axis,a.male?-.089:-.076)
+    return {goal,n,axis,pole:v(s,-1,-.15),gap:p=>map.gap(p)}
+  }
+  if(kind==='floor'){
+    const base=h-a.seat.height,arm=point(a,'RightArm')
+    const p=v(arm.x-.045,base+.030,arm.z-.075)
+    return {goal:p,n:v(0,1,0),axis:v(-.71,-.145,-.70).normalize(),
+      pole:v(-1,.06,-1),gap:p=>p.y-base}
+  }
+  const waist=kind==='waist',spec=lowerCut(a.config)
+  const n=waist?v(.80,0,.60):v(0,1,0)
+  const anchor=waist?v(.119,h+.100,.10):point(a,'LeftLeg')
+  if(!waist)anchor.add(spec.paired?v(-.032,.080,-.117):v(.004,.07,-.008))
+  const map=new Surface(anchor,n)
+  if(waist){
+    const band=p=>p.x>-.06&&p.x<.29&&p.y>h-.15&&p.y<h+.29
+    map.add(body,band).add(top.mesh,band).add(lower.mesh,band)
+    for(const detail of [a.edging,a.welts,a.pleats])if(detail?.geometry.index)map.add(detail,band)
+  }else{
+    const leg=p=>p.y>h-.64&&p.y<h-.115&&Math.abs(p.x)<.265
+    if(spec.closed)map.add(a.seatSkirt,p=>p.z>.034)
+    else map.add(body,leg).add(lower.mesh,leg)
+  }
+  const axis=waist?v(-.47,-.42,.76):spec.paired?v(-.73,spec.closed?.07:-.10,.67):v(-.64,-.065,.77)
+  axis.normalize()
+  const palm=map.place(anchor.clone(),a.male?.021:.018)
+  // Lay the base of the palm, not the fingertips, against the garment.
+  const goal=palm.addScaledVector(axis,a.male?-.075:-.062)
+  return {goal,n,axis,pole:waist?v(1,0,-.29):v(1,-.20,-.20),gap:p=>map.gap(p)}
+}
+
+// Relax four separate fingers around the tangent of the contact patch.
+// The thumb has an opposing saddle joint and never follows this fan.
+function curl(a,key,kind,axis,n,across){
+  const {rotation}=a.contactCache.get(kind)
+  const waist=kind==='waist',brace=kind==='floor',chest=kind.startsWith('chest/')
+  const fingers=['Index','Middle','Ring','Pinky']
+  for(const [index,f] of fingers.entries()){
+    const digit=key+f
+    const width=(1.40-index)*(brace?.08:waist?-.047:chest?-.027:.009)
+    for(let k=1;k<=3;k++){
+      const joint=digit+k
+      const start=k<3?direction(a,joint,digit+(k+1)):direction(a,digit+2,joint)
+      const flex=brace?[.04,.096,.138][k-1]:waist?[.29,.46,.60][k-1]:chest?[.056,.142,.23][k-1]:[.15,.38,.60][k-1]
+      const dir=axis.clone().addScaledVector(across,width)
+        .addScaledVector(n,brace?flex:-flex-.024*index).normalize()
+      rotate(a,joint,new Quaternion().setFromUnitVectors(start.applyQuaternion(rotation),dir).multiply(rotation))
+    }
+  }
+  const digit=key+'Thumb'
+  for(let k=1;k<=3;k++){
+    const joint=digit+k
+    const start=k<3?direction(a,joint,digit+(k+1)):direction(a,digit+2,joint)
+    const dir=across.clone().multiplyScalar(waist?.34:.81)
+      .addScaledVector(axis,waist?.42+.18*k:.53+.09*k).addScaledVector(n,brace?-.05:waist?.11-k*.097:-.09).normalize()
+    rotate(a,joint,new Quaternion().setFromUnitVectors(start.applyQuaternion(rotation),dir).multiply(rotation))
+  }
+}
+
+function handSamples(a,key){
+  if(a.handProbes?.[key])return a.handProbes[key]
+  const body=a.root.getObjectByName('body')
+  const {skinIndex,skinWeight}=body.geometry.attributes
+  const samples=[]
+  for(const i of new Set(body.geometry.index.array)){
+    let hand=0,palm=0
+    for(let j=i*4;j<i*4+4;j++){
+      const name=a.avatar.bones[skinIndex.array[j]].name
+      if(!name.includes(key))continue
+      hand+=skinWeight.array[j]
+      if(name.endsWith(key))palm+=skinWeight.array[j]
+    }
+    if(hand>.65)samples.push([i,palm>.55])
+  }
+  a.handProbes??={}
+  return a.handProbes[key]=samples
+}
+
+export function clearance(a,kind){
+  const key=sideFor(kind)+'Hand'
+  const {gap}=a.contactCache.get(kind)
+  const body=a.root.getObjectByName('body'),temp=v()
+  a.root.updateMatrixWorld(true)
+  let palm=Infinity,min=Infinity
+  for(const [i,base] of handSamples(a,key)){
+    const d=gap(body.getVertexPosition(i,temp))
+    if(base)palm=Math.min(palm,d)
+    min=Math.min(min,d)
+  }
+  return {palm,min}
+}
+
+// A cropped hem can create a step between the thumb saddle and the
+// heel of the palm. Search up and down the same projected surface before
+// adjusting the elbow. Only runs on first use of an outfit / pose pair.
+function seatPalm(a,kind,key,place){
+  const data=a.contactCache.get(kind)
+  const {goal,axis,n,gap}=data,body=a.root.getObjectByName('body')
+  a.root.updateMatrixWorld(true)
+  const origin=goal.clone(),baseAxis=axis.clone()
+  const anchor=goal.clone().addScaledVector(axis,.072)
+  const spin=v().crossVectors(axis,n).normalize()
+  const sample=handSamples(a,key).map(([i,palm])=>[body.getVertexPosition(i,v()).sub(anchor),palm])
+  const temp=v(),delta=new Quaternion()
+  let score=Infinity,best
+  // Rotate around the palm centre. Pick the least movement which restores
+  // both finger and palm contact. Always verify using the skinned hand below.
+  for(const angle of [0,-.106,.085,-.182,.16]){
+    delta.setFromAxisAngle(spin,angle)
+    const points=sample.map(([pt,palm])=>[pt.clone().applyQuaternion(delta).add(anchor),palm])
+    for(const rise of [0,-.011,.011,-.022,.022,-.031,.031]){
+      let base=Infinity,min=Infinity,tips=Infinity
+      for(const [p,palm] of points){
+        temp.copy(p)
+        temp.y+=rise
+        const d=gap(temp)
+        min=Math.min(min,d)
+        if(palm)base=Math.min(base,d)
+        else if(temp.y<anchor.y-.012)tips=Math.min(tips,d)
+      }
+      if(!Number.isFinite(min+base))continue
+      const value=Math.max(0,base-min-.003)+.21*Math.min(.045,Math.max(0,tips-min-.004))
+        +Math.abs(rise)*.116+Math.abs(angle)*.016
+      if(value<score){
+        best={angle,rise}
+        score=value
+      }
+      if(!angle&&!rise&&score<.0028)return
+    }
+  }
+  if(!best||!best.angle&&!best.rise)return
+  delta.setFromAxisAngle(spin,best.angle)
+  goal.copy(origin).sub(anchor).applyQuaternion(delta).add(anchor)
+  goal.y+=best.rise
+  axis.copy(baseAxis).applyQuaternion(delta)
+  Object.assign(data,handFrame(a,key,axis,n))
+  place()
+  curl(a,key,kind,axis,n,data.across)
+}
+
+// A supported palm may still leave the fingertips pointing into space.
+// Close individual fingers around the sampled surface with limited MCP
+// and PIP flexion. Stop at the first contact and cache the result.
+function settleFingers(a,kind,key){
+  const data=a.contactCache.get(kind)
+  const body=a.root.getObjectByName('body'),{skinIndex,skinWeight}=body.geometry.attributes
+  const sets=a.digitProbes??={}
+  if(!sets[key]){
+    sets[key]=['Thumb','Index','Middle','Ring','Pinky'].map(f=>{
+      const id=key+f,indices=[]
+      for(const [i] of handSamples(a,key)){
+        for(let k=i*4;k<i*4+4;k++){
+          const name=a.avatar.bones[skinIndex.array[k]].name
+          if(skinWeight.array[k]>.14&&name.includes(id)){
+            indices.push(i)
+            break
+          }
+        }
+      }
+      return {id,indices,thumb:f==='Thumb'}
+    })
+  }
+  const backup=[],sample=v()
+  const root=a.root.getWorldQuaternion(new Quaternion())
+  for(const {id,indices,thumb} of sets[key]){
+    const first=a.bones[id+'1'],middle=a.bones[id+'2']
+    const start=point(a,id+'1'),end=point(a,id+'3')
+    const axis=v().crossVectors(data.n,end.sub(start)).normalize()
+    const firstAxis=axis.clone().applyQuaternion(root).applyQuaternion(first.parent.getWorldQuaternion(new Quaternion()).invert())
+    const middleAxis=axis.clone().applyQuaternion(root).applyQuaternion(first.getWorldQuaternion(new Quaternion()).invert())
+    const q0=first.quaternion.clone(),q1=middle.quaternion.clone()
+    const flex=angle=>{
+      first.quaternion.setFromAxisAngle(firstAxis,angle).multiply(q0)
+      middle.quaternion.setFromAxisAngle(middleAxis,angle*(thumb?.34:.69)).multiply(q1)
+      first.updateMatrixWorld(true)
+    }
+    const gap=()=>{
+      let d=Infinity
+      for(const i of indices)d=Math.min(d,data.gap(body.getVertexPosition(i,sample)))
+      return d
+    }
+    const before=gap()
+    if(!Number.isFinite(before)||before<.004)continue
+    let hi=Math.min(thumb?.224:.335,before*17),lo=0
+    flex(hi)
+    if(gap()<.001){
+      for(let i=0;i<4;i++){
+        const angle=(lo+hi)*.5
+        flex(angle)
+        if(gap()<.001)hi=angle
+        else lo=angle
+      }
+      flex(lo)
+    }
+    if(gap()>before-.0004)flex(0)
+    else backup.push([first,q0],[middle,q1])
+  }
+  // Shared skin weights between fingers can shift a neighbouring knuckle.
+  if(backup.length&&clearance(a,kind).min<-.0015)
+    for(const [joint,q] of backup)joint.quaternion.copy(q)
+}
+
+export function touch(a,kind){
+  const side=sideFor(kind)
+  const key=side+'Hand'
+  let data=a.contactCache.get(kind)
+  if(!data){
+    a.root.updateMatrixWorld(true)
+    data=target(a,kind)
+    a.contactCache.set(kind,data)
+    Object.assign(data,handFrame(a,key,data.axis,data.n))
+  }
+  const {goal,axis,n,pole}=data
+  const place=()=>{
+    reach(a,side,goal,pole.clone())
+    rotate(a,key,data.rotation)
+  }
+  place()
+  if(data.joints){
+    for(const [b,q] of data.joints)b.quaternion.copy(q)
+    return
+  }
+  curl(a,key,kind,axis,n,data.across)
+  if(kind==='waist')seatPalm(a,kind,key,place)
+  for(let i=0;i<5;i++){
+    const {min,palm}=clearance(a,kind)
+    if(!Number.isFinite(min))break
+    if(i<2&&(kind==='lap'||kind.startsWith('chest/'))&&palm-min>.005){
+      axis.addScaledVector(n,clamp((palm-min)*7,0,.19))
+      axis.normalize()
+      Object.assign(data,handFrame(a,key,axis,n))
+      place()
+      curl(a,key,kind,axis,n,data.across)
+      continue
+    }
+    const gap=Math.min(min+.002,palm)
+    if(Math.abs(gap-.001)<.00035)break
+    goal.addScaledVector(n,clamp(.001-gap,-.035,.035))
+    place()
+  }
+  if(kind==='waist'||kind==='lap')settleFingers(a,kind,key)
+  data.joints=Object.entries(a.bones).filter(([name])=>name.startsWith(key)&&name!==key)
+    .map(([,b])=>[b,b.quaternion.clone()])
+}

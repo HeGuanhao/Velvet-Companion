@@ -1,0 +1,319 @@
+import {BufferAttribute,MathUtils,Vector3} from 'three'
+import {resetClearance,unskin} from './clearance.js'
+import {garments,lowerCut,legOpening} from './garments.js'
+import {finishEdges,settleDetails} from './edging.js'
+import {legCut,cutLeg,foldLeg} from './trousers.js'
+import {subdivide,relaxPattern} from './subdivide.js'
+
+const {smoothstep:s,clamp,lerp}=MathUtils
+const bell=t=>Math.exp(-t*t)
+const joint=(a,side,n)=>a.rest[(side>0?'Left':'Right')+n].point
+
+// Frame along the two segments of a limb. Work in bind space so seams and
+// matching UV islands move together. No dependency on current camera angle.
+function frame(a,side,arm){
+  const start=joint(a,side,arm?'Arm':'UpLeg')
+  const pivot=joint(a,side,arm?'ForeArm':'Leg')
+  const end=joint(a,side,arm?'Hand':'Foot')
+  const up=start.clone().sub(pivot).normalize(), down=pivot.clone().sub(end).normalize()
+  const axis=up.clone().add(down).normalize()
+  const cross=new Vector3().crossVectors(new Vector3(0,0,1),axis).normalize()
+  return {pivot,up,down,axis,cross,length:pivot.distanceTo(end)}
+}
+
+// Never pull a shirt tail into the hip joint. In a deep squat the left hip
+// flexes past 120 degrees. Fabric slides up that side and gathers on the
+// outside of the thigh, while the back panel stays below the belt.
+function seatHem(a,x,y,z,low){
+  const hip=a.rest.Hips.point.y
+  const raised=!lowerCut(a.config).paired
+  const front=s(z,-.090,.114)
+  const side=s(x,-.035,.134)
+  const bend=raised?side*s(z,-.139,.091):0
+  const stop=hip+(a.male?.304:.254)
+  const amount=clamp((stop-y)/(stop-low),0,1)
+  const hem=hip+lerp(a.male?-.052:-.002,a.male?.016:.038,front)+bend*(a.male?.119:.105)
+  const yy=y+(hem-low)*amount*(.76+.24*amount)
+  const fold=bell((amount-.86)/.103)-.62*bell((amount-.73)/.081)+.48*bell((amount-.57)/.10)
+  const ease=(.006+.008*bend)*fold+.005*bend
+  const radius=Math.max(.07,Math.hypot(x,z-.022))
+  const waist=amount*(a.male?.046:.10)
+  return [x*(1-waist+ease/radius),yy,.022+(z-.022)*(1-waist-.08*bend*amount+ease/radius)]
+}
+
+// On a joined seat some source vertices, even at x=0, inherit almost
+// all their thigh weights from just one leg. Balance the two influences
+// across the central gusset before either leg moves. Keep detached legs,
+// the belt and any non-pelvic influences untouched.
+function blendSeat(a,mesh,hip,indices){
+  const {position:p,skinIndex:ids,skinWeight:w}=mesh.geometry.attributes
+  const [pelvis,left,right]=['Hips','LeftUpLeg','RightUpLeg'].map(k=>a.avatar.bones.indexOf(a.bones[k]))
+  if(Math.min(pelvis,left,right)<0)return
+  for(const i of indices){
+    const x=p.getX(i),h=p.getY(i)-hip
+    if(Math.abs(x)>.067||h<-.215||h>.009)continue
+    const atSeam=(1-s(Math.abs(x),.011,.067))*s(h,-.215,-.153)*(1-s(h,-.063,.009))
+    if(!atSeam)continue
+    let l=0,r=0,pel=0
+    for(let j=i*4;j<i*4+4;j++){
+      const id=ids.array[j],v=w.array[j]
+      if(id===left)l+=v
+      else if(id===right)r+=v
+      else if(id===pelvis)pel+=v
+    }
+    if(l+r<.0001||Math.abs(1-l-r-pel)>.0001)continue
+    const sum=(l+r)*.82
+    const t=s(x,-.061,.061)
+    l=lerp(l,sum*t,atSeam)
+    r=lerp(r,sum*(1-t),atSeam)
+    ids.setXYZW(i,pelvis,left,right,0)
+    w.setXYZW(i,1-l-r,l,r,0)
+  }
+  ids.needsUpdate=w.needsUpdate=true
+}
+
+// Smooth the handoff from the torso to a set-in sleeve. Some proxies give
+// adjacent vertices 27% and 100% upper-arm influence. On lowering the arm,
+// the outer vertex then overtakes the inner one and inverts the triangle.
+// Work across a band around the joint and fade before the free underarm
+// edges so separate sleeves stay independent of the body.
+function blendArmholes(a,g,indices,cropped,narrow){
+  const {position:p,skinIndex:ids,skinWeight:w}=g.attributes
+  const bones=a.avatar.bones,ix=k=>bones.indexOf(a.bones[k])
+  const left=ix('LeftArm'),right=ix('RightArm')
+  const shoulders=[ix('RightShoulder'),ix('LeftShoulder')]
+  const spine=ix('Spine2')
+  const chest=ix('Spine1')
+  const joints=[a.rest.RightArm.point,a.rest.LeftArm.point]
+  const build=(a.config.build||0)*(a.male?.016:.012)
+  for(const i of indices){
+    const x=p.getX(i),side=+(x>0),pivot=joints[side]
+    const y=p.getY(i)-pivot.y
+    if(y<-.177||y>.05)continue
+    // Raise the seam up the inside of the sleeve. Below the armpit the
+    // bodice and sleeve separate even where their x coordinates overlap.
+    const reach=Math.abs(x)-Math.abs(pivot.x)-build+.18*(y+.074)
+    const dart=narrow?1-s(reach,-.004,.044):1
+    const inside=cropped?(1-s(y,-.134,-.040))*dart:0
+    const delta=reach-inside*.049
+    const start=cropped?s(y,-.155,-.092):s(y,-.177,-.113)
+    const mix=(1-s(Math.abs(delta),.05,.097))*start*(1-s(y,-.022,.05))
+    if(!mix)continue
+    const arm=side?left:right,shoulder=shoulders[side]
+    let l=0,h=0,t=0,f=0
+    for(let j=i*4;j<i*4+4;j++){
+      const q=ids.array[j],r=w.array[j]
+      if(q===arm)l+=r
+      if(q===shoulder)h+=r
+      if(q===spine)t+=r
+      if(q===chest)f+=r
+    }
+    if(l+h+t+f<.96)continue
+    const turn=s(delta,-.089,.096)
+    const pad=(1-turn)*lerp(cropped?.038:.31,.71,s(y,cropped?-.126:-.132,.021))
+    const rib=(1-turn-pad)*(cropped?lerp(.44,1,s(y,-.133,-.03)):s(y,-.166,-.028))
+    const share=l+h+t+f
+    const first=lerp(l/share,turn,mix),second=lerp(h/share,pad,mix)
+    const third=lerp(t/share,rib,mix)
+    ids.setXYZW(i,arm,shoulder,spine,chest)
+    w.setXYZW(i,first,second,third,Math.max(0,1-first-second-third))
+  }
+  ids.needsUpdate=w.needsUpdate=true
+}
+
+function prepare(a,mesh,top){
+  const {geometry:g,material}=mesh
+  const cut=garments[mesh.name.slice(8)],[bodyEase,limbEase]=cut.ease
+  const {position:p,skinIndex,skinWeight}=g.attributes
+  const hip=a.rest.Hips.point.y,neck=a.rest.Neck.point.y
+  const frames=[frame(a,-1,top),frame(a,1,top)]
+  const outer=cut.layer==='outer',tuck=cut.layer==='tucked'
+  const cable=cut.rib,skirt=cut.closed
+  const leg=!top&&legCut(cut)
+  const contact=new Set(a.ring.map(r=>r.i))
+  const waist=tuck?(a.ring.length?Math.max(...a.ring.map(r=>r.body.y)):hip+.028):0
+  const linen=material.userData.compression.value
+  const indices=new Set((!top&&a.lining?a.lining.full:g.index).array)
+  if(leg)blendSeat(a,mesh,hip,indices)
+  if(top&&!cut.sleeveless){
+    // A fitted jacket's side dart ends just below the armpit. Lift the
+    // transition there without pulling the inside sleeve into the dart.
+    const narrow=!a.male&&outer
+    blendArmholes(a,g,indices,cut.layer==='short'||narrow,narrow)
+  }
+  const cloth=g.attributes.clothFrame||new BufferAttribute(new Float32Array(p.count*4),4)
+  const origin=g.attributes.clothOrigin||p.clone()
+  if(!g.attributes.clothFrame){
+    g.setAttribute('clothFrame',cloth)
+    g.setAttribute('clothOrigin',origin)
+  }
+  const rows=[]
+  const vec=new Vector3(),off=new Vector3(),bendAxis=new Vector3()
+  const pelvis=a.avatar.bones.indexOf(a.bones.Hips)
+  let low=Infinity
+  if(outer)for(const i of indices)if(Math.abs(p.getX(i))<.247)low=Math.min(low,p.getY(i))
+  for(const i of indices){
+    vec.fromBufferAttribute(p,i)
+    const {x,y,z}=vec
+    const u=Math.abs(x),side=x>0?1:-1
+    const arm=top?s(u,a.male?.196:.166,a.male?.297:.250):1
+    const f=frames[x>0?1:0]
+    off.subVectors(vec,f.pivot)
+    const d=off.dot(f.axis)
+    // The bind pose already bends the elbows. Switching axes at the elbow
+    // made adjacent vertices jump up to 8 cm along the sleeve. Use distance
+    // on the bisector through the bend and blend the radial frame as well.
+    const dir=top?bendAxis.lerpVectors(f.down,f.up,s(d,-.106,.106)).normalize():d>0?f.up:f.down
+    const along=top?lerp(d,off.dot(dir),s(Math.abs(d),.073,.196)):off.dot(dir)
+    off.addScaledVector(dir,-off.dot(dir))
+    const r=Math.max(.018,off.length())
+    const h=y-hip
+    const rel=off.dot(f.cross),depth=off.z
+    // Independent weave coordinates prevent printed fabric from sliding
+    // off a sleeve when the elbow bends or a hem is gathered.
+    cloth.setXYZW(i,along,rel,depth,arm)
+    origin.setXYZ(i,x,y,z)
+    if(top){
+      const core=1-arm, edge=1-s(y,neck-.218,neck-.064)
+      const band=tuck?s(y,waist-.002,waist+.078):1
+      const cuff=cable?lerp(.34,1,s(h,-.064,.016)):1
+      const radius=Math.max(.045,Math.hypot(x,z-.027))
+      const droop=.55+.56*bell((h-.109)/.156)
+      const shear=h-.18*x-.18*z
+      const roll=.0046*bell((shear-.062)/.030)-.0023*bell((shear-.109)/.020)
+        +.003*bell((shear-.154)/.034)+.003*Math.sin(40*x+11*z)*bell((h-.10)/.17)
+      const gap=core*edge*band*cuff*(bodyEase*.001*droop+roll)
+      vec.x+=gap*x/radius
+      vec.z+=gap*(z-.027)/radius
+      if(cut.finish==='varsity'){
+        const armhole=u+.042*(1.46-y)+.095*Math.abs(z-.02)-.190
+        vec.addScaledVector(off,.0041*bell(armhole/.007)*s(y,1.20,1.26)/r)
+      }
+      // Bridge the hollow below the bust and allow a small drop at the side seams.
+      if(!a.male)vec.z+=gap*.47*s(z,.069,.130)*(1-s(h,.174,.32))
+      vec.y-=core*band*edge*.0045*bell((h-.11)/.16)*Math.sin(16*x+11*z)
+      if(outer&&y<hip+.015&&u<.272){
+        skinIndex.setXYZW(i,pelvis,0,0,0)
+        skinWeight.setXYZW(i,1,0,0,0)
+      }
+    }
+    if(leg&&!contact.has(i)){
+      cutLeg(a,leg,vec,off,f,h,along,cut,cloth,i)
+      foldLeg(a,vec,cloth,i,cut)
+    }else if(arm>0){
+      let free=arm*s(along+f.length,top?.009:.047,top?.090:.158)
+      if(top)free*=1-s(along,.154,.256)
+      else{
+        // Keep the bespoke belt, sitting surface and exact shoe interface.
+        free*=1-s(h,-.309,-.156)
+        if(contact.has(i))free=0
+        if(skirt){
+          off.set(x,0,z-.025).normalize()
+          free*=.125
+        }
+      }
+      const t=along+.23*rel-.28*depth
+      const buckling=.35*bell((t+.108)/.028)-.13*bell((t+.069)/.023)
+        +.26*bell((t-.035)/.033)+.22*bell((t+.185)/.031)
+      vec.addScaledVector(off,free*limbEase*.001*(.91+buckling)/r)
+    }
+    p.setXYZ(i,vec.x,vec.y,vec.z)
+    if(outer&&y<hip+.308&&u<.265){
+      rows.push([i,vec.x,vec.y,vec.z,...seatHem(a,vec.x,vec.y,vec.z,low)])
+    }
+  }
+  if(top&&cut.cut==='blouse'){
+    // Take the point off the end of the dart. Relax across welded UV
+    // seams but keep the zip tape, hem, armholes and neckline in place.
+    relaxPattern(g,11,(x,y,z)=>s(z,.066,.117)*s(Math.abs(x),.012,.056)*
+      (1-s(Math.abs(x),.147,.186))*s(y,neck-.291,neck-.228)*(1-s(y,neck-.178,neck-.095)))
+  }
+  if(cut.relax){
+    relaxPattern(g,cut.relax)
+    // Set the warp direction on the pressed panel. A rib projected from
+    // the uneven source cage would zigzag at every other side-seam vertex.
+    origin.copyArray(p.array)
+  }
+  cloth.needsUpdate=origin.needsUpdate=p.needsUpdate=true
+  if(outer)skinIndex.needsUpdate=skinWeight.needsUpdate=true
+  g.computeVertexNormals()
+  return {p,g,linen,rows,mesh}
+}
+
+export function tailor(a,garment,bottom){
+  const lower=lowerCut(a.config)
+  if(legCut(lower)){
+    const cut=lower.aboveKnee
+    const plane=cut?(x,y,z)=>y-legOpening(a,lower,x,z):null
+    subdivide(a,bottom,cut?.019:.028,3,plane)
+  }
+  const upper=garments[a.config.clothes[0]]
+  if(upper.cropBelow){
+    const hem=a.rest.Neck.point.y-upper.cropBelow
+    // The cut rises under the torso only. Keep both wrists and cuffs.
+    subdivide(a,garment,.018,2,(x,y)=>y-hem+.93*Math.max(0,Math.abs(x)-.219))
+  }else if(upper.finish==='varsity')subdivide(a,garment,.017,2)
+  else if(upper.cut==='blouse')subdivide(a,garment,.022,2)
+  a.fabric=[prepare(a,garment,true),prepare(a,bottom,false)]
+  finishEdges(a,garment)
+  a.lap=null
+  a.contactCache=new Map()
+  a.gathered=false
+  resetClearance(a)
+}
+
+function flex(a,key){
+  return s(a.bones[key].quaternion.angleTo(a.rest[key].q),.07,1.96)
+}
+
+// A compressive displacement is calculated on the posed surface. Map it
+// back through the blended skinning transform, preserving the original
+// weights, UV seams and lighting normals throughout the seated pose.
+function pressLap(a,lower,seated){
+  if(lowerCut(a.config).paired)return
+  const {mesh,p,g}=lower
+  if(seated&&!a.lap){
+    const hip=a.rest.Hips.point,point=new Vector3(),delta=new Vector3()
+    a.lap=[]
+    a.root.updateMatrixWorld(true)
+    const toRest=unskin(mesh)
+    for(const i of new Set(g.index.array)){
+      const height=hip.y-p.getY(i)
+      if(p.getX(i)<.003||height<.074||height>.421)continue
+      mesh.getVertexPosition(i,point)
+      const x=point.x,y=point.y-hip.y,z=point.z-hip.z
+      const contact=s(height,.078,.157)*(1-s(height,.234,.411))
+        *s(x,.01,.099)*(1-s(z,.020,.182))*s(y,-.065,.075)
+      if(!contact)continue
+      const dx=contact*s(x,.108,.195)*(a.male?.038:.030)
+      const dz=contact*(a.male?.035:.029)
+      toRest(i,delta.set(-dx,-contact*.010,dz)).clampLength(0,.064)
+      point.fromBufferAttribute(p,i)
+      a.lap.push([i,point.x,point.y,point.z,point.x+delta.x,point.y+delta.y,point.z+delta.z])
+    }
+  }
+  const k=seated?4:1
+  for(const row of a.lap||[])p.setXYZ(row[0],row[k],row[k+1],row[k+2])
+  p.needsUpdate=true
+  g.computeVertexNormals()
+}
+
+export function foldCloth(a,seated){
+  const [top,lower]=a.fabric
+  if(seated!==a.gathered){
+    if(a.lining)lower.g.setIndex(seated?a.lining.full:a.lining.trimmed)
+    pressLap(a,lower,seated)
+    const k=seated?4:1
+    for(const row of top.rows)top.p.setXYZ(row[0],row[k],row[k+1],row[k+2])
+    a.gathered=seated
+    if(top.rows.length){
+      top.p.needsUpdate=true
+      top.g.computeVertexNormals()
+      settleDetails(a.edging)
+    }
+    settleDetails(a.welts)
+  }
+  const lean=flex(a,'Spine')*6
+  top.linen.set(flex(a,'LeftForeArm'),flex(a,'RightForeArm'),+seated,lean)
+  lower.linen.set(flex(a,'LeftLeg'),flex(a,'RightLeg'),+seated,lean)
+}

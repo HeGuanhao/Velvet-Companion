@@ -4,6 +4,10 @@ node_modules/
 dist/
 output/
 test-profile/
+test-saves/
+profile.dat
+profile.bak
+imported.v1
 check-*.png
 check-error.txt
 *.mp4

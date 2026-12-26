@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {hair,eyePalette,eyeTone,tops,bottoms} from '../src/catalog.js'
 import {presets} from '../src/looks.js'
+import {garments} from '../src/garments.js'
+import {combSampler} from '../src/strandPath.js'
+import {styleView,aimAtHair} from '../src/hairView.js'
 
 const read=new T.Vector3()
 const shoeStyles=new Map()
@@ -16,8 +19,10 @@ export function checkDetails(actor,body,shoe,bottom){
   assert(edges.length>originals.length)
   assert.equal(mesh.morphTargetInfluences,body.morphTargetInfluences)
   assert.equal(geometry.morphAttributes.position.length,body.geometry.morphAttributes.position.length)
-  assert.equal(geometry.morphAttributes.position.length,7)
-  for(const key of ['mouthSmile','eyeBlinkLeft','eyeBlinkRight','eyeSquintLeft','eyeSquintRight','browInnerUpLeft','browInnerUpRight']){
+  const expressions=['mouthSmile','mouthDimple','eyeBlinkLeft','eyeBlinkRight','eyeSquintLeft','eyeSquintRight',
+    'browInnerUpLeft','browInnerUpRight','browOuterUpLeft','browOuterUpRight']
+  assert.equal(geometry.morphAttributes.position.length,expressions.length)
+  for(const key of expressions){
     assert(Number.isInteger(mesh.morphTargetDictionary[key]),key)
   }
   const sock=actor.root.getObjectByName('clothes-'+shoe)
@@ -37,13 +42,35 @@ export function checkDetails(actor,body,shoe,bottom){
     for(const type of [5,6,7])assert(materials.has(type),'missing rubber, seams or laces')
     shoeStyles.set(shoe,[attr.position.count,color.getX(0),finish.getY(0),color.getZ(color.count-2),color.getY(Math.floor(color.count*.4))].join('/'))
   }
-  if(bottom==='bottom_shorts'||bottom==='bottom_pencil'){
+  const cut=garments[bottom]
+  if(cut.finish==='runner'||cut.cut==='stretch'){
+    const rim=actor.waistPath
+    assert(rim?.length>=18,'missing elastic waistband')
+    const {facing}=actor.welts.geometry.attributes
+    assert(facing.array.some((n,i)=>i%4===1&&n===16),'missing bound waist')
+  }
+  if(cut.aboveKnee){
+    const g=actor.bottom.geometry,p=g.attributes.position
+    assert(g.userData.cutEdges?.length>48,'missing folded hem')
+    const counts=[0,0]
+    for(const i of new Set(g.userData.cutEdges)){
+      const x=p.getX(i)
+      const knee=actor.rest[x>0?'LeftLeg':'RightLeg'].point.y
+      assert(Math.abs(p.getY(i)-knee-cut.aboveKnee*.001)<.016,'uneven cut')
+      counts[+(x>0)]++
+    }
+    assert(counts.every(n=>n>=16),'unfinished leg opening')
+    const {facing}=actor.welts.geometry.attributes
+    assert(facing.array.some((value,i)=>i%4===1&&value===13),'missing inner facing')
+  }
+  if(cut.paired||cut.aboveKnee){
     // A height mask on the source shoe used to leave a gap at the back.
     const {index,attributes}=body.geometry,p=attributes.position
     const covered=new Set(index.array)
+    const upper=cut.aboveKnee?actor.rest.LeftLeg.point.y+.02:.27
     for(const id of actor.baseIndex){
       const y=p.getY(id)
-      if(y>.193&&y<.27)assert(covered.has(id),'missing calf vertex '+id)
+      if(y>.193&&y<upper&&Math.abs(p.getX(id))<.251)assert(covered.has(id),'missing leg vertex '+id)
     }
   }
 }
@@ -70,22 +97,111 @@ export function checkSoles(actor){
   }
 }
 
+// Spot large folds that invert the front panel at the armhole. Deliberate
+// pleats can turn away from the camera, so bound their area, not their count.
+function checkArmholes(actor,top){
+  const mesh=actor.fabric[0].mesh,g=mesh.geometry
+  const ix=g.index.array,p=g.attributes.position,arm=actor.rest.LeftArm.point
+  const [a,b,c,point,normal]=Array.from({length:5},()=>new T.Vector3())
+  let reversed=0
+  for(let i=0;i<ix.length;i+=3){
+    const l=ix[i],r=ix[i+1],s=ix[i+2]
+    a.fromBufferAttribute(p,l);b.fromBufferAttribute(p,r);c.fromBufferAttribute(p,s)
+    point.copy(a).add(b).add(c).divideScalar(3)
+    const u=Math.abs(point.x)-arm.x,h=point.y-arm.y
+    if(u<-.068||u>.092||h<-.19||h>.046||point.z<arm.z+.02)continue
+    normal.crossVectors(b.sub(a),c.sub(a))
+    if(normal.z<.51*normal.length())continue
+    mesh.getVertexPosition(l,a);mesh.getVertexPosition(r,b);mesh.getVertexPosition(s,c)
+    normal.crossVectors(b.sub(a),c.sub(a))
+    if(normal.z<-.25*normal.length())reversed-=normal.z*.5
+  }
+  assert(reversed<.00055,top+' armhole folded back '+Math.round(reversed*1e6)+' mm²')
+}
+
+// Fabric coordinates cannot jump at the boundary between elbow frames.
+function sleeveContinuity(g,id){
+  const {clothOrigin:p,clothFrame:f}=g.attributes,ix=g.index.array
+  const a=new T.Vector3(),b=new T.Vector3()
+  let samples=0
+  for(let i=0;i<ix.length;i+=3)for(let j=0;j<3;j++){
+    const u=ix[i+j],v=ix[i+(j+1)%3]
+    if(f.getW(u)<.96||f.getW(v)<.96||Math.abs(f.getX(u))>.114||Math.abs(f.getX(v))>.114)continue
+    const d=a.fromBufferAttribute(p,u).distanceTo(b.fromBufferAttribute(p,v))
+    const length=Math.abs(f.getX(u)-f.getX(v))
+    assert(length<1.56*d+.0001,id+' unstable sleeve coordinates')
+    samples++
+  }
+  assert(samples>=3,id+' missing elbow section')
+}
+
 // Restore the full waist after a coat and fit it again. These switches
 // reuse proxy geometry in the renderer, unlike loading a fresh avatar.
 export async function checkWardrobe(actor,i){
   const c=presets[i],base=structuredClone(c)
+  const original=()=>[actor.rest.LeftArm.point.toArray(),
+    actor.root.getObjectByName('body').geometry.attributes.position.array.slice(),
+    actor.fabric[0].p.array.slice()]
+  await actor.dress(structuredClone(c))
+  const first=original()
+  const alternate=structuredClone(presets[1-i])
+  alternate.detail.shoulders=.37
+  alternate.detail.hips=.26
+  await actor.dress(alternate)
+  await actor.dress(structuredClone(c))
+  const last=original()
+  for(let i=0;i<last.length;i++){
+    assert.equal(first[i].length,last[i].length)
+    const changed=last[i].findIndex((v,j)=>Math.abs(v-first[i][j])>1e-6)
+    assert.equal(changed,-1,'shape leaked between previews, layer '+i)
+  }
   const bottom=bottoms[i][0][0]
   const configs=tops[i].map(([top])=>({...c,clothes:[top,bottom,c.clothes[2]]}))
-  const lengths=[]
+  const lengths=[],shoulders=new Map()
   for(const cfg of configs){
     await actor.dress(cfg)
     lengths.push(actor.bottom.geometry.index.count)
-    if(actor.coat){
-      const p=actor.coat.p
+    const top=cfg.clothes[0]
+    if(garments[top].hemBand){
+      const g=actor.fabric[0].g
+      const hems=g.userData.openings.filter(o=>o.hem)
+      assert.equal(hems.length,1,top+' has no hem facing')
+      const p=g.attributes.position
+      assert(hems[0].row.every(i=>p.getY(i)<1.201))
+      assert(hems[0].row.some(i=>p.getZ(i)<-.01))
+      assert(hems[0].row.some(i=>p.getZ(i)>.11))
+    }
+    if(!garments[top].sleeveless){
+      actor.config.pose='idle'
+      actor.pose(.32)
+      checkArmholes(actor,top)
+      actor.config.pose=c.pose
+      actor.pose(.82)
+      if(!garments[top].shortSleeve)sleeveContinuity(actor.fabric[0].g,top)
+    }
+    if(garments[top].retired)assert(actor.facingSource.full.count>actor.fabric[0].g.index.count)
+    if(garments[top].sleeveless){
+      const g=actor.root.getObjectByName('clothes-'+top).geometry
+      assert.equal(g.userData.openings.filter(o=>o.neck).length,1)
+      assert.equal(g.userData.openings.filter(o=>!o.neck).length,2)
+      shoulders.set(top,g.attributes.skinWeight.array.slice())
+      for(const pose of ['hip','idle','sit']){
+        actor.config.pose=pose
+        actor.pose(.82)
+        for(const row of actor.contactFit.active.topRows){
+          const [,x,y,z,dx,dy,dz]=row
+          assert(Math.hypot(dx-x,dy-y,dz-z)<.008,top+' armpit pushed into arm in '+pose)
+        }
+      }
+      actor.config.pose=c.pose
+      actor.pose(.82)
+    }
+    if(actor.fabric[0].rows.length){
+      const p=actor.fabric[0].p
       const standing=p.array.slice()
       actor.config.pose='sit'
       actor.pose(.82)
-      assert(actor.coat.seated)
+      assert(actor.gathered)
       assert.notDeepEqual(p.array,standing)
       actor.config.pose='idle'
       actor.pose(.82)
@@ -95,6 +211,12 @@ export async function checkWardrobe(actor,i){
   for(const [index,cfg] of configs.entries()){
     await actor.dress(cfg)
     assert.equal(actor.bottom.geometry.index.count,lengths[index])
+    // Reapplying the same tank must not slowly erase the shoulder weights.
+    const top=cfg.clothes[0]
+    if(shoulders.has(top)){
+      const g=actor.root.getObjectByName('clothes-'+top).geometry
+      assert.deepEqual(g.attributes.skinWeight.array,shoulders.get(top))
+    }
   }
   for(const [id,hex] of [...eyePalette,['#6d91b7','#6d91b7']]){
     await actor.dress({...c,eyes:id})
@@ -129,7 +251,52 @@ export function checkSeat(a){
   }
 }
 
+// Count sampled curve intervals at maximum detail in v0.2.0. This is a
+// regression floor for close-ups, not a numerical rating of the art.
+const previousSegments=[
+  {long01:432648,flow_glam:651360,flow_tail:790128,flow_lob:484128,
+    ponytail01:152208,toigo_inverted_bob_with_bangs:109296,rehmanpolanski_hair_bun_brown:147744,
+    culturalibre_hair_01:134640,bob02:140184},
+  {short04:415968,flow_mid:574944,flow_crop:605664,flow_37:556608,flow_back:479136,
+    culturalibre_hair_02:159456,short01:159456,short02:129888,short03:152064,ponytail01:96192}
+]
+// Check the final texture, in eye-relative millimetres, so an accidental
+// change to packing or curve sampling cannot quietly trim one side.
+function checkHairline(style,male,{data,width,height},steps){
+  const temples=[new Set(),new Set()],nape=new Set(),extent=[0,0,0,0,0]
+  for(let row=0;row<height;row+=3){
+    for(let col=0;col<width;col+=steps+2){
+      const id=row*width+col
+      for(let l=0;l<=steps;l++){
+        const j=(id+l)*4,x=data[j],y=data[j+1],z=data[j+2]
+        if(!data[j+3])continue
+        if(Math.abs(Math.abs(x)-(male?70:66))<8&&Math.abs(z+(male?77:66))<9&&Math.abs(y+23)<4)
+          temples[+(x>0)].add(id)
+        if(z<-135&&Math.abs(x)<52&&y<-65){
+          nape.add(id)
+          if(y<-80&&y>-94)extent[Math.floor((x+52)*5/104)]++
+        }
+      }
+    }
+  }
+  assert(temples.every(a=>a.size>=12),'thin temple on '+style)
+  assert(nape.size>=120,'exposed rear on '+style)
+  // A band gathers the hair to the middle at this height.
+  if(style!=='ponytail01')assert(extent.every(n=>n>0),'missing nape sections on '+style)
+}
+function checkCurveSampler(){
+  const points=[[2,78,-35],[34,119,-86],[36,104,-144],[28,77,-179],
+    [14,73,-181],[13,43,-207],[36,21,-229],[22,-77,-216],[56,-120,-247]].map(v=>new T.Vector3(...v))
+  const sample=combSampler(points.length,64)
+  const curve=new T.CatmullRomCurve3(points)
+  curve.arcLengthDivisions=1024
+  const reference=curve.getSpacedPoints(64)
+  const result=sample(points)
+  assert(result.every((v,i)=>v.distanceTo(reference[i])<.15))
+  assert(sample([points[0],points[0],points[1]]).every(v=>Number.isFinite(v.length())))
+}
 export async function checkGroom(actor,i){
+  checkCurveSampler()
   const signatures=new Set()
   const camera=new T.PerspectiveCamera(15,1,.02,30)
   camera.position.set(0,1.5,2)
@@ -139,30 +306,112 @@ export async function checkGroom(actor,i){
     await actor.dress(config)
     const {geometry:g,material, userData}=actor.hair
     assert.equal(userData.style,style)
+    const {high,low,width}=userData.frame
+    for(const aspect of [.72,1,1.78]){
+      const {height,centre}=styleView(actor,'hair',aspect)
+      assert(centre+height*.5>1.55+high+.036)
+      assert(centre-height*.5<1.55-low-.036)
+      assert(height*aspect>=width-1e-6)
+      assert(styleView(actor,'crown',aspect).tilt>.9)
+    }
+    for(const yaw of [0,-Math.PI/2,Math.PI,Math.PI/2]){
+      actor.root.rotation.y=yaw+.63
+      aimAtHair(actor,yaw)
+      const q=actor.bones.Head.getWorldQuaternion(new T.Quaternion()).multiply(actor.rest.Head.w.clone().invert())
+      const facing=new T.Vector3(0,0,1).applyQuaternion(q)
+      assert(Math.cos(Math.atan2(facing.x,facing.z)-yaw)>.9999)
+      const before=actor.root.rotation.y
+      actor.root.rotation.y=yaw+.64
+      aimAtHair(actor,yaw+.01,{id:'wave'})
+      assert(Math.abs(actor.root.rotation.y-before-.01)<1e-6)
+    }
+    actor.root.rotation.y=0
+    actor.root.updateMatrixWorld(true)
     const u=material.uniforms,paths=u.paths.value.image
     assert(paths.height<=2048&&paths.width<=2048)
-    if(style.startsWith('flow_')){
-      assert(g.attributes.fibre.count>7000,'insufficient individual strands on '+style)
-      assert.equal(actor.root.children.some(m=>m.visible&&m.name.startsWith('hair-')),false)
-      const sample=Array.from(paths.data.filter((_,i)=>i%1399===0))
-      const signature=JSON.stringify(sample)
-      assert(!signatures.has(signature),'duplicate cut '+style)
-      signatures.add(signature)
+    checkHairline(style,i,paths,u.segments.value)
+    const anchors=g.attributes.anchor
+    assert.equal(anchors.count,g.attributes.fibre.count)
+    for(const slot of i?[1,2,3,4]:[1,2])assert(anchors.array.includes(slot),'ear fitting '+style)
+    assert(anchors.array.every(slot=>slot<=u.earFit.value.length))
+    assert(u.earFit.value.every(p=>Number.isFinite(p.length())))
+    const body=actor.root.getObjectByName('body').material.userData
+    assert(body.hairDensity.value.image.data.some(x=>x>0))
+    assert(u.outerEdge.value.every(p=>Number.isFinite(p.x+p.y)&&p.x<=p.y))
+    if(u.drape.value.x){
+      for(const rows of [u.garment.value,u.outerEdge.value]){
+        for(let k=10;k<rows.length;k++){
+          assert(rows[k].y>=rows[k-1].y-1.601,'front drape '+style)
+          assert(rows[k].x<=rows[k-1].x+2.401,'back drape '+style)
+        }
+      }
     }
+    assert.equal(!!actor.ribbon,style==='flow_half')
+    assert(g.attributes.fibre.count>7000,'insufficient individual strands on '+style)
+    const segments=g.attributes.fibre.count*u.segments.value
+    assert(segments>=2*(previousSegments[i][style]||0),'close cut '+style)
+    assert.equal(actor.root.children.some(m=>m.visible&&m.name.startsWith('hair-')),false)
+    const sample=Array.from(paths.data.filter((_,i)=>i%1399===0))
+    const signature=JSON.stringify(sample)
+    assert(!signatures.has(signature),'duplicate cut '+style)
+    signatures.add(signature)
+    assert(u.garment.value.every(p=>Number.isFinite(p.x+p.y)&&p.x<=p.y))
     assert(paths.height%3===0&&paths.width>2&&paths.data.every(Number.isFinite))
     for(const key of ['growth','fibre'])assert(g.attributes[key].array.every(Number.isFinite))
     const old=u.volume.value
-    const counts=[]
-    for(const height of [110,350,670,1500]){
+    const counts=[],sections=[]
+    for(const height of [93,220,435,750,1700]){
       actor.hair.onBeforeRender({domElement:{height}},null,camera)
       counts.push(g.instanceCount)
+      sections.push(g.drawRange.count/6)
+      assert(g.drawRange.start+g.drawRange.count<=g.index.count)
     }
     assert(counts[0]<counts.at(-1))
+    assert(sections[0]<sections.at(-1))
     assert.equal(counts.at(-1),g.attributes.fibre.count)
+    assert.equal(sections.at(-1),u.segments.value)
+    const bow=actor.ribbon?.children[0],z=bow?.position.z
+    actor.config.volume=1
+    actor.adjustVolume()
+    assert.equal(body.hairSize.value.z,u.volume.value)
+    assert.equal(actor.hair.geometry,g)
+    if(bow){
+      assert(bow.position.z<z)
+      assert(bow.geometry.attributes.normal.array.every(Number.isFinite))
+      assert.equal(actor.ribbon.parent,actor.bones.Head)
+    }
     await actor.dress({...config,volume:1})
     assert.equal(actor.hair.geometry,g)
     assert(Math.abs(u.volume.value-old-1)<1e-6)
     assert(Number.isFinite(read.fromBufferAttribute(actor.detailMesh.geometry.attributes.normal,30).length()))
+  }
+  const geometry=actor.detailMesh.geometry,bones=actor.rest,old=actor.hair
+  actor.config.hair=presets[i].hair
+  actor.groom()
+  assert.equal(actor.detailMesh.geometry,geometry)
+  assert.equal(actor.rest,bones)
+  assert.equal(old.parent,null)
+  assert(!actor.ribbon)
+
+  // The narrow locks follow the edited ear sockets once per fitting.
+  // Increasing root volume must not pull the hair away from the ear.
+  const anchors=[]
+  for(const ear of [-1,1]){
+    const detail={...presets[i].detail,earAngle:ear,earSize:ear}
+    await actor.dress({...presets[i],detail,volume:0})
+    const fit=actor.hair.material.uniforms.earFit.value
+    assert(actor.templeVertices.every(k=>k>=0))
+    assert(fit.every(p=>Number.isFinite(p.length())&&p.length()<18))
+    assert(Math.abs(fit[0].x+fit[1].x)<.5)
+    const snapshot=fit.map(p=>p.clone())
+    actor.config.volume=1
+    actor.adjustVolume()
+    assert.deepEqual(fit,snapshot)
+    anchors.push(snapshot)
+  }
+  for(let side=0;side<2;side++){
+    assert(anchors[1][side].z-anchors[0][side].z>6)
+    assert(anchors[0][side+2].z-anchors[1][side+2].z>6)
   }
 }
 

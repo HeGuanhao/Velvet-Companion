@@ -4,26 +4,90 @@
 <canvas></canvas><script type=module>
 import * as T from 'three'
 import {studio} from '/src/studio.js'
-import {restoreLining} from '/src/fit.js'
 import {presets} from '/src/looks.js'
 import {hair,tops,bottoms,shoes} from '/src/catalog.js'
+import {faces} from '/src/faces.js'
+import {brows} from '/src/vanity.js'
+import {verifyThumbnails} from '/tools/thumbnail-keys.js'
 const canvas=document.querySelector('canvas')
 const {actors,renderer,scene,camera}=await studio(canvas)
 renderer.setPixelRatio(1)
 renderer.setSize(336,336,false)
 const results={}
+// Vertex and texture checks alone cannot detect an invisible shader.
+// Compare final pixels with and without the groom before writing the atlas.
+const gl=renderer.getContext()
+const msaa=gl.getParameter(gl.SAMPLES)>1
+const readFrame=()=>{
+  const pixels=new Uint8Array(canvas.width*canvas.height*4)
+  gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
+  return pixels
+}
 for(const [i,a] of actors.entries()){
   actors.forEach(b=>{b.root.visible=b===a;b.shadow.forEach(s=>s.visible=false)})
+  if(!i){
+    // Render the actual right eyebrow on a transparent background. Skin and
+    // framing hair are excluded so the 12 silhouettes stay easy to compare.
+    renderer.setSize(264,96,false)
+    for(const [id] of brows){
+      await a.dress({...presets[i],eyebrows:id,eyebrowColor:'#422a2c',eyebrowDensity:1})
+      for(const [name,b] of Object.entries(a.bones))b.quaternion.copy(a.rest[name].q)
+      const mesh=a.root.getObjectByName('eyebrows-'+id)
+      const prior=a.root.children.filter(c=>c.visible)
+      for(const c of prior)c.visible=c===mesh
+      a.jewelry.lobes.visible=a.jewelry.pendant.visible=false
+      a.root.updateMatrixWorld(true)
+      const box=new T.Box3(),pt=new T.Vector3()
+      for(let j=0;j<mesh.geometry.attributes.position.count;j++){
+        mesh.getVertexPosition(j,pt).applyMatrix4(mesh.matrixWorld)
+        if(pt.x>0)box.expandByPoint(pt)
+      }
+      const center=box.getCenter(pt),w=Math.max(.058,box.max.x-box.min.x+.008),h=w*96/264
+      const close=new T.OrthographicCamera(-w/2,w/2,h/2,-h/2,.01,4)
+      close.position.copy(center)
+      close.position.z+=1
+      renderer.render(scene,close)
+      results[id]=canvas.toDataURL('image/webp',.963).split(',')[1]
+      for(const c of prior)c.visible=true
+    }
+    renderer.setSize(336,336,false)
+  }
+  for(const {id,detail} of faces[i]){
+    const look=structuredClone(presets[i])
+    look.detail={...look.detail,...detail}
+    // Pin the same unobstructed hairstyle and expression for comparison.
+    await a.dress({...look,necklace:false,earrings:false,hair:i?'flow_37':'flow_half'})
+    a.root.rotation.y=i?-.085:.078
+    a.pose(.29)
+    camera.fov=18
+    camera.position.set(0,a.eyeY-.014,.996)
+    camera.updateProjectionMatrix()
+    a.hair.material.alphaToCoverage=msaa
+    renderer.render(scene,camera)
+    results[id]=canvas.toDataURL('image/webp',.932).split(',')[1]
+  }
   for(const [key] of hair[i]){
     await a.dress({...presets[i],hair:key})
     a.root.rotation.y=({flow_tail:1.07,flow_mid:.18,flow_37:.46,flow_crop:-.24,flow_back:.77,
-      flow_glam:-.29,flow_lob:.44,ponytail01:-1.04,rehmanpolanski_hair_bun_brown:1.16})[key]??(i?.32:-.36)
+      flow_glam:-.29,flow_lob:.44,ponytail01:-1.1,rehmanpolanski_hair_bun_brown:1.58,
+      flow_dawn:-.33,flow_half:-2.14})[key]??(i?.32:-.36)
     a.pose()
     camera.fov=18
-    const long=['flow_tail','flow_glam','flow_lob','long01','culturalibre_hair_01','ponytail01'].includes(key)
+    const long=['flow_tail','flow_glam','flow_lob','long01','culturalibre_hair_01','ponytail01','flow_half'].includes(key)
     camera.position.set(0,a.eyeY-(long?.058:.03),long?1.5:1.19)
     camera.updateProjectionMatrix()
+    a.hair.material.alphaToCoverage=msaa
+    a.hair.visible=false
     renderer.render(scene,camera)
+    const before=readFrame()
+    a.hair.visible=true
+    renderer.render(scene,camera)
+    const after=readFrame()
+    let changed=0
+    for(let i=0;i<after.length;i+=4)
+      if(Math.abs(after[i+3]-before[i+3])>32||Math.abs(after[i]-before[i])>22)changed++
+    if(changed<canvas.width*canvas.height*.021)
+      throw Error('Missing hair on '+key+' ('+changed+' visible pixels)')
     results['hair-'+i+'-'+key]=canvas.toDataURL('image/webp',.937).split(',')[1]
   }
   for (const [slot,list] of [tops[i],bottoms[i],i?[]:shoes].entries()){
@@ -33,14 +97,15 @@ for(const [i,a] of actors.entries()){
       if(slot===0)config.topColor=color
       if(slot===1)config.bottomColor=color
       await a.dress(config)
-      if(slot===1)restoreLining(a)
+      if(slot===1&&a.lining)a.lining.geometry.setIndex(a.lining.full)
       const m=slot===2?a.footwear:a.root.getObjectByName('clothes-'+key)
       const prior=a.root.children.filter(c=>c.visible)
-      for(const c of prior)c.visible=(c===m)
+      const layers=new Set(slot===0?[m,a.edging]:slot===1?[m,a.welts,a.pleats,a.hemFacing]:[m])
+      for(const c of prior)c.visible=layers.has(c)
       a.jewelry.lobes.visible=a.jewelry.pendant.visible=false
       a.root.rotation.y=slot===2?.75:-.19
       a.pose()
-      for(const c of prior)c.visible=(c===m)
+      for(const c of prior)c.visible=layers.has(c)
       const bbox=new T.Box3(),p=new T.Vector3()
       for(const v of new Set(m.geometry.index.array)){
         m.getVertexPosition(v,p).applyMatrix4(m.matrixWorld)
@@ -61,6 +126,7 @@ for(const [i,a] of actors.entries()){
     }
   }
 }
+verifyThumbnails(results)
 window.done=Object.keys(results).length
 const a=document.createElement('a')
 a.href=URL.createObjectURL(new Blob([JSON.stringify(results)],{type:'application/json'}))

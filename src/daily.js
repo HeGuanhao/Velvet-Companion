@@ -1,30 +1,12 @@
 import {createElement,ShoppingBag,Coins,Check,Flower,Shirt,Sparkles,PersonStanding,BriefcaseBusiness,CalendarDays,X} from 'lucide'
 import {tops} from './catalog.js'
 import {names} from './looks.js'
-import {createGame,jobs,products,remaining,dayKey,transact} from './game.js'
+import {jobs,products,remaining,dayKey} from './game.js'
+import {game} from './profile.js'
 
-const key='velvet-day-v1'
 const icon=i=>createElement(i).outerHTML
 export const dailyIcon=icon(ShoppingBag)
-export const game=load()
-function load(){
-  try{
-    const g=JSON.parse(localStorage.getItem(key))
-    if(Number.isInteger(g?.coins)&&Array.isArray(g.owned)&&g.designs?.length===2)return g
-  }catch{}
-  return createGame()
-}
 export const available=item=>!item.product||game.owned.includes(item.product)
-export function commit(action,id,gender,notice){
-  const r=transact(game,action,id,gender)
-  if(r.ok){
-    try{localStorage.setItem(key,JSON.stringify(r.state))}
-    catch{notice('无法写入本机存档，请检查存储权限');return false}
-    Object.assign(game,r.state)
-  }
-  notice(r.message)
-  return r.ok
-}
 const timeLabel=seconds=>seconds>=3600?'1 小时':seconds>59?seconds/60+' 分钟':seconds+' 秒'
 export function updateClock(){
   const target=document.querySelector('[data-do="claim"]')

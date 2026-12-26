@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<base href="/">
+<title>绮遇 · 输出发型图鉴</title>
+<link rel="icon" href="/velvet.svg">
+<style>
+ body{margin:0;background:#f7f2ea;color:#362d32;text-align:center;font:16px/2 system-ui,sans-serif}
+ canvas{width:472px;height:560px;display:block;margin:4vh auto 15px;border-radius:20px}
+ a{color:#893c53}
+</style>
+<canvas></canvas>
+<p role="status">正在准备试衣间…</p>
+<a hidden>保存离线图鉴</a>
+<script type="module">
+import {studio} from '/src/studio.js'
+import {hair} from '/src/catalog.js'
+import {presets,names} from '/src/looks.js'
+import {version} from '/package.json'
+import template from '/tools/hairbook-reader.html?raw'
+import notes from '/docs/hairstyles.md?raw'
+const canvas=document.querySelector('canvas')
+const state=document.querySelector('p')
+const save=document.querySelector('a')
+const lines=notes.split('\n')
+const shots=[]
+async function capture(){
+  const {renderer,draw,actors}=await studio(canvas,structuredClone(presets))
+  const gl=renderer.getContext()
+  for(const i of [1,0]){
+    const a=actors[i]
+    renderer.setClearColor(i?'#e5dfd9':'#ecded6',1)
+    for(const [id,title] of hair[i]){
+      state.textContent=names[i]+' · '+title+'　'+(shots.length+1)+' / '+hair.flat().length
+      const [, ,detail='',source='']=lines.find(row=>row.startsWith('| '+title+' |'))?.split('|')||[]
+      const url=source.match(/\((https:\/\/[^\s)]+)\)/)?.[1]||''
+      a.config.hair=id
+      a.groom()
+      const frames=[]
+      for(let n=0;n<9;n++){
+        // Keep time identical across all views. Changing outfits or
+        // opening this page never reads a user's game profile.
+        draw(n===8?'crown':'hair',n===8?0:n*Math.PI/4,.32,i)
+        const shot=canvas.toDataURL('image/webp',.934)
+        if(gl.isContextLost()||shot.length<5000||!shot.startsWith('data:image/webp'))throw Error(title+' 取景失败')
+        frames.push(shot)
+        await new Promise(done=>setTimeout(done,1))
+      }
+      shots.push({title,name:names[i],i,detail:detail.trim(),url,frames})
+    }
+  }
+  const data=JSON.stringify({shots,version,names}).replaceAll('<','\\u003c')
+  const body=template.replace('<!--VELVET-->',()=>data)
+  const file=new Blob([body],{type:'text/html;charset=utf-8'})
+  save.href=URL.createObjectURL(file)
+  save.download='Velvet-Hair-'+version+'.html'
+  state.textContent='已生成 '+shots.length+' 款发型，共 '+shots.length*9+' 张实机图。文件大小 '+(file.size/1e6).toFixed(1)+' MB'
+  save.hidden=false
+}
+capture().catch(error=>{
+  state.textContent=error.message
+  console.error(error)
+})
+</script></html>

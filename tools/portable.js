@@ -1,8 +1,11 @@
 // Bundle the preview as a local file, with no server or CDN at runtime.
 import { build } from 'esbuild'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
-import { hair, tops, bottoms, shoes, eyes } from '../src/catalog.js'
+import {tops,bottoms,shoes,eyes} from '../src/catalog.js'
+import {thumbnailKeys} from './thumbnail-keys.js'
 import { presets } from '../src/looks.js'
+import {garments} from '../src/garments.js'
+import {brows} from '../src/vanity.js'
 const files={}
 async function pack(path){
   files[path]=(await readFile('public/'+path)).toString('base64')
@@ -10,9 +13,8 @@ async function pack(path){
 const manifest=JSON.parse(await readFile('public/human/manifest.json','utf-8'))
 const items=JSON.parse(await readFile('public/human/pieces.json','utf-8'))
 const keep=new Set(['high-poly','teeth_base','tongue01',...presets.flatMap(p=>[p.eyebrows,p.eyelashes]),
-  ...hair.flat().map(a=>a[0]),...shoes.map(a=>a[0])])
-for(const [i,styles] of hair.entries())for(const [key] of styles)await pack('thumbs/hair-'+i+'-'+key+'.webp')
-for(const [key] of [...tops.flat(),...bottoms.flat(),...shoes])await pack('thumbs/'+key+'.webp')
+  'long01','short04',...brows.map(a=>a[0]),...shoes.map(a=>a[0])])
+for(const key of thumbnailKeys)await pack('thumbs/'+key+'.webp')
 manifest.proxies=manifest.proxies.filter(p=>keep.has(p.id))
 delete manifest.mobileTextures
 manifest.skins=manifest.skins.filter(s=>presets.some(p=>p.skin===s.id))
@@ -27,7 +29,7 @@ for (const p of [...manifest.proxies,...items]){
     if(key)await pack('human/'+key)
   }
 }
-for(const [id] of [...tops.flat(),...bottoms.flat()])if(!items.some(q=>q.id===id))throw Error(id)
+for(const [id] of [...tops.flat(),...bottoms.flat()])if(!items.some(q=>q.id===(garments[id].source||id)))throw Error(id)
 for (const [eye] of eyes) await pack('human/eyes/'+eye+'.webp')
 for (const look of presets) await pack('human/skins/'+look.skin+'_2k.webp')
 for (const path of ['human/pieces.json','human/body.glb.gz','human/shapes.bin.gz','atelier.png'])await pack(path)

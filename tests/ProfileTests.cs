@@ -1,0 +1,126 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Collections.Generic;
+using Row = System.Collections.Generic.Dictionary<string,object>;
+
+// No access to production folders. Exercises the same JSON messages as WebView2.
+internal sealed class ProfileTests {
+    sealed class Reply {
+        public int revision {get;set;}
+        public int request {get;set;}
+        public bool ok {get;set;}
+        public string message {get;set;}
+        public ProfileState profile {get;set;}
+    }
+    readonly string folder;
+    int rev,seq,checks;
+    GameSession service;
+    DateTimeOffset now=new DateTimeOffset(2026,12,27,1,9,0,TimeSpan.FromHours(8));
+    ProfileTests(string name){folder=name;Restart();}
+    void Restart(){service=new GameSession(folder,()=>now);rev=0;}
+    void Assert(bool pass,string message){checks++;if(!pass)throw new Exception(message);}
+    Reply Ask(string action,object id=null,int gender=0,bool ok=true,int? revision=null) {
+        var json=InputFields.Json();
+        var input=json.Serialize(new {request=++seq,action,id,gender,revision=revision??rev,coins=999999,price=0,until=1});
+        var result=json.Deserialize<Reply>(service.Handle(input));
+        Assert(result.request==seq,"wrong token");
+        Assert(result.ok==ok,action+" "+result.message);
+        if(action!="open")Assert(result.revision==(ok?rev+1:rev),"revision mismatch");
+        rev=result.revision;
+        return result;
+    }
+    void Run(){
+        var user=new {gender=1,hair="ponytail01",clothes=new[]{"top_tux","bottom_wash","shoes04"},
+            skinTint="#ffffff",detail=new {jaw=-.28,earAngle=.31},eyes="green",earrings=false};
+        var old=new {looks=new object[]{null,user},companion=1,
+            game=new {coins=274,owned=new[]{"stars","top_suit"},day="2026-12-26",
+                designs=new object[]{new[]{new {top="top_blazer",pattern=0,topColor="#baa198"}},new object[0]}}};
+        var p=Ask("open",old).profile;
+        Assert(p.companion==1&&p.game.coins==274,"import");
+        Assert(p.game.owned.Contains("top_tux")&&p.game.owned.Contains("hair1_ponytail01"),"equipped");
+        Assert(p.game.owned.Contains("top_blazer")&&p.game.owned.Contains("bottom_tailored"),"designs and bundles");
+        Assert(!p.game.owned.Contains("top_suit"),"unrecognised legacy purchase");
+        Assert(p.game.designs[0].Count==1&&Convert.ToDouble(((Row)p.looks[1]["detail"])["jaw"])==-.28,"legacy detail");
+        Assert(Convert.ToDouble(p.looks[1]["hairMix"])==0,"legacy hair");
+        Ask("checkin");
+        Ask("checkin",null,1,false);
+        Ask("job","coffee",1);
+        Ask("job","show",1,false);
+        Ask("claim",null,1,false);
+        Restart();
+        var reopened=Ask("open",new {game=new {coins=1000000}}).profile;
+        Assert(reopened.game.coins==354&&reopened.game.shift.gender==1,"legacy imported twice");
+        now=now.AddSeconds(31);
+        var before=rev;
+        Assert(Ask("claim").profile.game.coins==414,"reward");
+        Ask("claim",null,1,false,before);
+        Ask("claim",null,1,false);
+        var trial=new {gender=1,hair="flow_37",clothes=new[]{"top_suit","bottom_tailored","shoes03"},
+            detail=new {jaw=-.25,earAngle=3},topColor="#123456",dyes=new {top_suit=new {main="#123456",shirt="#ddeeff",tie="#840026",unknown="#aaaaaa"}}};
+        Ask("save",new {look=trial},1,false);
+        Ask("collect",trial,1,false);
+        Ask("unlock",new[]{"top_suit","top_suit"},1,false);
+        Ask("unlock",new[]{"top_suit","missing"},1,false);
+        Ask("unlock",new[]{"top_suit"},0,false);
+        Ask("unlock",new[]{new {code="top_suit",price=0}},1,false);
+        var list=new[]{"top_suit","hair1_flow_37"};
+        before=rev;
+        Assert(Ask("unlock",list,1).profile.game.coins==204,"wrong total");
+        Ask("unlock",list,1,false,before);
+        Ask("unlock",list,1,false);
+        var bought=Ask("save",new {look=trial,desktop=true},1).profile;
+        Assert(bought.game.coins==204&&bought.companion==1,"free dye");
+        Ask("collect",trial,1);
+        Ask("collect",trial,1,false);
+        Ask("forget",0,1);
+        Assert(Ask("turn",-2.91,1).profile.turns[1]==-1.35,"turn bounds");
+        Ask("turn","1.0",1,false);
+        Assert(Ask("buy","petals",1).profile.game.coins==24,"product price");
+        Ask("buy","petals",1,false);
+        Ask("unlock",new[]{"top_varsity"},1,false);
+        var known=Ask("open").profile;
+        var main=Path.Combine(folder,"profile.dat");
+        var bak=Path.Combine(folder,"profile.bak");
+        var contents=File.ReadAllBytes(main);
+        Assert(!Encoding.UTF8.GetString(contents).Contains("flow_37"),"not protected");
+        contents[contents.Length/2]^=1;
+        File.WriteAllBytes(main,contents);
+        Restart();
+        var recovered=Ask("open",old);
+        Assert(recovered.message.Contains("恢复")&&recovered.profile.game.coins==24,"bad primary recovery");
+        Assert(recovered.revision==known.revision,"lost last purchase");
+        var look=recovered.profile.looks[1];
+        var suit=(Row)((Row)look["dyes"])["top_suit"];
+        Assert((string)suit["tie"]=="#840026"&&!suit.ContainsKey("unknown"),"region sanitisation");
+        Assert(Convert.ToDouble(((Row)look["detail"])["earAngle"])==1,"ear bounds");
+        Assert(recovered.profile.turns[1]==-1.35,"saved rotation");
+        File.WriteAllText(bak,"edited");
+        Restart();
+        Assert(Ask("open").message.Contains("修复"),"mirror repair");
+        File.WriteAllText(bak,"edited copy");
+        File.WriteAllText(main,"edited primary");
+        Restart();
+        Ask("open",old,0,false);
+        Ask("checkin",null,0,false);
+        Assert(File.ReadAllText(main)=="edited primary"&&File.ReadAllText(bak)=="edited copy","bad files overwritten");
+        Console.WriteLine("Profile checks passed: "+checks+" assertions, "+seq+" WebView requests.");
+    }
+    public static int Main(){
+        var dir=Path.Combine(Environment.CurrentDirectory,".work","saves-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try{
+            new ProfileTests(dir).Run();
+            var fresh=new ProfileTests(Path.Combine(dir,"fresh"));
+            var p=fresh.Ask("open").profile;
+            fresh.Assert(p.game.coins==100&&p.game.owned.Count==0&&p.companion<0,"unexpected initial state");
+            fresh.Ask("save",new {look=p.looks[0],desktop=true});
+            fresh.Restart();
+            fresh.Assert(fresh.Ask("open").profile.companion==0,"first run save");
+            Console.WriteLine("Fresh launch and reload passed.");
+            return 0;
+        }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+        finally{Directory.Delete(dir,true);}
+    }
+}

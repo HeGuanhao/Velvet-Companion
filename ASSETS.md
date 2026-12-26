@@ -5,9 +5,10 @@
 ## 角色
 
 - [HumanForge](https://github.com/abdulrehman043/humanforge) 0.9.0 的运行时代码使用 MIT 许可。其随附授权中将 [MPFB](https://github.com/makehumancommunity/mpfb2)、[MakeHuman 系统素材](https://www.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) 和采用的社区发型列为 CC0。完整的作者、许可和来源清单见[第三方声明](docs/THIRD-PARTY.txt)。
-- 项目在本地处理脸部网格、妆容、发束、耳饰、项链和服装分件。衣物使用程序生成的面料细纹。鞋款基于本项目绘制的鞋楦截面，以几何方式制作鞋面、鞋底、缝线、鞋眼和鞋带，保留来自基础模型的袜子与小腿过渡。
+- 项目在本地细分脸部网格并生成妆容、发束、缎带、耳饰和项链。服装使用现有分件与派生版型，在游戏内生成衣领、驳领、袖口、门襟、纽扣、口袋、裤线和织物细节。鞋款基于绘制的鞋楦截面生成鞋面、鞋底、缝线、鞋眼和鞋带，保留基础模型的袜子与小腿过渡。
 - [图标](public/velvet.svg) 由本项目绘制，使用 resvg 生成多尺寸 Windows 图标和 PNG。试衣间按钮使用 Lucide 图标。
-- `docs/media` 的角色、鞋履、姿势图片和动图均从本项目的 WebGL 画面导出。发行版视频为游戏画面逐帧录制，演示壁纸和标题以网页样式绘制，未录制个人桌面，也未使用音乐。
+- `docs/media` 中角色和服饰图、演示动图及发行版视频均来自项目 WebGL 画面。视频按帧渲染，穿插试衣间实机操作，背景、光斑与标题在本地画布中绘制。没有录制个人桌面或加入音乐。
+- [发型图鉴](docs/hairstyles.md)和[剪裁与服饰参考](docs/models.md#造型参考)列出了公开参考链接。图册只收录本项目的渲染结果。设计时观察了 [ZEPETO 服装绑定指南](https://docs.zepeto.me/studio-guide/3d-rigging-clothing)的权重示例和[恋与深空官方画廊](https://deepspace.papegames.com/gallery?type=img)中的人像构图。发行内容未包含这些游戏的模型、人物或图像。
 - 桌面窗口使用 [Microsoft Edge WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/platforms/wpf)，分发包中含对应许可和声明。
 
 ## 试衣间

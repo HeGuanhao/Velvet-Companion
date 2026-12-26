@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {placeBow} from './ribbon.js'
 
 const metals = [
   new T.MeshStandardMaterial({color:0xffc47a,metalness:.88,roughness:.2,envMapIntensity:3.5}),
@@ -20,64 +21,92 @@ function chain(parent,points,width,material){
 }
 
 function pieces(m,cut) {
-  const lobes = new T.Group(), pendant=new T.Group()
-  const width=m?80:75
+  const lobes=new T.Group(),pendant=new T.Group(),mounts=[]
   const e=metals[Number(m)]
-  for (let sign of [-1,1]){
-    const x=sign*width, z=m?-91:-80
+  function mount(sign,upper=false){
+    const pivot=new T.Group()
+    const setting=new T.Group()
+    pivot.name=(upper?'helix':'lobe')+'-'+(sign<0?'R':'L')
+    pivot.add(setting)
+    lobes.add(pivot)
+    mounts.push({sign,upper,pivot,setting,hanging:!upper&&cut!=='stud'})
+    return setting
+  }
+  for(const sign of [-1,1]){
+    const ear=mount(sign)
     if(cut==='stud'){
-      const setting=decorate(lobes,new T.TorusGeometry(4.3,.86,12,40),e,x,-39,z)
-      setting.rotation.y=sign*.74
-      decorate(lobes,m?new T.IcosahedronGeometry(4.36,0):new T.SphereGeometry(4.3,24,16),
-        m?onyx:pearl,x+sign*1.6,-39,z+1.71)
+      const bezel=decorate(ear,new T.TorusGeometry(4.3,.86,16,48),e)
+      bezel.rotation.y=sign*.74
+      decorate(ear,m?new T.IcosahedronGeometry(4.36,0):new T.SphereGeometry(4.3,26,20),
+        m?onyx:pearl,sign*1.6,0,1.71)
       continue
     }
     if(cut==='drop'){
-      const hoop=decorate(lobes,new T.TorusGeometry(7.25,1.4,12,40),e,x,-45,z)
+      const hoop=decorate(ear,new T.TorusGeometry(7.25,1.4,14,48),e,0,-6,0)
       hoop.rotation.y=sign*.62
       if(m&&sign===1)continue
-      const link=decorate(lobes,new T.TorusGeometry(2.43,.81,10,24),e,x,-53,z)
+      const link=decorate(ear,new T.TorusGeometry(2.43,.81,12,28),e,0,-14)
       link.rotation.y=sign*1.91
-      const ornament=decorate(lobes,new T.OctahedronGeometry(6.3),e,x,-65,z)
+      const ornament=decorate(ear,new T.OctahedronGeometry(6.3),e,0,-26)
       ornament.rotation.y=sign*.39
       ornament.scale.set(.91,1.8,.61)
       decorate(ornament,new T.OctahedronGeometry(5.1),m?onyx:stone,0,0,2.1)
-      decorate(lobes,new T.SphereGeometry(1.87,16,10),m?e:pearl,x,-77,z)
+      decorate(ear,new T.SphereGeometry(1.87,16,10),m?e:pearl,0,-38)
       continue
     }
-    decorate(lobes,new T.SphereGeometry(m?3:4),e,x,-39,z)
-    const ring=decorate(lobes,new T.TorusGeometry(m?7:16,m?1.6:1.55,10,48),e,x+sign*2,m?-47:-57,z)
+    decorate(ear,new T.SphereGeometry(m?3:4,24,16),e)
+    const ring=decorate(ear,new T.TorusGeometry(m?7:16,m?1.6:1.55,14,54),e,sign*2,m?-8:-17)
     ring.rotation.y=sign*.82
     if(!m||sign===-1){
-      chain(lobes,[[x,-41,z+2],[x,-54,z+2],[x,-67,z+2]],.7,e).userData.sign=sign
-      decorate(lobes,new T.OctahedronGeometry(3.8),m?e:stone,x,-68,z+2).scale.y=1.6
+      chain(ear,[[0,-2,2],[0,-15,2],[0,-28,2]],.7,e)
+      decorate(ear,new T.OctahedronGeometry(3.8),m?e:stone,0,-29,2).scale.y=1.6
     }
-    if(m)decorate(lobes,new T.TorusGeometry(5,1.15,10,36),e,x+sign*5,-39,z-10).rotation.y=sign*1.12
+    if(m){
+      const hoop=decorate(mount(sign,true),new T.TorusGeometry(5,1.15,12,40),e,sign*.8,-4,.5)
+      hoop.rotation.y=sign*1.12
+    }
   }
-  return {lobes,pendant,cut}
+  return {lobes,pendant,cut,mounts,male:m}
+}
+
+const gravity=new T.Vector3(0,-1,0),towards=new T.Vector3(),rotation=new T.Quaternion()
+export function hangEarrings(actor){
+  if(!actor.jewelry.lobes.visible)return
+  for(const {hanging,pivot,setting} of actor.jewelry.mounts){
+    if(!hanging)continue
+    pivot.getWorldQuaternion(rotation)
+    towards.copy(gravity).applyQuaternion(rotation.invert())
+    setting.quaternion.setFromUnitVectors(gravity,towards)
+    setting.updateMatrixWorld(true)
+  }
 }
 
 // Project onto the front of this particular neckline after fitting. Work in
 // millimetres from the eyes so every style can share the same pendant design.
 function neckline(actor){
-  const tris=[]
+  // Bin only triangles that can touch the chain. The facing pass includes
+  // the rolled neckline, lapel returns, collar points, bows and tie knot.
+  const rows=Array.from({length:31},()=>[])
+  const bucket=y=>Math.max(0,Math.min(rows.length-1,Math.floor(-y/12)))
   const origin=actor.eyes.geometry.boundingBox.max.z
-  for(const name of ['body','clothes-'+actor.config.clothes[0]]){
-    const {attributes:{position:p},index:{array:idx}}=actor.root.getObjectByName(name).geometry
+  for(const mesh of [actor.root.getObjectByName('body'),actor.fabric[0].mesh,actor.edging]){
+    if(!mesh)continue
+    const {attributes:{position:p},index:{array:idx}}=mesh.geometry
     const point=j=>[1000*p.getX(j),1000*(p.getY(j)-actor.eyeY),1000*(p.getZ(j)-origin)]
     for(let i=0;i<idx.length;i+=3){
       const j=idx[i],h=p.getY(j)-actor.eyeY
-      if(h>-.074||h<-.352||Math.abs(p.getX(j))>.12||p.getZ(j)<origin-.189)continue
+      if(h>-.063||h<-.371||Math.abs(p.getX(j))>.14||p.getZ(j)<origin-.189)continue
       const [x,y,z]=point(j),[ax,ay,az]=point(idx[i+1]),[bx,by,bz]=point(idx[i+2])
       const det=(ax-x)*(by-y)-(ay-y)*(bx-x)
       if(Math.abs(det)<.001)continue
-      tris.push({x,y,z,x0:Math.min(x,ax,bx),x1:Math.max(x,ax,bx),y0:Math.min(y,ay,by),y1:Math.max(y,ay,by),
-        ax:(ax-x)/det,ay:(ay-y)/det,bx:(bx-x)/det,by:(by-y)/det,az:az-z,bz:bz-z})
+      const tri={x,y,z,x0:Math.min(x,ax,bx),x1:Math.max(x,ax,bx),y0:Math.min(y,ay,by),y1:Math.max(y,ay,by),
+        ax:(ax-x)/det,ay:(ay-y)/det,bx:(bx-x)/det,by:(by-y)/det,az:az-z,bz:bz-z}
+      for(let j=bucket(tri.y1);j<=bucket(tri.y0);j++)rows[j].push(tri)
     }
   }
   return (x,y)=>{
     let front=-143
-    for(const t of tris){
+    for(const t of rows[bucket(y)]){
       if(x<t.x0||x>t.x1||y<t.y0||y>t.y1)continue
       const u=(x-t.x)*t.by-(y-t.y)*t.bx,v=(y-t.y)*t.ax-(x-t.x)*t.ay
       if(u>=-1e-5&&v>=-1e-5&&u+v<=1.00001)front=Math.max(front,t.z+t.az*u+t.bz*v)
@@ -89,7 +118,7 @@ function neckline(actor){
 function drapeChains(actor,pendant){
   const m=actor.male,mat=metals[+m],surface=neckline(actor)
   // The chain bridges the space between the lapels, hanging under gravity.
-  const open=['top_shirt','top_jacket','top_blouse'].includes(actor.config.clothes[0])
+  const open=['top_shirt','top_jacket','top_blouse','top_cardigan'].includes(actor.config.clothes[0])
   const suit=/suit|tux/.test(actor.config.clothes[0])
   const choice=actor.config.chainStyle
   const width=m?open?48:59:51
@@ -104,8 +133,14 @@ function drapeChains(actor,pendant){
       const x=width*t*(1+(open?.51:.73)*(1-u))
       const y=-height-drop*(1-Math.pow(u,m?1.43:1.6))
       const back=(m?-84:-80)-23*Math.pow(u,4)
-      const z=Math.max(back,surface(x,y),surface(x+2,y),surface(x-2,y))
-      points.push([x,y,z+(m?4.1:3.25)])
+      // A moving shoulder drags the tips of a collar more than it moves
+      // the sternum. Sample diagonally as well as across the centreline.
+      let z=Math.max(back,surface(x,y))
+      for(const s of [-1,1])z=Math.max(z,
+        surface(x+s*3,y),surface(x,y+s*3.9),
+        surface(x+s*5.4,y+4)-.9,surface(x+s*5.4,y-4)-.9)
+      const allowance=m?4.45+4.24*u*u:3.64+2.37*u*u
+      points.push([x,y,z+allowance])
     }
     // A chain spans hollows. Constrain the slope first, then smooth without
     // cutting through any high point of a collar or a button placket.
@@ -172,7 +207,7 @@ function drapeChains(actor,pendant){
 
 export function adorn(actor){
   const cut=actor.config.earStyle||'signature'
-  if(actor.jewelry?.cut!==cut){
+  if(actor.jewelry?.cut!==cut||actor.jewelry?.male!==actor.male){
     if(actor.jewelry){
       for(const part of [actor.jewelry.lobes,actor.jewelry.pendant]){
         part.removeFromParent()
@@ -189,19 +224,24 @@ export function adorn(actor){
     item.scale.setScalar(.001)
     actor.bones[joint].add(item)
   }
+  placeBow(actor,place)
   const {lobes,pendant}=actor.jewelry
   place(lobes,'Head')
-  // Re-anchor each ornament to the actual ear lobe, including ear morphs.
-  const p=actor.root.getObjectByName('body').geometry.attributes.position
+  // Stable MakeHuman IDs locate the two piercings even across UV splits.
+  // Attach the pivot to the actual surface normal after every ear morph.
+  const {position:p,normal:n}=actor.root.getObjectByName('body').geometry.attributes
   const origin=actor.eyes.geometry.boundingBox.max.z
-  for(const child of lobes.children){
-    child.userData.rest??=child.position.clone()
-    const side=child.userData.sign||Math.sign(child.userData.rest.x)
-    const j=actor.vertexIds.indexOf(side<0?5464:12063)
-    child.position.copy(child.userData.rest)
-    child.position.x+=1000*p.getX(j)-side*(actor.male?80:75)
-    child.position.y+=1000*(p.getY(j)-actor.eyeY)+39
-    child.position.z+=1000*(p.getZ(j)-origin)+(actor.male?93:82)
+  const out=new T.Vector3()
+  actor.earVertices??=[5464,12063,5453,12052].map(id=>actor.vertexIds.indexOf(id))
+  for(const mount of actor.jewelry.mounts){
+    const {sign,upper,pivot}=mount
+    const j=actor.earVertices[(sign>0?1:0)+(upper?2:0)]
+    const normal=out.fromBufferAttribute(n,j).normalize()
+    pivot.position.set(p.getX(j),p.getY(j)-actor.eyeY,p.getZ(j)-origin)
+    pivot.position.multiplyScalar(1000).addScaledVector(normal,upper?.46:.91)
+    const yaw=Math.atan2(normal.x*sign,Math.max(.08,normal.z))
+    pivot.rotation.set(0,sign*(yaw-(upper?1.12:.82)),0)
+    mount.vertex=j
   }
   const key=[actor.config.clothes[0],actor.config.chainStyle,actor.config.build,actor.config.waistFit,actor.config.taper,
     actor.config.detail.neckWidth,actor.config.detail.neckLength,actor.eyeY,origin].join('/')

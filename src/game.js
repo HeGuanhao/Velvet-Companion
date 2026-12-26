@@ -1,3 +1,5 @@
+import {currentColors,resolveDyes,paint} from './dyes.js'
+import {findPiece,owns,worn,basket,wardrobe,totalPrice} from './wardrobe.js'
 export const jobs=[
   {id:'coffee',name:'咖啡店帮手',seconds:30,pay:60},
   {id:'photo',name:'杂志拍摄',seconds:300,pay:180},
@@ -11,7 +13,45 @@ export const products=[
   {id:'pose-turn',name:'回眸大片',kind:'拍照动作',price:100,pose:'runway'},
   {id:'body-model',name:'秀场',kind:'体型预设',price:90,shape:'model'}
 ]
-export const createGame=()=>({coins:100,owned:[],shift:null,day:'',designs:[[],[]]})
+export const createGame=()=>({version:2,coins:100,owned:[],shift:null,day:'',designs:[[],[]]})
+export const canPattern=(game,n)=>Number.isInteger(n)&&n>=0&&n<6&&(n<4||game.owned.includes(products[n-4].id))
+function grant(g,q){
+  if(q?.price&&!g.owned.includes(q.code))g.owned.push(q.code)
+}
+function grantBundle(g,p){
+  p.outfits?.forEach((outfit,i)=>outfit.forEach((key,k)=>grant(g,findPiece(i,k+2,key))))
+}
+// Import equipped items and saved designs once. A later preview never
+// counts as ownership, even if an old pair of WebView keys is still present.
+export function restoreGame(data,looks){
+  const g=createGame(),legacy=!data?.version
+  if(Number.isSafeInteger(data?.coins)&&data.coins>=0&&data.coins<=100000000)g.coins=data.coins
+  if(typeof data?.day==='string'&&/^\d{4}-\d{1,2}-\d{1,2}$/.test(data.day))g.day=data.day
+  const shift=data?.shift
+  if(jobs.some(q=>q.id===shift?.id)&&[0,1].includes(shift.gender)&&Number.isSafeInteger(shift.until))
+    g.shift={id:shift.id,gender:shift.gender,until:shift.until}
+  if(Array.isArray(data?.owned)){
+    const allowed=new Set(products.map(p=>p.id))
+    if(!legacy)for(const q of wardrobe.flat(2))if(q.price)allowed.add(q.code)
+    g.owned=[...new Set(data.owned.filter(k=>allowed.has(k)))]
+  }
+  for(const p of products)if(g.owned.includes(p.id))grantBundle(g,p)
+  for(const i of [0,1]){
+    if(legacy&&looks?.[i])worn(looks[i]).forEach(q=>grant(g,q))
+    const list=data?.designs?.[i]
+    if(!Array.isArray(list))continue
+    for(const d of list.slice(0,24)){
+      const top=findPiece(i,2,d?.top)
+      if(!top)continue
+      if(legacy)grant(g,top)
+      if(!owns(g,top))continue
+      const topColor=paint(d.topColor,'#888888')
+      g.designs[i].push({top:top.key,topColor,pattern:canPattern(g,d.pattern)?d.pattern:0,
+        colors:resolveDyes(top.key,topColor,d.colors)})
+    }
+  }
+  return g
+}
 export function dayKey(now){
   const d=new Date(now)
   return [d.getFullYear(),d.getMonth()+1,d.getDate()].join('-')
@@ -25,6 +65,16 @@ export function transact(state,action,id,gender,now=Date.now()){
   const g=structuredClone(state)
   const fail=message=>({state,message,ok:false})
   const done=message=>({state:g,message,ok:true})
+  if(gender!==0&&gender!==1)return fail('未选择角色')
+  if(action==='unlock'){
+    const list=basket(g,gender,id)
+    if(!list)return fail('款式已解锁或选择无效')
+    const cost=totalPrice(list)
+    if(cost>g.coins)return fail('金币不足，还差 '+(cost-g.coins)+' 枚')
+    g.coins-=cost
+    list.forEach(q=>grant(g,q))
+    return done('已解锁 '+list.length+' 款，可随时免费换色')
+  }
   if(action==='checkin'){
     const day=dayKey(now)
     if(g.day===day)return fail('今天已经签过到了')
@@ -52,17 +102,21 @@ export function transact(state,action,id,gender,now=Date.now()){
     if(item.price>g.coins)return fail('金币不足，还差 '+(item.price-g.coins)+' 枚')
     g.coins-=item.price
     g.owned.push(id)
+    grantBundle(g,item)
     return done('「'+item.name+'」已解锁，男女角色都可以使用')
   }
   if(action==='collect'){
+    if(!owns(g,findPiece(gender,2,id?.clothes?.[0])))return fail('请先解锁这件上衣')
+    if(!canPattern(g,id.pattern??0))return fail('请先解锁这个图案')
     const list=g.designs[gender]
-    const design={top:id.clothes[0],topColor:id.topColor,pattern:id.pattern||0}
-    if(list.some(d=>d.top===design.top&&d.topColor===design.topColor&&d.pattern===design.pattern))return fail('这件上衣已经收藏过了')
+    const design={top:id.clothes[0],topColor:id.topColor,pattern:id.pattern||0,colors:currentColors(id,id.clothes[0])}
+    if(list.some(d=>d.top===design.top&&d.topColor===design.topColor&&d.pattern===design.pattern&&
+      JSON.stringify(d.colors)===JSON.stringify(design.colors)))return fail('这件上衣已经收藏过了')
     if(list.length>=24)return fail('已收藏 24 件，请先移除一件')
     list.unshift(design)
     return done('已存入本机的自制上衣')
   }
-  if(action==='forget'&&g.designs[gender][id]){
+  if(action==='forget'&&Number.isInteger(id)&&g.designs[gender][id]){
     g.designs[gender].splice(id,1)
     return done('已移除收藏，当前穿搭不变')
   }

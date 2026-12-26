@@ -21,7 +21,9 @@ class Velvet : Window {
     readonly string root = AppDomain.CurrentDomain.BaseDirectory;
     readonly bool check;
     readonly string profile, logs;
-    bool isPet, placed, moving, pressed;
+    bool isPet, placed, moving, pressed, rightPressed, turning;
+    Point turnOrigin;
+    double lastTurn;
     double heightPet=430, px,py;
     Point mouse;
     const string url="https://velvet.local/Velvet.html";
@@ -90,7 +92,7 @@ class Velvet : Window {
         Content=panel;
         view.DefaultBackgroundColor=Drawing.Color.Transparent;
         Mode(false);
-        tray.Text="绮遇 · 右击打开菜单";
+        tray.Text="绮遇 · 右击打开菜单，按住右键横拖旋转";
         tray.Icon=Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location);
         tray.Visible=!check;
         tray.MouseClick+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(isPet)ShowMenu();else{WindowState=WindowState.Normal;Activate();}}));
@@ -100,6 +102,7 @@ class Velvet : Window {
         Add("下个姿势",()=>Tell("cycle"));
         Add("席地小憩",()=>Tell("pose:sit"));
         Add("自在站立",()=>Tell("pose:idle"));
+        Add("角度复位     右键横拖旋转",()=>Tell("facing:reset"));
         Add("放大",()=>ResizePet(1.15));
         Add("缩小",()=>ResizePet(1/1.15));
         menu.Items.Add(new Separator());
@@ -114,14 +117,37 @@ class Velvet : Window {
         };
         menu.Items.Add(automatic);
         Add("退出绮遇",Close);
-        PreviewMouseRightButtonUp+=(s,e)=>{if(isPet){e.Handled=true;ShowMenu();}};
+        PreviewMouseRightButtonDown+=(s,e)=>{
+            if(!isPet||pressed)return;
+            e.Handled=true;
+            BeginTurn(e.GetPosition(this));
+            CaptureMouse();
+        };
+        PreviewMouseRightButtonUp+=(s,e)=>{
+            if(!isPet||!rightPressed)return;
+            e.Handled=true;
+            TrackTurn(e.GetPosition(this));
+            bool click=EndTurn();
+            ReleaseMouseCapture();
+            if(click)ShowMenu();
+        };
+        LostMouseCapture+=(s,e)=>{
+            if(IsMouseCaptured)return;
+            if(rightPressed)EndTurn();
+            pressed=false;
+        };
         PreviewMouseLeftButtonDown+=(s,e)=>{
-            if(!isPet)return;
+            if(!isPet||rightPressed)return;
             e.Handled=true;
             mouse=PointToScreen(e.GetPosition(this));
             moving=false;pressed=true;CaptureMouse();
         };
         PreviewMouseMove+=(s,e)=>{
+            if(isPet&&rightPressed&&e.RightButton==MouseButtonState.Pressed){
+                e.Handled=true;
+                TrackTurn(e.GetPosition(this));
+                return;
+            }
             if(!pressed||!isPet||e.LeftButton!=MouseButtonState.Pressed)return;
             var now=PointToScreen(e.GetPosition(this));
             var d=PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice.Transform(now-mouse);
@@ -136,7 +162,7 @@ class Velvet : Window {
             if(!moving)Tell("react");
             else{px=Left;py=Top;}
         };
-        PreviewMouseWheel+=(s,e)=>{if(isPet){e.Handled=true;ResizePet(e.Delta>0?1.08:1/1.08);}};
+        PreviewMouseWheel+=(s,e)=>{if(isPet){e.Handled=true;if(!rightPressed)ResizePet(e.Delta>0?1.08:1/1.08);}};
         Closed+=delegate{
             closed=true;
             tray.Visible=false;tray.Dispose();
@@ -164,10 +190,44 @@ class Velvet : Window {
         checking=false;
         if(closed)return;
         updateButton.Content="v"+updater.Current+"   检查更新";
-        if(manual)MessageBox.Show(text,"绮遇 · 版本更新");
-        else if(updater.Downloaded)tray.ShowBalloonTip(4500,"绮遇 · 版本更新",text,Forms.ToolTipIcon.Info);
+        if(manual&&updater.ManualAvailable){
+            var choice=MessageBox.Show(text+"\n现在打开项目的 GitHub 发布页吗？","绮遇 · 版本更新",
+                MessageBoxButton.YesNo,MessageBoxImage.Information,MessageBoxResult.No);
+            if(choice==MessageBoxResult.Yes){
+                try {System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Updater.ReleasePage){UseShellExecute=true});}
+                catch {MessageBox.Show("请在浏览器中访问 "+Updater.ReleasePage);}
+            }
+        }else if(manual)MessageBox.Show(text,"绮遇 · 版本更新");
+        else if(updater.Downloaded||updater.ManualAvailable)tray.ShowBalloonTip(4500,"绮遇 · 版本更新",text,Forms.ToolTipIcon.Info);
     }
 
+    // Work in logical pixels so that the drag distance follows the size
+    // of the pet at any monitor DPI. Keep a right click for the context menu.
+    void BeginTurn(Point point){
+        rightPressed=true;
+        turning=false;
+        turnOrigin=point;
+        lastTurn=0;
+    }
+    void TrackTurn(Point point){
+        if(!rightPressed)return;
+        var dx=point.X-turnOrigin.X;
+        if(!turning&&Math.Abs(dx)<SystemParameters.MinimumHorizontalDragDistance)return;
+        turning=true;
+        Cursor=Cursors.SizeWE;
+        double delta=dx*3.1/Math.Max(140,Width);
+        if(Math.Abs(lastTurn-delta)<.003)return;
+        lastTurn=delta;
+        Tell("facing:"+delta.ToString("0.0000",System.Globalization.CultureInfo.InvariantCulture));
+    }
+    bool EndTurn(){
+        bool click=rightPressed&&!turning;
+        rightPressed=false;
+        if(turning)Tell("facing:save");
+        turning=false;
+        Cursor=null;
+        return click;
+    }
     void ShowMenu() {
         menu.Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint;
         menu.PlacementTarget=this;
@@ -188,6 +248,7 @@ class Velvet : Window {
     }
     void Mode(bool pet) {
         var work=SystemParameters.WorkArea;
+        if(!pet&&rightPressed){EndTurn();ReleaseMouseCapture();}
         isPet=pet;
         Topmost=pet&&!check;
         ShowInTaskbar=!pet&&!check;
@@ -210,12 +271,19 @@ class Velvet : Window {
     async Task Launch(){
         try{
             if(check) File.WriteAllText(Path.Combine(logs,"check.log"),"Started "+DateTime.Now+Environment.NewLine);
+            using(var source=File.OpenRead(Path.Combine(root,"assets","Velvet.html"))){
+                var hash=await Task.Run(()=>UpdateManifest.Hash(source));
+                if(hash!=BuildInfo.AssetHash)throw new InvalidDataException("游戏资源验证失败，请用原安装包修复。");
+            }
+            var saves=check?Path.Combine(logs,"test-saves"):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VelvetCompanion","Saves");
+            var session=new GameSession(saves);
             var env=await CoreWebView2Environment.CreateAsync(null,profile);
             await view.EnsureCoreWebView2Async(env);
             var core=view.CoreWebView2;
             core.SetVirtualHostNameToFolderMapping("velvet.local",Path.Combine(root,"assets"),CoreWebView2HostResourceAccessKind.Deny);
             core.Settings.AreDefaultContextMenusEnabled=false;
             core.Settings.AreDevToolsEnabled=false;
+            core.Settings.AreHostObjectsAllowed=false;
             core.Settings.IsZoomControlEnabled=false;
             core.Settings.IsStatusBarEnabled=false;
             core.Settings.AreBrowserAcceleratorKeysEnabled=false;
@@ -223,7 +291,13 @@ class Velvet : Window {
             core.NavigationStarting+=(s,e)=>{if(!String.Equals(e.Uri,url,StringComparison.OrdinalIgnoreCase))e.Cancel=true;};
             core.WebMessageReceived+=(s,e)=>{
                 if(e.Source!=url)return;
-                string data=e.TryGetWebMessageAsString();
+                string data;
+                try {data=e.TryGetWebMessageAsString();}catch(ArgumentException){return;}
+                if(data==null)return;
+                if(data.StartsWith("profile:",StringComparison.Ordinal)){
+                    if(data.Length<=512*1024+8)core.PostWebMessageAsJson(session.Handle(data.Substring(8)));
+                    return;
+                }
                 if(data=="studio"||data=="pet"){
                     Mode(data=="pet");
                     Opacity=1;
@@ -244,16 +318,44 @@ class Velvet : Window {
             }
         }catch(Exception e){Error(e);}
     }
+    // A cold WebView may still be compiling its first portrait shaders when
+    // the selection buttons appear. Wait for the real save + host transition.
+    async Task AwaitPet(string step){
+        var core=view.CoreWebView2;
+        for(int i=0;i<120&&!isPet&&!closed;i++)await Task.Delay(100);
+        if(!isPet){
+            var info=await core.ExecuteScriptAsync("JSON.stringify([document.body.className,document.querySelector('#notice').textContent,document.querySelector('#warning').textContent,document.querySelector('#checkout').open,window.checkReason])");
+            throw new Exception(step+" failed to enter desktop mode "+info);
+        }
+    }
     async Task Verify(){
         var core=view.CoreWebView2;
+        await core.ExecuteScriptAsync("window.addEventListener('error',e=>window.checkReason=e.message);window.addEventListener('unhandledrejection',e=>window.checkReason=String(e.reason))");
         if(!isPet)await core.ExecuteScriptAsync("document.querySelector('[data-do=\"select:0\"]').click()");
-        await Task.Delay(1300);
-        if(!isPet)throw new Exception("Character selection did not enter pet mode");
+        await AwaitPet("Character selection");
+        Tell("facing:reset");
+        await Task.Delay(350);
+        BeginTurn(new Point(30,80));
+        TrackTurn(new Point(31,81));
+        if(!EndTurn())throw new Exception("Right click should keep menu");
+        BeginTurn(new Point(40,80));
+        TrackTurn(new Point(40+Width,90));
+        if(EndTurn())throw new Exception("Rotation should suppress menu");
+        await Task.Delay(550);
+        if(await core.ExecuteScriptAsync("Number(document.body.dataset.facing)===1.35")!="true")
+            throw new Exception("Right drag limit");
+        using(var fs=File.Create(Path.Combine(logs,"check-right-drag.png")))await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,fs);
+        Tell("pose:idle");
+        await Task.Delay(620);
+        if(await core.ExecuteScriptAsync("Number(document.body.dataset.facing)===1.35")!="true")
+            throw new Exception("Facing not persisted");
+        Tell("facing:reset");
+        await Task.Delay(350);
         foreach(var cmd in new[]{"pose:idle","react","pose:sit","swap","pose:idle","daily","edit"}){
             Tell(cmd);
             await Task.Delay(cmd=="react"?610:1180);
             var tag=cmd.Replace(":","-");
-            string info=await core.ExecuteScriptAsync("JSON.stringify([document.body.className,innerWidth,innerHeight,localStorage.getItem('velvet-companion'),document.querySelector('canvas').getContext('webgl2').isContextLost(),document.querySelector('canvas').width])");
+            string info=await core.ExecuteScriptAsync("JSON.stringify([document.body.className,innerWidth,innerHeight,document.body.dataset.facing,document.querySelector('canvas').getContext('webgl2').isContextLost(),document.querySelector('canvas').width])");
             File.AppendAllText(Path.Combine(logs,"check.log"),cmd+" "+info+Environment.NewLine);
             using(var fs=File.Create(Path.Combine(logs,"check-"+tag+".png")))await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,fs);
             if(cmd=="pose:idle"){
@@ -274,8 +376,7 @@ class Velvet : Window {
         if(await core.ExecuteScriptAsync("document.querySelector('canvas').getContext('webgl2').isContextLost()")!="false")
             throw new Exception("WebGL context lost");
         await core.ExecuteScriptAsync("document.querySelector('[data-do=pet]').click()");
-        await Task.Delay(1600);
-        if(!isPet)throw new Exception("Failed to return to desktop");
+        await AwaitPet("Return from wardrobe");
         File.AppendAllText(Path.Combine(logs,"check.log"),"OK "+DateTime.Now+Environment.NewLine);
         Application.Current.Shutdown(0);
     }

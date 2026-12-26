@@ -1,4 +1,4 @@
-param([switch]$Online,[switch]$Launch,[switch]$Release,[switch]$Api)
+param([switch]$Online,[switch]$Launch,[switch]$Release,[switch]$Api,[switch]$Installer)
 if($Api){$Online=$true}
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
@@ -11,6 +11,7 @@ $flags=@('/nologo','/target:exe','/platform:x64','/optimize+','/codepage:65001',
 if($LASTEXITCODE) {throw 'Test build failed'}
 $folder=if ($Release -or $Online) {'release'} else {'.work\signed'}
 $flags=@($folder)
+if($Installer) {$flags+='--installer'}
 if($Launch) {$flags+='--launch'}
 if($Online) {$flags+='--online'}
 if($Api) {$flags+='--api'}

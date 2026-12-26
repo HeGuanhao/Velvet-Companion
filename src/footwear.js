@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {lowerCut,bareCalf} from './garments.js'
 
 // A left last, in millimetres, with positive X towards the outside of the foot.
 // The heel, arch, ball and toe are different sections, not a scaled capsule.
@@ -480,7 +481,7 @@ export function fitFootwear(a){
   const proxy=a.root.getObjectByName('clothes-'+id)
   if(!specs[id]||!proxy)return
   keepSock(proxy)
-  const long=!/pencil|shorts/.test(a.config.clothes[1])
+  const long=!bareCalf(lowerCut(a.config))
   // Fit the sock inside the rolled collar. Let it widen again over the
   // exposed calf. The boot throat is higher than a low shoe's throat.
   if(!long){

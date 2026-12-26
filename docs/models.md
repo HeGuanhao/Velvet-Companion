@@ -1,19 +1,49 @@
-# 模型与衣柜资源指南
+# 角色、衣柜与穿模检查
 
-克隆仓库后，按 [README 的开发步骤](../README.md#开发与扩展)启动即可在浏览器中试穿。完整模型数据放在 `public/human/`，运行时的造型和着色器在 `src/`。预览和 Windows 发行包使用同一套代码。
+按 [README 的开发步骤](../README.md#开发与扩展)启动试衣间。浏览器与 Windows 使用同一套角色和布料代码。在 `public/human` 里能找到基础模型，游戏运行时会加上发丝、衣料、服装部件和姿势修正。
 
-## 从角色到画面
+## 新增款式
 
-| 内容 | 入口 | 说明 |
-| --- | --- | --- |
-| 角色预设 | [looks.js](../src/looks.js) | `presets[0]` 为伊芙，`presets[1]` 为祁川。每个角色的 `clothes` 顺序为上衣、下装、鞋履。 |
-| 身体与变形 | [资源清单](../public/human/manifest.json)、[actors.js](../src/actors.js) | `body.glb.gz` 存放身体网格，`shapes.bin.gz` 存放形变数据。`Actor.dress` 将设置应用到身体并装配各部件。 |
-| 面部与眼睛 | [portrait.js](../src/portrait.js)、[materials.js](../src/materials.js) | 脸部细分、表情、妆容和虹膜着色。皮肤与眼睛纹理分别在 `skins/` 和 `eyes/`。 |
-| 发型 | [hair.js](../src/hair.js)、[barber.js](../src/barber.js)、[layers.js](../src/layers.js)、[grooms.js](../src/grooms.js) | `sculptHair` 分派发型。男款中分、碎盖、三七分、背头对应 `flow_mid`、`flow_crop`、`flow_37`、`flow_back`。女款大波浪、马尾、锁骨卷对应 `flow_glam`、`flow_tail`、`flow_lob`。 |
-| 发丝渲染 | [filaments.js](../src/filaments.js)、[fibres.js](../src/fibres.js) | 根据引导曲线生成发丝实例。引导点以毫米计，原点取双眼中线、眼高和眼球网格前沿，X 轴沿左右方向，Y 轴向上，Z 轴朝向面部前方。 |
-| 穿搭与体型 | [catalog.js](../src/catalog.js)、[fit.js](../src/fit.js)、[textiles.js](../src/textiles.js) | 目录定义 ID 和默认色。装配时按体型调整网格和遮罩，再应用材质与印花。 |
-| 鞋履与配饰 | [footwear.js](../src/footwear.js)、[jewelry.js](../src/jewelry.js) | 运行时生成几何体并随骨骼定位。 |
-| 动作与镜头 | [poses.js](../src/poses.js)、[studio.js](../src/studio.js) | 骨骼姿势、点击互动、灯光与镜头。 |
+先看 [garments.js](../src/garments.js) 的 `blocks` 与 `collection`。相同剪裁只换颜色，优先在 [dyes.js](../src/dyes.js) 里提供自由配色或色组。颜色不生成商品，玩家已拥有的版型可重复换色。
+
+如果新款沿用已有网格，给 `collection` 增加一行即可复用骨骼、身体遮罩与接触算法。例如下面的男款棉质长裤沿用西裤基础网格，改用直筒截面。这段示例没有加入在售目录。
+
+```js
+garment('bottom_city','都市直筒裤','#514c48',1,'trousers','cotton',{
+  source:'bottom_tailored',leg:'straight',ease:[0,14],fold:.88,price:75,
+  tags:['长裤','休闲']
+}),
+```
+
+| 字段 | 如何选择 |
+| --- | --- |
+| `id`、`gender`、`source` | 上衣用 `top_`，下装用 `bottom_`。0 为伊芙，1 为祁川。基础分件见 [pieces.json](../public/human/pieces.json)。沿用原 ID 会影响现有存档和所有权，新增款要用唯一 ID。 |
+| `cut`、`layer` | 从版型继承衣身和腰头的关系。`outer` 覆盖腰头，`tucked` 收入腰头，`short` 留出腰腹，`lower` 属于下装。 |
+| `ease`、`fold`、`yarn` | 双值数组分别为衣身和袖管或裤管的放量，单位毫米。`fold` 调褶量，`yarn` 提供织纹、粗糙度和接触间距。新增面料时同时维护 [clearance.js](../src/clearance.js) 的面料参数。 |
+| `leg`、`aboveKnee` | 在 [trousers.js](../src/trousers.js) 中按裤脚、小腿、膝盖、大腿分别定义半宽和半深。`pressed` 是修身西裤，`parallel` 是垂感阔腿，`utility` 是工装，`track` 是束脚。`aboveKnee` 按膝关节上方的毫米数裁短。 |
+| `openChest`、`cropBelow` | 开领可指定从颈部向下补回的身体表面深度，短外套可指定从颈部向下的裁切距离。两者单位为米。 |
+| `finish`、`edge`、`lapel` | 指定面料细节和立体部件。平驳领用 `notch`，戗驳领用 `peak`。纽扣、门襟、翻领和袖口见 [trimmings.js](../src/trimmings.js)、[tailoring.js](../src/tailoring.js) 与 [edging.js](../src/edging.js)。 |
+| `zones`、`zoneNames` | 只向玩家展示已有几何或材质通道的区域。先在 [collection.js](../src/collection.js) 或部件材质中接入通道，再给默认色和中文名。自定义 `zones` 会替代版型默认区域。 |
+| `tags`、`price` | 一个单品可属于多个分类。无标签时 [wardrobe.js](../src/wardrobe.js) 按版型和面料推导。未指定价格时按版型计价。初始穿搭与鞋履免费。 |
+
+若需要全新拓扑，保留身体顶点引用、骨骼权重、UV、遮罩与原始索引。按 [tailor.js](../tools/tailor.js) 的 `options` 组织基础套装，执行 `npm.cmd run tailor` 会重写分件清单和对应的压缩 GLB。改动前先保存源文件。新分件的 ID 应在清单中存在，派生款通过 `source` 复用它。
+
+## 共用的贴合与遮挡流程
+
+1. [actors.js](../src/actors.js) 先还原姿势、装配人体和服装。[fit.js](../src/fit.js) 同步体型变化，按截面找到腰头，处理塞衣、外套覆盖和露肤边界。只移除确定被衣物覆盖的面，开领和裁短时恢复完整三角形。
+2. [subdivide.js](../src/subdivide.js) 与 [drape.js](../src/drape.js) 在弯折、裁口等位置细分并插值骨骼权重。织纹沿布片坐标走。肘、膝和坐姿产生的压缩交给局部形变，裤线、侧缝、口袋和脚口分别处理。
+3. [surface.js](../src/surface.js) 用空间索引在当前姿势上查询身体、腰头和腿部表面。[clearance.js](../src/clearance.js) 根据布料厚度确定间距，以放量限制最大位移，按软硬程度平滑邻点。修正从姿势空间反算回衣片，附加部件按锚点跟随。换姿势前撤销前一份修正，同次装配按姿势缓存，重新装配时清空。
+4. [contacts.js](../src/contacts.js) 分别处理掌心、手指、腰侧、膝盖和地面的接触。项链使用 [jewelry.js](../src/jewelry.js) 采样上衣和立体领片。新增突出领结或围巾时应检查它是否进入可采样的表面。
+5. 裙装由 `closed` 启用不透明内衬与开口遮挡，`paired` 指示并腿坐姿。坐下会切换裙面和褶线，[lining.js](../src/lining.js) 同时约束全身与鞋履镜头。新裙装需要从正面、左右、后方和低位镜头验收。
+
+这套方法是按姿势做近似接触。面料参数是造型用的间距和权重。长披风、悬空配件、极端动作和全新拓扑仍需检查自相交、动作中间帧和边界，现有测试只覆盖已定义的样本。
+
+## 发型、脸部和动作
+
+- [looks.js](../src/looks.js) 定义默认角色。[faces.js](../src/faces.js) 保存可继续微调的五官组合，[portrait.js](../src/portrait.js) 细分脸部，[vanity.js](../src/vanity.js) 处理眉毛、妆容和双色发色。身体的 `_MH` 属性也用于追踪耳饰位置。
+- [hair.js](../src/hair.js) 通过 [barber.js](../src/barber.js) 和 [layers.js](../src/layers.js) 生成男女发型。引导点以毫米计，横轴沿左右方向，纵轴向上，深度朝脸部前方。发丝、发根和带状配件分别在 [filaments.js](../src/filaments.js)、[rootDensity.js](../src/rootDensity.js) 和 [ribbon.js](../src/ribbon.js)。镜头拉远时会降低发丝采样量。
+- 新发型要在 [catalog.js](../src/catalog.js) 注册稳定 ID，在衣橱补上分类，用正面、侧面、后颈和发顶检查发际线与耳朵间距。启动开发服务后访问 `/tools/hairbook.html`，可导出离线图册。逐款参考见[发型图鉴](hairstyles.md)。
+- 姿势和互动分别在 [poses.js](../src/poses.js) 与 [motion.js](../src/motion.js)，镜头和画面边界在 [studio.js](../src/studio.js)。新动作要检验默认和极限体型、手掌朝向、服饰接触、桌面窗口边缘和点击时的起止衔接。
 
 ## 查看基础网格
 
@@ -25,13 +55,15 @@ node -e "const f=require('node:fs'), z=require('node:zlib'); f.mkdirSync('.work'
 
 基础网格在运行时才会叠加体型、发丝、鞋履和着色器。编辑网格时保留原始顶点对应关系、索引、骨骼权重、UV 和自定义属性。身体的 `_MH` 属性用于映射原始顶点。单独打开一个 GLB 时，游戏中的程序化部件由对应的 JavaScript 模块提供。
 
-## 衣物分件与缩略图
+## 生成预览与验收
 
-仓库已经包含分件和缩略图。只有在改动相关资产时才需要重新生成。
+1. 执行 `npm.cmd run dev`，在本地地址打开 `/tools/thumbs.html`。等预览生成，点击「导出衣柜缩略图」，执行 `npm.cmd run thumbs -- "下载的 thumbs.json 路径"`。
+2. [预览清单](../tools/thumbnail-keys.js) 由目录、发型、脸型和眉形生成，导入与离线打包共用。移除单品时同步处理旧存档迁移和废弃图片。运行 `npm.cmd test` 复查目录、游戏币、体型与穿搭。
+3. [装配测试](../tests/fit.js) 在 0.3.0 中覆盖 8,460 组搭配与体型、67,680 次定格姿势和 13,536 次互动检查。另有[躯干深度检查](../tests/visibility.js)、[裙摆视线检查](../tests/coverage.js)、[项链检查](../tests/pendant.js)与[手臂动作检查](../tests/motion.js)。
+4. 执行 `npm.cmd run portable`，离线打开 `preview/Velvet.html`。依次试男女两套捏脸、发型、服装、鞋履和动作。再按 [Windows 构建说明](windows.md) 测试桌面窗口。本机的购买和存档规则从目录生成，改过目录后要重建客户端。
 
-1. 在 [tailor.js](../tools/tailor.js) 的 `options` 里配置基础套装、上衣和下装的 ID。执行 `npm.cmd run tailor` 会重写 [pieces.json](../public/human/pieces.json) 和相应的 `proxies/top_*.glb.gz`、`proxies/bottom_*.glb.gz`。直接编辑这些生成文件时，请先保留源文件副本。
-2. 在 [catalog.js](../src/catalog.js) 注册可选项目。保持已有 ID 稳定，便于读取本机搭配。默认穿搭和商品分别在 [looks.js](../src/looks.js) 与 [game.js](../src/game.js)。
-3. 执行 `npm.cmd run dev`。在终端给出的本地地址后加 `/tools/thumbs.html`，等待全部预览生成，点击「导出衣柜缩略图」。在项目根目录执行 `npm.cmd run thumbs -- "下载的 thumbs.json 路径"`，生成的 WebP 保存在 `public/thumbs/`。
-4. 执行 `npm.cmd test` 检查装配和交互，执行 `npm.cmd run portable` 校验 [离线资源打包](../tools/portable.js)。用浏览器打开 `preview/Velvet.html` 可查看离线结果。
+## 造型参考
 
-模型、纹理和依赖的来源见[素材记录](../ASSETS.md)与[第三方声明](THIRD-PARTY.txt)。
+[男士西装](https://www.julesb.com/product/boss-virgin-wool-h-jeckson-2pcs-224-suit-844968)、[女款单排扣西装](https://www.marksandspencer.com/single-breasted-blazer-with-wool/p/clp60690151)和[戗驳领礼服](https://cadandthedandy.com/products/single-breasted-peak-lapel-dinner-suit-in-black-barthea-1)用于观察领面宽度、领尖方向和口袋位置。运动、夏日款参考了[打褶短裤](https://www.lyst.com/clothing/krost-pleated-shorts/)、[运动裤](https://www.nordstrom.com/s/loose-fit-nylon-track-pants/9041353)、[短袖翻领衫](https://www.neimanmarcus.com/p/onia-mens-linen-knit-short-sleeve-camp-shirt-prod287440171)与[罗纹背心](https://www.reddress.com/products/z-supply-white-cotton-jaidynn-whipstitch-rib-tank)的剪裁。
+
+权重与遮挡的设计也参考了 ZEPETO 的[服装绑定](https://docs.zepeto.me/studio-guide/3d-rigging-clothing)和[遮罩指南](https://docs.zepeto.me/studio-guide/3d-masking)。这些公开资料用于观察和学习，发行包内的模型与素材来源见[素材记录](../ASSETS.md)和[第三方声明](THIRD-PARTY.txt)。

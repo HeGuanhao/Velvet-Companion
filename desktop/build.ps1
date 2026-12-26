@@ -24,6 +24,9 @@ Copy-Item -LiteralPath "$wv\lib\net462\Microsoft.Web.WebView2.Wpf.dll","$wv\lib\
 Copy-Item -LiteralPath "$wv\LICENSE.txt" -Destination "$dest\WebView2-LICENSE.txt" -Force
 Copy-Item -LiteralPath "$wv\NOTICE.txt" -Destination "$dest\WebView2-NOTICE.txt" -Force
 $flags=@('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',"/out:$dest\Velvet.exe",'/r:System.dll','/r:System.Core.dll','/r:System.Xaml.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll',"/r:$framework\WPF\PresentationFramework.dll","/r:$framework\WPF\PresentationCore.dll","/r:$framework\WPF\WindowsBase.dll","/r:$dest\Microsoft.Web.WebView2.Core.dll","/r:$dest\Microsoft.Web.WebView2.Wpf.dll")
+node tools/profile-rules.js
+if ($LASTEXITCODE) {throw 'Could not build the wardrobe rules'}
+$assetHash=(Get-FileHash -LiteralPath "$dest\assets\Velvet.html" -Algorithm SHA256).Hash.ToLowerInvariant()
 $version = (Get-Content package.json -Raw -Encoding UTF8 | ConvertFrom-Json).version
 if ($version -notmatch '^\d+\.\d+\.\d+$') {throw 'Invalid version'}
 @"
@@ -33,8 +36,12 @@ using System.Reflection;
 [assembly:AssemblyDescription("Velvet 3D")]
 [assembly:AssemblyVersion("$version.0")]
 [assembly:AssemblyFileVersion("$version.0")]
+internal static class BuildInfo {
+    internal const string AssetHash = "$assetHash";
+}
 "@ | Set-Content -LiteralPath .work\Version.cs -Encoding UTF8
 $flags+='/win32icon:desktop\velvet.ico','/r:System.IO.Compression.dll','/r:System.Runtime.Serialization.dll','/r:System.Xml.dll','/resource:desktop\UpdateKey.xml,Velvet.UpdateKey'
-& "$framework\csc.exe" @flags 'desktop\Velvet.cs' 'desktop\Updater.cs' '.work\Version.cs'
+$flags+='/r:System.Security.dll','/r:System.Web.Extensions.dll','/resource:.work\rules.json,Velvet.Rules'
+& "$framework\csc.exe" @flags 'desktop\Velvet.cs' 'desktop\Updater.cs' 'desktop\ProfileStore.cs' 'desktop\ProfileRules.cs' 'desktop\GameSession.cs' '.work\Version.cs'
 if($LASTEXITCODE) {throw 'C# build failed'}
 Get-Item -LiteralPath "$dest\Velvet.exe"

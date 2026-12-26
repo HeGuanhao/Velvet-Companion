@@ -1,21 +1,32 @@
 import { createElement, Camera, Shirt, Footprints, Eye, Gem, UserRound, UsersRound, RotateCcw, Image, MoveHorizontal, PersonStanding, ScanFace, Scissors, Check, ChevronRight, ArrowLeft, Sparkles, RotateCw, Save, Pipette, Undo2, Sun, Pause, Play } from 'lucide'
-import {dailyIcon,daily,updateClock,game,available,commit,atelier,patterns} from './daily.js'
+import {dailyIcon,daily,updateClock,available,atelier,patterns} from './daily.js'
+import {game,profile,openProfile,commit,normalizeLook,readOnly,rotationLimit} from './profile.js'
+import {pending,owns,findPiece} from './wardrobe.js'
+import {filterBy,closet,trialBar,cancelTrial,checkout} from './closet.js'
 import {products} from './game.js'
+import {colorSlots,dye,hexDye,resetDye,selectGarment,restoreDyes} from './dyes.js'
+import {dyePanel,syncDyePanel} from './dye-panel.js'
+import {recolor} from './materials.js'
 import { studio } from './studio.js'
 import { file } from './assets.js'
 import { shapes } from './fit.js'
 import { poses,gestures } from './poses.js'
 import { presets, names } from './looks.js'
-import { hair, tops, bottoms, shoes, eyePalette, eyeTone, shades, tones, sliders, paints } from './catalog.js'
+import { hair, tops, bottoms, shoes, eyePalette, eyeTone, paints } from './catalog.js'
+import {faceChoice,sculptFace} from './faces.js'
+import {applyMakeup,tintFields,retouch,hairTint} from './vanity.js'
+import {facePanel,hairPanel,resetPanel} from './vanity-panel.js'
 
 const $=s=>document.querySelector(s)
 const canvas=$('#stage')
-const storage='velvet-looks-v1'
 const host=window.chrome?.webview
-let pet=false, nextReaction=0
+let pet=false
+const nextReaction=[0,0]
 const send=action=>host?.postMessage(action)
-const cameras={full:[PersonStanding,'全身'],half:[UserRound,'半身'],face:[ScanFace,'面部'],feet:[Footprints,'鞋履'],eyes:[Eye,'眉眼']}
-const cameraViews=()=>['full','half','face',...(active<0?[]:tab===4?['feet']:tab===0?['eyes']:[])]
+const cameras={full:[PersonStanding,'全身'],half:[UserRound,'半身'],face:[ScanFace,'面部'],hair:[Scissors,'发型'],feet:[Footprints,'鞋履'],eyes:[Eye,'眉眼']}
+const cameraViews=()=>['full','half',...(active>=0&&tab===1?['hair']:[]),'face',...(active<0?[]:tab===4?['feet']:tab===0?['eyes']:[])]
+const headings=[['正面',0],['左侧',-Math.PI/2],['背面',Math.PI],['右侧',Math.PI/2],['发顶',0]]
+const homeView=()=>tab===0?'face':tab===1?'hair':tab===4?'feet':tab===5?'half':'full'
 const pants=['svg',Shirt[1],[['path',{d:'M6 3h12l3 17-6 1-3-12-3 12-6-1Z M6 6h12 M12 6v3'}]]]
 const categories=[['捏脸',ScanFace],['发型',Scissors],['上衣',Shirt],['下装',pants],['鞋履',Footprints],['配饰',Gem],['体型',PersonStanding],['动作',Sparkles]]
 const icon=shape=>createElement(shape).outerHTML
@@ -23,12 +34,8 @@ const btn=(action,inside,label='',extra='')=>'<button type="button" data-do="'+a
 const chosen=flag=>'aria-pressed="'+!!flag+'"'
 const tick='<i class="tick">'+icon(Check)+'</i>'
 const fresh=()=>structuredClone(presets)
-let saved=fresh()
-try{
-  const data=JSON.parse(localStorage.getItem(storage))
-  if(Array.isArray(data)&&data.length===2&&data.every((q,i)=>q.gender===i&&Array.isArray(q.clothes)&&q.clothes.length===3))saved=data.map((c,i)=>({...saved[i],...c,detail:{...saved[i].detail,...c.detail}}))
-}catch{}
-const looks=structuredClone(saved)
+const saved=profile.looks.slice()
+const looks=fresh()
 let active=-1,tab=0,part=0,view='full',angle=0,time=0,engine,running=!matchMedia('(prefers-reduced-motion:reduce)').matches
 let dragging=null,last=0,timer,clock=0,room=true,busy=0,changed=false
 const history=[[],[]]
@@ -88,13 +95,25 @@ canvas.addEventListener('webglcontextrestored',()=>{
 })
 function draw(){
   if(!engine||contextLost)return
+  for(const [i,a] of engine.actors.entries()){
+    a.ambient=running&&view==='full'&&(pet||active<0||tab===8)
+    a.onDuty=game.shift?.gender===i&&game.shift.until>Date.now()
+  }
   const split=engine.draw(view,angle,time,active)
+  if(active>=0&&tab===1&&!pet){
+    const selected=view==='crown'?4:view==='hair'?headings.findIndex(([,yaw])=>Math.cos(angle-yaw)>.998):-1
+    const strip=$('#turn')
+    if(strip.dataset.snap!==String(selected)){
+      strip.dataset.snap=String(selected)
+      strip.querySelectorAll('[data-do^="heading:"]').forEach((b,i)=>b.setAttribute('aria-pressed',i===selected))
+    }
+  }
   $('main').style.setProperty('--split',split*100+'%')
 }
 function animate(now){
   requestAnimationFrame(animate)
   if(contextLost||document.hidden||(!running&&!engine.actors[active]?.reaction)||dragging||busy||now-last<(pet&&!engine.actors[active].reaction?66:host?50:40))return
-  time+=Math.min(60,now-last)/1000
+  time+=Math.min(110,now-last)/1000
   last=now
   draw()
 }
@@ -105,11 +124,17 @@ function controls(){
   document.body.classList.toggle('photo',view!=='full')
   document.body.classList.toggle('shoe-view',view==='feet')
   document.body.classList.toggle('half-view',view==='half')
+  document.body.classList.toggle('hair-view',view==='hair'||view==='crown')
   document.body.classList.toggle('plain',!room)
   $('aside').hidden=pair
-  $('#camera').innerHTML=cameraViews().map(id=>btn('view:'+id,icon(cameras[id][0])+cameras[id][1],'',chosen(view===id))).join('')
+  $('#camera').innerHTML=cameraViews().map(id=>btn('view:'+id,icon(cameras[id][0])+cameras[id][1],'',chosen(view===id||view==='crown'&&id==='hair'))).join('')
   $('#tools').innerHTML=btn('room',icon(room?Image:Sun),room?'切换纯色背景':'切换到试衣间')+btn('motion',icon(running?Pause:Play),running?'暂停动作':'继续动作')+btn('photo',icon(Camera),'保存角色照片')
-  $('#turn').innerHTML=btn('left',icon(RotateCcw),'向左转')+btn('resetView',icon(MoveHorizontal)+'拖动旋转','回到正面')+btn('right',icon(RotateCw),'向右转')
+  const strip=$('#turn')
+  strip.classList.toggle('cuts',!pair&&tab===1)
+  delete strip.dataset.snap
+  const marks=pair||tab!==1?btn('resetView',icon(MoveHorizontal)+'拖动旋转','回到正面'):
+    headings.map(([name],i)=>btn('heading:'+i,name,'从'+name+'查看发型')).join('')
+  strip.innerHTML=btn('left',icon(RotateCcw),'向左转')+marks+btn('right',icon(RotateCw),'向右转')
   $('#actions').innerHTML=pair?names.map((n,i)=>btn('select:'+i,'<span class="gender">'+(i?'♂':'♀')+'</span><strong>'+n+'</strong><span>'+(i?'男':'女')+'角色</span>'+icon(ChevronRight),'选择'+n)).join(''):btn('pair',icon(UsersRound)+'双人对比')+btn('daily',dailyIcon+'日常商城','',chosen(tab===8))+(host?btn('pet',icon(PersonStanding)+'放到桌面'):btn('react',icon(Sparkles)+'互动'))
   if(!pair){
     $('#profile').innerHTML=btn('pair',icon(ArrowLeft),'返回选角')+'<h1>'+names[active]+'<small>'+(active?'男':'女')+'角色</small></h1>'+btn('switch','切换角色'+icon(ChevronRight))
@@ -123,12 +148,32 @@ function changedButtons(){
   if(active<0)return
   $('[data-do=undo]').disabled=history[active].length===0
   $('[data-do=save]').classList.toggle('unsaved',JSON.stringify(looks[active])!==JSON.stringify(saved[active]))
+  trialBar(looks[active],btn)
 }
 function colors(field,list,value){
+  const custom=field.endsWith('Color')
+  const hex=/^#[0-9a-f]{6}$/i.test(value)?value:'#443731'
+  const selected=custom&&!list.includes(value)
   return '<div class="colors">'+list.map((q,i)=>{
     const [key,col]=Array.isArray(q)?q:[q,q]
-    return btn('set:'+field+':'+key, key===value?icon(Check):'','色号 '+(i+1),chosen(key===value)+' style="--color:'+col+'"')
-  }).join('')+(field.endsWith('Color')?'<label class="picker" title="自定颜色">'+icon(Pipette)+'<input type="color" data-field="'+field+'" value="'+value+'" aria-label="自定颜色"></label>':'')+'</div>'
+    return btn('set:'+field+':'+key,key===value?icon(Check):'','色号 '+(i+1),chosen(key===value)+' style="--color:'+col+'"')
+  }).join('')+(custom?'<label class="picker'+(selected?' selected':'')+'" style="--color:'+hex+'" title="自定颜色">'+icon(Pipette)+'<input type="color" data-field="'+field+'" value="'+hex+'" aria-label="自定颜色"></label>':'')+'</div>'
+}
+let zone='main'
+const dyeTools={btn,chosen,colors,paints,restore:icon(RotateCcw)}
+function dyeOptions(look,index){
+  if(!colorSlots(look,look.clothes[index]).some(slot=>slot.key===zone))zone='main'
+  return '<div class="dye-panel">'+dyePanel(look,index,zone,dyeTools)+'</div>'
+}
+function changeDye(c,key,value){
+  if(tab!==2&&tab!==3)return
+  const index=tab-2
+  if(key==='reset')resetDye(c,c.clothes[index],zone)
+  else dye(c,c.clothes[index],key,value)
+  if(engine&&recolor(engine.actors[active],c,index)){
+    draw()
+    changedButtons()
+  }else update(active)
 }
 function irisOptions(value){
   const tone=eyeTone(value),preset=eyePalette.find(([key])=>key===value)
@@ -150,29 +195,11 @@ function options(){
   const sub=(a,s,k)=>'<div class="sub">'+a.map((v,i)=>btn(k+':'+i,v,'',chosen(s===i))).join('')+'</div>'
   let html=''
   if(tab===0){
-    html=title('肌肤色调')+colors('skinTint',tones,c.skinTint)+irisOptions(c.eyes)+title('五官调整')
-    html+=sub(sliders.map(r=>r[0]),part,'part')
-    html+='<div class="sliders">'+sliders[part][1].map(([key,name])=>{
-      const val=Math.round(c.detail[key]*100)
-      return '<label><span>'+name+'</span><input data-detail="'+key+'" type="range" min="-80" max="80" value="'+val+'" aria-label="'+name+'"><output>'+val+'</output></label>'
-    }).join('')+'</div>'
+    html=facePanel(c,part,{btn,chosen,colors,irisOptions,title})
   }else if(tab<=4){
-    const list=[null,hair[active],tops[active],bottoms[active],shoes][tab]
-    const ref=tab===1?c.hair:c.clothes[tab-2]
-    html=title(['','发型选择','上衣款式','下装款式','鞋履选择'][tab])
-    html+='<div class="items">'+list.map(([key,label],i)=>{
-      const src=file('thumbs/'+(tab===1?'hair-'+active+'-':'')+key+'.webp')
-      const art='<img alt="" src="'+src+'">'
-      return btn('item:'+i,art+'<span>'+label+'</span>'+(key===ref?tick:''),'',chosen(key===ref))
-    }).join('')+'</div>'
-    if(tab!==4){
-      const field=['','hairColor','topColor','bottomColor'][tab]
-      html+=title(tab===1?'发色':'自定配色')+colors(field,tab===1?shades:paints,c[field])
-    }
-    if(tab===1){
-      const level=Math.round(c.volume*100)
-      html+='<div class="sliders"><label><span>蓬松度</span><input type="range" data-build="volume" aria-label="蓬松度" min="0" max="100" value="'+level+'"><output>'+level+'</output></label></div>'
-    }
+    html=closet(c,tab,{btn,chosen,tick})
+    if(tab===1)html+=hairPanel(c,{btn,chosen,colors,title})
+    if(tab===2||tab===3)html+=dyeOptions(c,tab-2)
     if(tab===2){
       html+=title('面料图案')+'<div class="sub">'+patterns().map(({name,i})=>btn('pattern:'+i,name,'',chosen((c.pattern||0)===i))).join('')+'</div>'+atelier(btn,active)
     }
@@ -217,16 +244,37 @@ async function update(index){
   }finally{busy--}
   changedButtons()
 }
+function tint(c,key,value){
+  if((key==='accentColor'||key==='hairColor')&&c.hairMix===(key==='accentColor'?0:1))c.hairMix=.5
+  if(key)c[key]=value
+  const chip=$('.mix-chip')
+  if(chip)chip.style.background='#'+hairTint(c).combined.getHexString()
+  retouch(engine.actors[active],c)
+  draw()
+  changedButtons()
+}
+function styleHair(volumeOnly=false){
+  const actor=engine.actors[active]
+  if(busy||actor.config!==looks[active])return update(active)
+  if(volumeOnly)actor.adjustVolume()
+  else actor.groom()
+  draw()
+  changedButtons()
+}
 function edit(field,value){
   checkpoint()
-  looks[active][field]=value
-  update(active)
+  if(tintFields.has(field))tint(looks[active],field,value)
+  else{
+    looks[active][field]=value
+    if(field==='hair')styleHair()
+    else update(active)
+  }
   options()
 }
 function selectView(id){
   if(id==='eyes'&&view!=='eyes'){
     angle=0
-    part=1
+    if(part!==5&&part!==6)part=1
     options()
   }
   if(id==='feet'&&view!=='feet')angle=.67
@@ -236,7 +284,7 @@ function selectView(id){
 function focus(i){
   active=i
   angle=0
-  view=i<0?'full':tab<2?'face':tab===4?'feet':'full'
+  view=i<0?'full':homeView()
   if(view==='feet')angle=.67
   controls()
   options()
@@ -261,11 +309,52 @@ function snapshot(){
   notice('已导出纯色背景照片')
 }
 
-document.addEventListener('click',e=>{
+function earn(){
+  tab=8
+  view='full'
+  angle=0
+  $('#options').scrollTop=0
+  controls()
+  options()
+}
+async function unlock(next='',items=pending(game,looks[active])){
+  const i=active
+  if(!items.length)return true
+  const list=await checkout(items,next)
+  if(!list||i!==active)return false
+  if(list==='earn'){earn();return false}
+  const bought=await commit('unlock',list.map(q=>q.code),i,notice)
+  options()
+  return bought&&active===i&&list.length===items.length
+}
+async function saveLook(toDesktop){
+  const i=active
+  if(i<0||!await unlock(toDesktop?'放到桌面':'保存'))return false
+  if(active!==i)return false
+  const look=structuredClone(looks[i])
+  if(!await commit('save',{look,desktop:toDesktop},i,notice))return false
+  saved[i]=look
+  changedButtons()
+  if(!toDesktop)notice('已保存'+names[i]+'的造型')
+  return active===i
+}
+document.addEventListener('click',async e=>{
   const button=e.target.closest('button[data-do]')
   if(!button||!engine)return
   const [action,s,v]=button.dataset.do.split(':')
   const i=Number(s),c=looks[active]
+  if(action==='filter'){
+    filterBy(active,tab,s)
+    $('#options').scrollTop=0
+    return options()
+  }
+  if(action==='checkout')return unlock()
+  if(action==='endTrial'){
+    checkpoint()
+    cancelTrial(c,history[active],saved[active])
+    update(active)
+    return options()
+  }
   if(action==='select'){
     focus(i)
     if(host)desktop()
@@ -280,11 +369,20 @@ document.addEventListener('click',e=>{
     controls()
     return options()
   }
-  if(['job','claim','checkin','collect','forget','buy'].includes(action)){
-    if(commit(action,action==='collect'?c:s,active,notice)&&action==='buy'){
-      wear(s)
-      return
+  if(action==='buy'){
+    const item=products.find(q=>q.id===s)
+    if(!item||game.owned.includes(s))return
+    const response=await checkout([item])
+    if(response==='earn')return earn()
+    if(response&&await commit('buy',s,active,notice))wear(s)
+    return options()
+  }
+  if(['job','claim','checkin','collect','forget'].includes(action)){
+    if(action==='collect'){
+      const top=findPiece(active,2,c.clothes[0])
+      if(!owns(game,top)&&!await unlock('收藏',[top]))return
     }
+    await commit(action,action==='collect'?c:action==='forget'?i:s,active,notice)
     return options()
   }
   if(action==='wear')return wear(s)
@@ -292,8 +390,8 @@ document.addEventListener('click',e=>{
     const d=game.designs[active][i]
     if(!d)return
     checkpoint()
-    c.clothes[0]=d.top
-    c.topColor=d.topColor
+    selectGarment(c,0,d.top)
+    restoreDyes(c,d.top,d.topColor,d.colors)
     c.pattern=d.pattern
     update(active)
     return options()
@@ -301,11 +399,13 @@ document.addEventListener('click',e=>{
   if(action==='inspect'){view=view==='face'?'full':'face';return controls()}
   if(action==='gesture'||action==='react')return react(s)
   if(action==='pose'){
+    if(!poses.some(p=>p.id===s&&available(p)))return
     checkpoint()
     view='full'
     angle=0
     c.pose=s
     engine.actors[active].reaction=null
+    engine.actors[active].queued=null
     controls()
     return options()
   }
@@ -323,17 +423,60 @@ document.addEventListener('click',e=>{
   if(action==='left')angle-=Math.PI/6
   if(action==='right')angle+=Math.PI/6
   if(action==='resetView')angle=0
+  if(action==='heading'&&tab===1&&active>=0){
+    selectView(i===4?'crown':'hair')
+    angle=headings[i][1]
+  }
   if(action==='room')room=!room
   if(action==='motion')running=!running
   if(action==='tab'){
     tab=i
-    selectView(tab<2?'face':tab===4?'feet':tab===5?'half':'full')
+    zone='main'
+    selectView(homeView())
+    if(tab===1)angle=0
     $('#options').scrollTop=0
     options()
   }
   if(action==='part'){
+    const hadEar=part===4
     part=i
-    if(i!==1&&view==='eyes'){selectView('face');controls()}
+    if(i===4||hadEar)angle=i===4?-1.14:0
+    if(i!==1&&i!==5&&i!==6&&view==='eyes')selectView('face')
+    if(i===4)selectView('face')
+    $('#options').scrollTop=0
+    controls()
+    return options()
+  }
+  if(action==='earView'){angle=i*1.23;selectView('face');return controls()}
+  if(action==='face'){
+    if(faceChoice(c)===i)return
+    checkpoint()
+    sculptFace(c,i)
+    selectView('face')
+    update(active)
+    controls()
+    return options()
+  }
+  if(action==='resetPart'){
+    checkpoint()
+    resetPanel(c,presets[active],part)
+    update(active)
+    return options()
+  }
+  if(action==='makeup'||action==='swapTint'){
+    checkpoint()
+    if(action==='makeup')applyMakeup(c,i)
+    else [c.hairColor,c.accentColor]=[c.accentColor,c.hairColor]
+    tint(c)
+    return options()
+  }
+  if(action==='hairMode')return edit('hairMode',i)
+  if(action==='zone'){zone=s;return options()}
+  if(action==='palette'||action==='resetDye'||(action==='set'&&s==='dyeColor')){
+    checkpoint()
+    if(action==='resetDye')changeDye(c,'reset')
+    else if(action==='palette')changeDye(c,'palette',i)
+    else changeDye(c,zone,v)
     return options()
   }
   if(action==='set')return edit(s,v)
@@ -348,10 +491,11 @@ document.addEventListener('click',e=>{
   }
   if(action==='item'){
     if(tab===1)return edit('hair',hair[active][i][0])
-    const [key,,color]=[null,null,tops[active],bottoms[active],shoes][tab][i]
+    const [key]=[null,null,tops[active],bottoms[active],shoes][tab][i]
     checkpoint()
-    c.clothes[tab-2]=key
-    if(tab<4)c[tab===2?'topColor':'bottomColor']=color
+    zone='main'
+    if(tab<4)selectGarment(c,tab-2,key)
+    else c.clothes[2]=key
     update(active)
     return options()
   }
@@ -361,30 +505,63 @@ document.addEventListener('click',e=>{
     update(active)
     return options()
   }
-  if(action==='save'){
-    try{
-      const next=structuredClone(saved)
-      next[active]=structuredClone(c)
-      localStorage.setItem(storage,JSON.stringify(next))
-      saved=next
-      changedButtons()
-      notice('已保存'+names[active]+'的造型')
-    }catch{notice('本地存储不可用，造型仅在本次预览中保留')}
-    return
-  }
+  if(action==='save')return saveLook(false)
   controls()
+})
+document.addEventListener('keydown',e=>{
+  const el=e.target
+  if(!el.matches('[data-hex]')||active<0)return
+  if(e.key==='Escape'||e.key==='Enter'){
+    e.preventDefault()
+    e.stopPropagation()
+    el.blur()
+  }
+})
+document.addEventListener('focusout',e=>{
+  const el=e.target
+  if(!el.matches('[data-hex]')||active<0)return
+  changed=false
+  if(tab!==2&&tab!==3)return
+  const slots=colorSlots(looks[active],looks[active].clothes[tab-2])
+  const selected=slots.find(q=>q.key===zone)||slots[0]
+  el.value=selected.color.toUpperCase()
+  el.removeAttribute('aria-invalid')
+})
+document.addEventListener('focusin',e=>{
+  if(e.target.matches('[data-hex]'))e.target.select()
 })
 document.addEventListener('input',e=>{
   const el=e.target
   if(!el.matches('input')||active<0)return
+  if(el.hasAttribute('data-hex')){
+    const value=hexDye(el.value)
+    el.setAttribute('aria-invalid',String(!value))
+    if(!value)return
+    if(!changed)checkpoint()
+    changed=true
+    changeDye(looks[active],zone,value)
+    return syncDyePanel(looks[active],tab-2,zone,dyeTools)
+  }
   if(!changed)checkpoint()
   changed=true
+  if(el.dataset.field==='dyeColor')return changeDye(looks[active],zone,el.value)
+  if(el.dataset.tint){
+    el.nextElementSibling.value=el.value+'%'
+    return tint(looks[active],el.dataset.tint,Number(el.value)/100)
+  }
+  if(tintFields.has(el.dataset.field))return tint(looks[active],el.dataset.field,el.value)
   if(el.dataset.detail){
     looks[active].detail[el.dataset.detail]=Number(el.value)/100
+    if(!tab&&!part){
+      const index=faceChoice(looks[active])
+      for(const b of document.querySelectorAll('[data-do^="face:"]'))
+        b.setAttribute('aria-pressed',String(b.dataset.do==='face:'+index))
+    }
     el.nextElementSibling.value=el.value
   }else if(el.dataset.build){
     looks[active][el.dataset.build]=Number(el.value)/100
     el.nextElementSibling.value=el.value
+    if(el.dataset.build==='volume')return styleHair(true)
     for(const b of document.querySelectorAll('[data-do^="shape:"]'))b.setAttribute('aria-pressed','false')
   }else looks[active][el.dataset.field]=el.value
   cancelAnimationFrame(clock)
@@ -407,12 +584,16 @@ function wear(id){
     c.waistFit=q.waist
   }
   if(item.outfits){
-    c.clothes=[...item.outfits[active]]
-    c.topColor=item.top
-    c.bottomColor=item.bottom
+    const [top,bottom,shoe]=item.outfits[active]
+    selectGarment(c,0,top)
+    selectGarment(c,1,bottom)
+    c.clothes[2]=shoe
+    restoreDyes(c,top,item.top)
+    restoreDyes(c,bottom,item.bottom)
     c.pattern=item.pattern
   }
   engine.actors[active].reaction=null
+  engine.actors[active].queued=null
   angle=0
   view='full'
   update(active)
@@ -421,27 +602,41 @@ function wear(id){
 }
 function react(id){
   if(active<0)return
-  const gesture=gestures.find(x=>x.id===id)||gestures[nextReaction++%gestures.length]
-  engine.actors[active].reaction={...gesture,at:time}
+  const gesture=gestures.find(x=>x.id===id)||gestures[nextReaction[active]++%gestures.length]
+  const actor=engine.actors[active]
+  if(actor.reaction)actor.queued=gesture
+  else actor.reaction={...gesture,at:time}
   if(view!=='full'){view='full';controls()}
 }
-function desktop(){
-  if(active<0||!host)return
-  try{
-    saved[active]=structuredClone(looks[active])
-    localStorage.setItem(storage,JSON.stringify(saved))
-    localStorage.setItem('velvet-companion',String(active))
-  }catch{notice('无法写入本机存档')}
+async function desktop(resume=false){
+  if(active<0||!host||readOnly)return
+  if(!resume&&!await saveLook(true))return
   pet=true
-  running=true
-  angle=0
+  angle=profile.turns[active]
+  document.body.dataset.facing=String(angle)
   view='full'
   engine.setPet(true)
   controls()
   send('pet')
 }
+let facingFrame=0
+function turnPet(value){
+  if(!pet||active<0)return
+  if(value==='reset')angle=0
+  else if(value!=='save'){
+    const delta=Number(value)
+    if(!Number.isFinite(delta))return
+    angle=Math.min(rotationLimit,Math.max(-rotationLimit,profile.turns[active]+delta))
+  }
+  document.body.dataset.facing=String(angle)
+  if(!facingFrame)facingFrame=requestAnimationFrame(()=>{facingFrame=0;draw()})
+  if(value==='save'||value==='reset')commit('turn',angle,active,notice)
+}
 function nativeMessage({data}){
+  if(typeof data!=='string'||$('#checkout').open)return
+  if(data.startsWith('facing:'))return turnPet(data.slice(7))
   if(data==='edit'||data==='daily'){
+    angle=0
     pet=false
     engine.setPet(false)
     view='full'
@@ -450,12 +645,22 @@ function nativeMessage({data}){
     options()
     send('studio')
   }else if(data==='react')react()
-  else if(data==='swap'){focus(1-active);desktop()}
+  else if(data==='swap'){
+    const i=1-active
+    focus(i)
+    if(pending(game,looks[i]).length){
+      nativeMessage({data:'edit'})
+      notice('搭档还在试穿，请先确认穿搭')
+    }else desktop()
+  }
   else if(data.startsWith('pose:')){
     engine.actors[active].reaction=null
+    engine.actors[active].queued=null
     const choice=poses.find(p=>p.id===data.slice(5))
-    if(choice){looks[active].pose=choice.id;desktop()}
+    if(choice&&available(choice)){looks[active].pose=choice.id;desktop()}
   }else if(data==='cycle'){
+    engine.actors[active].reaction=null
+    engine.actors[active].queued=null
     const owned=poses.filter(available)
     const current=owned.findIndex(p=>p.id===looks[active].pose)
     looks[active].pose=owned[(current+1)%owned.length].id
@@ -478,7 +683,7 @@ canvas.onwheel=e=>{
   if(pet)return
   e.preventDefault()
   const views=cameraViews()
-  const n=views.indexOf(view)-Math.sign(e.deltaY)
+  const n=views.indexOf(view==='crown'?'hair':view)-Math.sign(e.deltaY)
   if(views[n]){selectView(views[n]);controls()}
 }
 canvas.onkeydown=e=>{
@@ -487,16 +692,20 @@ canvas.onkeydown=e=>{
   if(e.key==='Home')angle=0
   draw()
 }
-window.addEventListener('keydown',e=>{if(!pet&&e.key==='Escape'&&active>=0)focus(-1)})
+window.addEventListener('keydown',e=>{if(!pet&&!$('#checkout').open&&e.key==='Escape'&&active>=0)focus(-1)})
 setInterval(()=>{if(!pet&&tab===8)updateClock()},500)
 new ResizeObserver(draw).observe(canvas)
 async function boot(){
   try{
-    const recovery=JSON.parse(session?.getItem('velvet-backup')||'null')
-    if(recovery){
-      looks.splice(0,2,...recovery.looks)
+    const message=await openProfile()
+    saved.splice(0,2,...structuredClone(profile.looks))
+    looks.splice(0,2,...structuredClone(saved))
+    let recovery
+    try{recovery=JSON.parse(session?.getItem('velvet-backup')||'null')}catch{}
+    if(recovery?.looks?.length===2&&[-1,0,1].includes(recovery.active)&&!message){
+      looks.splice(0,2,...recovery.looks.map((c,i)=>normalizeLook(c,i)))
       ;({active,tab,angle,view,part=0,room=true,running=true}=recovery)
-    }
+    }else recovery=null
     engine=await studio(canvas,looks,!!session?.getItem('velvet-retry'))
     controls()
     if(recovery)options()
@@ -506,11 +715,19 @@ async function boot(){
     document.body.classList.add('ready')
     if(host){
       host.addEventListener('message',nativeMessage)
-      const last=localStorage.getItem('velvet-companion')
-      if(recovery){if(recovery.pet)desktop();else send('studio')}
-      else if(last==='0'||last==='1'){focus(+last);desktop()}
+      const last=profile.companion
+      if(recovery){
+        if(recovery.pet&&active>=0&&!pending(game,looks[active]).length)desktop()
+        else send('studio')
+      }
+      else if(last>=0&&!message){focus(last);desktop(true)}
       else send('studio')
     }
+    if(readOnly){
+      document.body.classList.add('read-only')
+      $('#warning').textContent=message
+      $('#warning').hidden=false
+    }else if(message)notice(message)
     requestAnimationFrame(animate)
   }catch(err){
     console.error(err)

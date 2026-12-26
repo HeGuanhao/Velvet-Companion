@@ -1,52 +1,68 @@
-# Windows 构建和更新
+# Windows 安装包、存档与更新
 
-## 本地构建
+## 构建
 
-使用 Windows x64、.NET Framework 4.8、Node.js 22、PowerShell 和 WebView2 运行时。在项目根目录执行以下命令。
+Windows 10 或 11 x64 需要 .NET Framework 4.8、PowerShell、Node.js 22 和 [Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。在项目根目录执行以下命令。
 
 ```powershell
 npm.cmd ci --legacy-peer-deps
 npm.cmd test
-npm.cmd run windows
+npm.cmd run build
+npm.cmd run test:profile
+npm.cmd run setup
+npm.cmd run test:migration
+.\desktop\test-updates.ps1 -Installer
+npm.cmd run test:setup
 ```
 
-`desktop/build.ps1` 首次构建会下载固定版本的 WebView2 SDK，核对 SHA-256 后解压到本地构建缓存。脚本把游戏资源打进单个 HTML，编译 WPF 程序，复制所需运行库和许可。直接运行 `release/Velvet/Velvet.exe` 即可试玩。构建不需要发布私钥。
+[build.ps1](../desktop/build.ps1) 生成离线页面、游戏目录和本机购买规则，编译 WPF 窗口并把页面摘要嵌入 EXE。构建工具首次使用时会下载固定版本的 WebView2 SDK 和 NSIS，校验 SHA-256 后在 `.work` 缓存。无需安装完整的 Visual Studio。
 
-要检查原生窗口，在项目根目录运行以下命令。测试使用独立的 `test-profile`，在测试目录生成日志和透明背景截图。
+[setup.ps1](../desktop/setup.ps1) 从 `package.json` 获取三段版本号。Windows 安装包为 `release/Velvet-Setup-<版本>-x64.exe`，对应哈希写入 `release/SHA256SUMS.txt`。[体积检查](../desktop/check-size.ps1) 要求安装包小于 500,000,000 字节，安装目录大小只作报告。运行时由系统提供，缺少 WebView2 时向导提供微软官方下载入口。
+
+## 安装、升级、卸载
+
+[Velvet.nsi](../desktop/Velvet.nsi) 使用 [NSIS](https://nsis.sourceforge.io/Docs/Chapter4.html) 为当前用户安装。默认目录是 `%LOCALAPPDATA%\Programs\Velvet Companion`。首次安装创建桌面、开始菜单快捷方式，登录时自动启动默认关闭。三个选项都能独立修改，原目录升级时沿用上次选择。
+
+- Windows「已安装的应用」登记在当前用户的 `Software\Microsoft\Windows\CurrentVersion\Uninstall\VelvetCompanion`，包含版本、安装路径、图标、常规与静默卸载命令。
+- 程序仍在运行时，先从托盘退出。旧解压目录和无关文件不接管。已安装的程序需要原路径覆盖升级，更换目录前先卸载。
+- 升级先准备完整文件，再替换程序。出现锁定或只读文件时，保留可重试的状态。卸载按清单移除应用文件、选中的快捷方式和本应用的开机启动项，保留玩家数据及其他文件。
+- [test-setup.ps1](../desktop/test-setup.ps1) 重新生成使用临时注册表键、独立安装路径和快捷方式位置的测试包。覆盖中文和空格路径、默认选项、重复安装、损坏与占用、重新选择快捷方式、卸载和重装。测试不触碰玩家实际安装记录。
+
+## 旧版数据与保护范围
+
+Windows 版沿用 `%LOCALAPPDATA%\VelvetCompanion\WebView` 和 `https://velvet.local`。首次打开时，[profile.js](../src/profile.js) 读取旧桌面版的角色、商城与搭档记录。[ProfileRules.cs](../desktop/ProfileRules.cs) 按当前目录检查格式、范围和商品，保留旧版已穿搭单品、收藏上衣及已购套装。旧程序运行期间新增的数据不会持续同步。网页开发版另用所在浏览器的本地存储。
+
+[GameSession.cs](../desktop/GameSession.cs) 在本机计算价款、发放奖励、核查已购款和请求版本。新衣服或动作上线必须重建 [profile-rules.js](../tools/profile-rules.js) 输出，正常 Windows 构建会自动完成。
+
+[ProfileStore.cs](../desktop/ProfileStore.cs) 使用 [Windows 当前用户数据保护](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata?view=netframework-4.8.1)。主档为 `Saves\profile.dat`，镜像为 `Saves\profile.bak`，迁移标记为 `Saves\imported.v1`。写入先落临时文件并刷盘，再原子替换。主档已写成但镜像写入失败时，提示备份暂不可用，避免重复结算。
+
+启动时从有效版本中选较新的修复副本。已经迁移后若没有可用副本，客户端会进入只读预览。遇到此情况先退出并备份整个数据目录，检查登录账户、磁盘空间与文件权限。不要删除迁移标记。本地校验减少误改、损坏和重复提交的影响，无法阻止同权限程序、改动客户端、完整回滚或本机时间变化。
+
+## 检查真实窗口
+
+完成 `npm.cmd run windows` 或 `npm.cmd run setup` 后可执行 `npm.cmd run test:migration`。[迁移测试](../desktop/test-migration.ps1) 在 `.work` 中新建独立目录，用 [WebView2 测试程序](../tests/LegacyMigration.cs) 在旧版同源页面写入模拟的两套造型、单品和工作记录，再启动本次构建的游戏。首次核对受保护存档，接着更改旧记录，重新启动并检查没有二次导入。日志和截图留在运行时显示的测试目录中。
+
+测试用 `--check` 在工作目录下建立独立的 `test-profile` 和 `test-saves`，不会修改真实玩家档案。以下命令可以重复执行，分别检查首次启动和恢复搭档。用 `check.log` 和 `check-*.png` 核对选人、右键横拖、互动、坐姿、切换搭档、返回试衣间和鞋履镜头。
 
 ```powershell
-.\desktop\build.ps1 -TestBuild
-Push-Location .work\native-check
-try {
-    $test = Start-Process -FilePath .\Velvet.exe -ArgumentList '--check' -WindowStyle Hidden -PassThru -Wait
-    if ($test.ExitCode -ne 0) { throw '桌面版检查失败' }
-    Get-Content -LiteralPath check.log -Tail 10
-} finally { Pop-Location }
+$work = New-Item -ItemType Directory -Force -Path .work\native-check
+$app = (Get-Item -LiteralPath .\release\Velvet\Velvet.exe).FullName
+$test = Start-Process -FilePath $app -WorkingDirectory $work.FullName -ArgumentList '--check' -WindowStyle Hidden -PassThru -Wait
+if ($test.ExitCode -ne 0) { throw '桌面版检查失败' }
+Get-Content -LiteralPath .work\native-check\check.log -Tail 10
 ```
 
-## 更新如何生效
+## 发布 0.3.0
 
-1. `Velvet.exe` 启动时先检查本机已准备好的新版。当前版本能打开后，默认在后台获取 GitHub 最新正式版的 [velvet-update.json](https://github.com/HeGuanhao/Velvet-Companion/releases/latest/download/velvet-update.json)。右键菜单可以关闭自动检查，也可以手动触发。
-   如果常规链接连接失败，程序会尝试从 [GitHub Releases API](https://docs.github.com/en/rest/releases/assets#get-a-release-asset) 查找同一仓库、同一文件名的公开发行附件。备用入口使用相同的验签和包校验流程，不需要账号或访问令牌。
-2. 更新器用程序内置的发布公钥验证清单。签名内容由格式、三段版本号、字节数和小写 SHA-256 摘要组成，每项以换行符结束。代码使用 [RSA.VerifyData](https://learn.microsoft.com/dotnet/api/system.security.cryptography.rsa.verifydata?view=netframework-4.8.1) 和 SHA-256。签名用于验证本项目的发布清单，与 Windows 的 Authenticode 代码签名分开。
-3. 只有版本号更高时才会取对应 `v版本号` 标签的 `Velvet-Windows-x64.zip`。下载限制为 96 MiB，只接受指定 GitHub HTTPS 主机。程序核对大小、摘要、九个固定文件名和 EXE 版本，再写入本地独立版本目录。
-4. 下次启动时，原程序重新验证缓存和展开的文件，找到可用的新版本后启动它。首次运行会记录尝试状态。若未能成功加载界面，再运行原程序时将跳过失败版本。确认问题已解决后可手动检查更新以重试。
-5. 更新缓存位于 `%LOCALAPPDATA%\VelvetCompanion\Updates`。需要临时跳过更新时从原解压目录执行 `.\Velvet.exe --base`。浏览器版不包含 Windows 更新器。
+本版本使用 Windows 安装包发行。从 0.2.0 升级请直接下载安装包。安装器没有 Authenticode 证书，系统可能提示未知发布者。没有发布签名清单和自动更新压缩包。旧版客户端仍按原来的签名策略检查更新，无法自行安装本版。
 
-## 发布者操作
+在对应版本的 GitHub Release 草稿中上传安装包、`SHA256SUMS.txt`、`Velvet-Gameplay.mp4` 和 `Velvet-Hair-0.3.0.html`。核对标签与构建版本、附件大小和摘要，检查安装、卸载、恢复存档以及 README 下载链接。图册可在开发服务的 `/tools/hairbook.html` 重新生成。
 
-官方更新需要与 [UpdateKey.xml](../desktop/UpdateKey.xml) 匹配的签名身份。私钥由 Windows 当前用户的数据保护机制保存在项目目录之外。请妥善保管发布身份，切勿提交私钥、密钥备份、令牌、存档或个人资料。请勿为已有客户端直接替换公钥，旧客户端将无法验证新清单。
+## 后续更新
 
-1. 更新 `package.json` 和锁文件中的版本号，完成游戏与原生窗口测试。
-2. 在有签名身份的发布环境执行以下命令。
+[Updater.cs](../desktop/Updater.cs) 的检查流程区分两种发布方式。默认启动后在后台检查，用户可在右键菜单关闭。离线也能使用本地游戏。
 
-```powershell
-npm.cmd run windows
-.\desktop\sign.ps1
-.\desktop\test-updates.ps1 -Release -Launch
-```
+1. 若最新正式版只有安装器，程序核对官方仓库的版本标签、附件名称、状态与大小。手动检查时可由玩家选择打开发布页。不会自动下载并执行安装程序。
+2. 若发布含 `velvet-update.json`，优先进入原有验签流程。程序验证内置公钥签名、版本、摘要、包大小、文件清单和 EXE 版本。更新压缩包 `Velvet-Windows-x64.zip` 单独受 96 MiB 限制。更新缓存位于 `%LOCALAPPDATA%\VelvetCompanion\Updates`，从安装目录运行 `Velvet.exe --base` 可跳过本次更新。
 
-3. 使用与清单一致的版本标签，例如 `v0.2.0`。在同一个 GitHub Release 草稿中上传 `release/Velvet-Windows-x64.zip` 和 `release/velvet-update.json`，确认文件摘要后再发布为正式版本。README 的完整版演示链接还需要同名的 `Velvet-Gameplay.mp4`。
-4. 通过 `.\desktop\test-updates.ps1 -Online -Launch` 从[最新版本下载入口](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)取回文件，和本地发布文件逐字节比对，在隔离目录演练升级、损坏拒绝、启动和失败回退。使用 `.\desktop\test-updates.ps1 -Api` 可专门检查公开 API 下载入口。
-
-独立发行其他版本时，需要先修改更新来源和应用数据目录，并建立自己的发布公钥与私钥。`desktop/sign.ps1 -Initialize` 仅在未配置签名身份且没有现存公钥时执行，不能用于替换已发布版本的密钥。
+自动更新清单需使用与 [UpdateKey.xml](../desktop/UpdateKey.xml) 对应的原发布身份。发布者在已有该身份的环境运行 `desktop/sign.ps1` 和 `desktop/test-updates.ps1 -Release -Launch`，再将清单与匹配的压缩包放在同一个正式版本。在没有原签名身份的环境保留安装包发布方式。不要替换原公钥，不要提交私钥、令牌、存档或个人资料。清单签名和 Windows Authenticode 属于不同用途。

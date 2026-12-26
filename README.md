@@ -1,46 +1,76 @@
 # 绮遇 Velvet
 
-**选一位 3D 搭档，搭出喜欢的造型，再把角色放到 Windows 桌面。**
+和伊芙、祁川一起试穿、拍照。选好造型，把喜欢的 3D 搭档放到 Windows 桌面。
 
-[下载 Windows 64 位试玩包](https://github.com/HeGuanhao/Velvet-Companion/releases/latest/download/Velvet-Windows-x64.zip)　·　[观看 60 秒玩法视频](https://github.com/HeGuanhao/Velvet-Companion/releases/latest/download/Velvet-Gameplay.mp4)　·　[版本与更新记录](https://github.com/HeGuanhao/Velvet-Companion/releases)
+**[下载 Windows 64 位安装包 · v0.3.0](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.0/Velvet-Setup-0.3.0-x64.exe)**　·　[60 秒实机演示](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.0/Velvet-Gameplay.mp4)　·　[离线发型图册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.0/Velvet-Hair-0.3.0.html)　·　[发行记录与校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.3.0)
 
-[![绮遇玩法预览，点击打开完整视频](docs/media/gameplay.gif)](https://github.com/HeGuanhao/Velvet-Companion/releases/latest/download/Velvet-Gameplay.mp4)
+[![绮遇 0.3.0 实机预览，点击查看完整视频](docs/media/gameplay.gif)](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.0/Velvet-Gameplay.mp4)
 
-视频展示了从选人到返回桌面的过程。使用游戏引擎逐帧录制，桌面壁纸为演示画面，打工等待时间已剪短。视频无声。
+视频按 1080p、30 帧录制，无声。试衣间展示实际操作，造型对照和桌面段使用游戏渲染器与演示背景。
 
-## 第一次玩
+## 安装与升级
 
-1. 下载并完整解压 `Velvet-Windows-x64.zip`，双击其中的 **`Velvet/Velvet.exe`**。保留同目录下的 DLL 和 `assets` 文件夹。
-2. 选择伊芙或祁川。选完以后，桌面只留下角色。单击人物会依次触发挥手、点头微笑和转身。拖动可以移动，滚轮可以缩放。
-3. 右击人物或托盘图标，选「打开试衣间」。可以切换男女角色、横向拖动旋转，或用滚轮改变镜头。换好后点「放到桌面」，下次启动会恢复这位搭档。
-4. 右键菜单还能直接进入「签到、打工和商城」、让搭档坐下、切换姿势或退出游戏。
+1. 下载并运行 `Velvet-Setup-0.3.0-x64.exe`。如正在使用旧版，先右击托盘图标，选择「退出绮遇」。
+2. 选择安装目录。首次安装默认创建桌面和开始菜单快捷方式，可分别取消。登录 Windows 时自动启动默认关闭。
+3. 启动「绮遇 Velvet」，选择伊芙或祁川。已有桌面搭档的用户会直接回到上次的角色。
 
-需要 Windows 10 或 11 x64、.NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。试玩版 EXE 未使用 Windows 代码签名证书，系统可能显示未知发布者提示。请从上方项目发行页下载。
+**从解压版升级**时，请使用原 Windows 账户，将程序装到独立文件夹。第一次启动会尝试导入旧桌面版的本机造型、金币、收藏、已购内容与工作进度。旧存档里正在穿的单品和收藏的上衣会保留使用资格。确认数据后再整理旧程序，旧版后续的改动不会再次合并。
 
-## 造型和拍照
+支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。请从项目发行页获取安装包，可用 PowerShell 的 `Get-FileHash` 对照 [SHA256SUMS.txt](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.0/SHA256SUMS.txt)。
 
-| 想试什么 | 在试衣间这样做 |
+## 桌面操作
+
+| 操作 | 效果 |
 | --- | --- |
-| 捏脸 | 在脸型、眉眼、鼻子、嘴唇中调节 22 项参数，还可以换肤色。点「眉眼」切换 8 款瞳色，或自选颜色。 |
-| 发型 | 女款 9 种，男款 10 种。试试大波浪、高马尾、中分、微分碎盖、三七分和背头，还可以调整发色与蓬松度。 |
-| 体型 | 调节胖瘦、腰围、耳朵大小。男生还可用「倒三角」调整肩腰比例。 |
-| 穿搭 | 男女各有 6 件上衣。女款 5 件下装，男款 4 件下装，另有 5 双鞋。两人均可独立挑选 3 款耳饰和 3 款项链。 |
-| 自制上衣 | 选内置版型、颜色与图案，点「收藏当前上衣」。每位角色可在本机保存 24 件设计。 |
-| 拍照 | 选动作和镜头后，点右上角相机保存纯色背景 PNG。支持撤销上一步和还原初始造型。 |
+| 单击搭档 | 依次触发挥手、点头微笑、比耶、指尖比心、抚胸致意、眨眼、回头和转身展示 |
+| 左键拖动 / 滚轮 | 移动位置 / 调整大小 |
+| 按住右键左右拖动 | 左右各可转约 77°。松开后分别记住两位角色的朝向 |
+| 短按右键 | 打开菜单，可复位角度、切换搭档、改变姿势、签到打工或退出 |
+| 右击搭档或托盘图标，选「打开试衣间」 | 拖动可连续旋转，滚轮切换镜头。点「保存造型」留在试衣间，点「放到桌面」保存并返回 |
 
-![男女角色、发丝与面料近景](docs/media/portraits.jpg)
+## 捏脸和发型
 
-五双鞋各有独立配色和材质。工装靴有金属鞋眼和齿底，牛津鞋用窄鞋头和叠层鞋跟，焦糖色皮鞋带翼纹雕花，两双运动鞋用网眼、绒面拼片和橡胶外底。
+![伊芙的清冷五官与冷莓妆，祁川的清俊五官与松影卷烫](docs/media/portraits.jpg)
 
-![工装靴、牛津鞋、雕花鞋和运动鞋近景](docs/media/shoes.jpg)
+- 伊芙可从明艳、清冷、柔和三种五官开始，祁川可选清俊、英挺、温润。套用预设会保留妆容、耳朵、发型和穿搭。脸型、轮廓、眉眼、鼻子和嘴唇都能继续细调。
+- 12 款眉形支持改眉色和浓度。唇色、腮红和眼影各有颜色与浓度控制。调整耳朵大小、朝向和耳垂时，可切换左右侧面看耳饰跟随效果。
+- 男款 11 种，女款 10 种。发型页可一键看正面、左右侧、背面和发顶。选择主色和副色，切换混色、挑染或渐变，再拖动占比与蓬松度。查看[逐款说明和参考来源](docs/hairstyles.md)，或下载页首的 HTML 图册，在浏览器离线查看 189 张实机图。
 
-「自在站立」「镜头招呼」「封面侧影」「街拍定格」「席地小憩」「回眸大片」是六个定格姿势。呼吸、眨眼和点击互动会持续播放动画。坐下时，穿长裤会屈起单膝，穿短裤或铅笔裙会改用并腿侧坐。
+## 衣橱与配色
 
-![席地小憩、街拍定格和镜头招呼](docs/media/poses.jpg)
+| 角色 | 上衣 | 下装 | 可试的搭配 |
+| --- | ---: | ---: | --- |
+| 伊芙 | 12 | 9 | 海盐学院衫配风琴褶裙、蔷薇花呢配高腰阔腿裤、疾风短外套配双线运动裤 |
+| 祁川 | 10 | 8 | 正装外套配修身西裤、学院棒球服配靛蓝原牛、海湾翻领衫配双褶百慕大裤 |
 
-## 签到、打工和商城
+可以按休闲、正装、运动、夏日等风格筛选，也可直接找短裤、长裤、裙装、修身或阔腿版型。勾选「已拥有」只看可直接穿出门的款式。两位角色都能选用 5 双鞋、3 款耳饰和 3 款项链。
 
-开局有 **100 枚金币**，按设备本地日期每天签到可领 80 枚。两位搭档共享金币和已购内容，造型与设计分别保存。一次只能派出一位搭档，离开游戏后工作仍会计时。回来后点击「领取」结算。
+![西装平驳领、礼服戗驳领与短外套拼袖](docs/media/tailoring.jpg)
+
+**同款换色免费。** 例如给「正装外套」套用雾蓝，再选「领带」，输入 `#A94A62`。外套、衬衫和驳领会保留原来的颜色。「取自穿搭」可以复用整套造型中的颜色。色号旁的还原按钮只恢复当前区域，「原配」恢复这一件衣服的整套出厂颜色。
+
+不同衣服会显示各自可调的部位，如礼服领结、棒球服袖身、牛仔车线和工装贴袋。印花按款式和图案组合切换。点「收藏当前上衣」可给每位角色各保存 24 件设计。
+
+![同一体型侧后方对照，修身西裤、垂感阔腿裤、机能工装裤和弧线束脚裤](docs/media/trousers.jpg)
+
+## 动作和拍照
+
+支持 8 种定格姿势，包括街拍定格、席地小憩、闲庭漫步和回眸大片。角色会呼吸、眨眼、转移视线和调整重心，工作时也有待机动作。裙装坐下时会调整坐姿、裙摆内衬和镜头俯角。选好动作和机位，点相机可导出纯色背景 PNG。
+
+![穿风琴褶裙的伊芙与穿学院棒球服的祁川坐下互动](docs/media/poses.jpg)
+
+<details>
+<summary>查看五双鞋的近景</summary>
+
+![工装靴、牛津鞋、雕花鞋和两双运动鞋](docs/media/shoes.jpg)
+
+</details>
+
+## 试穿与金币
+
+基础发型、初始服装和五双鞋直接可用。其他发型和衣服可免费试穿，打开「试穿清单」可勾选要买的单品，确认后才扣游戏币。也能点「取消试穿」撤回。解锁按款式计算，同一件衣服可重复穿搭。商城另有套装印花、动作和体型预设。
+
+两位搭档共享金币和购买记录，造型和收藏分开保存。开局有 100 枚金币，每日签到可领 80 枚。一次只能接一份工作，离开游戏后仍会计时，回来点「领取」结算。游戏无需充值。
 
 | 工作 | 时长 | 报酬 |
 | --- | ---: | ---: |
@@ -48,20 +78,16 @@
 | 杂志拍摄 | 5 分钟 | 180 枚 |
 | 时装秀走台 | 1 小时 | 480 枚 |
 
-第一次签到后就能兑换「夜幕星光」或「蔷薇花园」。买套装会同时解锁男女两套搭配和对应印花。也能兑换「回眸大片」动作与「秀场」体型，已购内容可重复使用。
+## 存档、更新与卸载
 
-## 存档与更新
-
-- 游戏无需注册。造型、设计和进度保存在本机当前用户的 `%LOCALAPPDATA%\VelvetCompanion\WebView`。移除这个目录可能丢失存档。手动换版本时请解压到单独的文件夹，保留存档目录。
-- 桌面版默认在启动后向 GitHub 检查新版。下载前验证发布清单签名，下载后校验文件大小、摘要和包内文件，验证通过后下次启动生效。离线时可以继续玩。
-- 右键菜单提供「检查更新」和「启动时自动检查更新」开关。如新版首次启动失败，关闭后再次启动原来解压的程序会尝试回到可用版本。也可运行 `Velvet.exe --base` 直接打开原版并跳过本次自动检查。
-- 金币、商品和收藏均保存在本机。试玩版无需充值。
+- Windows 版将数据保存在 `%LOCALAPPDATA%\VelvetCompanion`。退出游戏后可备份整个目录。保留旧版的 `WebView` 文件夹，以及 `Saves` 中的主档、备份和迁移标记。
+- 主档损坏时会尝试从有效备份恢复。两份均无法验证时进入只读预览，请先备份并核对 Windows 账户和文件权限。存档受当前用户保护，跨账户复制可能无法读取。离线保护无法杜绝本机回滚或有权限的程序修改。
+- 升级到 0.3.0 请手动运行安装包。后续版本可在右键菜单检查更新，或关闭「启动时自动检查更新」。仅提供安装包的版本需要手动安装，程序不会静默运行下载的 EXE。
+- 先退出游戏，在 Windows「设置 → 应用 → 已安装的应用」或「应用和功能」中找到「绮遇 Velvet」卸载。也可运行安装目录中的 `Uninstall.exe`。卸载移除游戏程序、快捷方式与开机启动项，保留本机个人存档和设置。更换安装目录时先卸载再重装。
 
 ## 开发与扩展
 
-项目使用 Three.js、HumanForge 和 Vite，Windows 桌面窗口使用 WPF 与 WebView2。仓库包含运行所需的人体、服装、贴图和缩略图。
-
-安装 Node.js 22 后，在 PowerShell 中运行以下命令。浏览器打开终端打印的本机地址即可进入试衣间。
+项目使用 Three.js、HumanForge、Vite、WPF 和 WebView2。安装 Node.js 22 后，在 PowerShell 中运行以下命令。
 
 ```powershell
 git clone https://github.com/HeGuanhao/Velvet-Companion.git
@@ -70,24 +96,16 @@ npm.cmd ci --legacy-peer-deps
 npm.cmd run dev
 ```
 
-[模型与衣柜资源指南](docs/models.md)介绍了角色、发型、服装和贴图的文件位置与生成方式。
-
 | 命令 | 用途 |
 | --- | --- |
-| `npm.cmd run dev` | 本地运行浏览器试衣间 |
-| `npm.cmd test` | 检查经济系统、造型、服装、鞋履和骨骼姿势 |
-| `npm.cmd run build` | 生成 `dist` 网页版 |
-| `npm.cmd run portable` | 生成可离线打开的 `preview/Velvet.html` |
-| `npm.cmd run tailor` | 从基础套装重新生成上衣、下装和分件清单 |
-| `npm.cmd run icon` | 从图标源文件生成多尺寸 ICO 和 PNG |
-| `npm.cmd run windows` | 构建 `release/Velvet/Velvet.exe`，首次构建下载并校验 WebView2 SDK |
+| `npm.cmd test` | 测试游戏币、试穿、装配、遮挡、姿势与互动 |
+| `npm.cmd run build` | 生成网页版本 `dist` |
+| `npm.cmd run portable` | 生成离线调试页面 `preview/Velvet.html` |
+| `npm.cmd run windows` | 构建 Windows 应用 |
+| `npm.cmd run setup` | 构建 Windows 安装包及校验文件 |
+| `npm.cmd run test:profile` / `npm.cmd run test:setup` | 测试本机存档和隔离安装流程 |
+| `npm.cmd run test:migration` | 构建 Windows 应用后，检查 0.2.0 存档导入与二次启动 |
 
-浏览器版可以捏脸、试穿和体验日常玩法，使用单独的浏览器存档。透明置顶、托盘和自动更新由 Windows 版提供。
+浏览器试衣间使用独立的浏览器存档。透明窗口、托盘、受保护的存档和更新检查由 Windows 版提供。
 
-- 角色预设见 [looks.js](src/looks.js)。[portrait.js](src/portrait.js) 在脸部细分网格并传递表情和骨骼权重。[filaments.js](src/filaments.js) 根据镜头距离切换发丝密度。
-- 身体和衣物共用 [fit.js](src/fit.js) 中的形变规则。女款腰头按腰部截面调整，衣物下的皮肤有遮罩，坐姿铅笔裙有单独的修型。新服装需要导入身体顶点引用、权重、遮罩和缩略图，再更新 [catalog.js](src/catalog.js) 和 [打包清单](tools/portable.js)。
-- [footwear.js](src/footwear.js) 用鞋楦截面生成鞋面、鞋底、鞋带和金属件，按脚部骨骼定位。[textiles.js](src/textiles.js) 负责面料和印花。
-- 在 [poses.js](src/poses.js) 中增加姿势或互动，通过 [game.js](src/game.js) 的商品表关联套装、体型和动作。新体型与动作都需用两位角色试穿。
-- [装配测试](tests/fit.js) 覆盖 2,430 组体型与穿搭、14,580 次姿势检查和 1,458 次互动检查，抽查骨骼变换、腰头间距、袜口覆盖与鞋底跟随。
-
-更多信息见[素材与许可](ASSETS.md)、[第三方声明](docs/THIRD-PARTY.txt)和 [Windows 构建与发布说明](docs/windows.md)。
+[模型与新增衣物指南](docs/models.md)　·　[Windows 构建与发布](docs/windows.md)　·　[素材与许可](ASSETS.md)　·　[第三方声明](docs/THIRD-PARTY.txt)

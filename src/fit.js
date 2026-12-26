@@ -1,5 +1,12 @@
 import {MathUtils, Vector3, Mesh, BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, DoubleSide, CatmullRomCurve3} from 'three'
+import {fabric} from './textiles.js'
+import {currentColors} from './dyes.js'
 import {poseFor} from './poses.js'
+import {tailor,foldCloth} from './drape.js'
+import {garments,lowerCut,bareCalf,legOpening} from './garments.js'
+import {fitPleats,pleatSides,foldAngle,foldHeight} from './pleats.js'
+import {releasePatterns} from './subdivide.js'
+import {sealHem} from './lining.js'
 
 const {smoothstep,lerp,clamp}=MathUtils
 // Authoring sliders are normalized. Products reference an id, never a mesh copy.
@@ -29,14 +36,6 @@ export function physique(c){
 // Cut in at the natural waist. The hem eases back out over the hip; sleeves,
 // hands, neck and collar are outside the field. Each garment starts with
 // different amounts of spare fabric, especially the utility jacket.
-const tailoring={
-  top_shirt:  [.012,.01],
-  top_crew:   [.026,.022],
-  top_jacket: [.102,.072],
-  top_suit:   [.067,.041],
-  top_cable:  [.032,.021],
-  top_tux:    [.049,.035],
-}
 function contour(p,hip,neck,t,cut){
   const h=(p.y-hip)/(neck-hip), x=Math.abs(p.x)
   if(h<-.4||h>1.046||x>.386)return
@@ -93,8 +92,8 @@ function torsoSection(actor,upper=1.12){
 }
 function waistband(actor,mesh,radius){
   const p=mesh.geometry.attributes.position
-  const jeans=mesh.name.endsWith('jeans'), skirt=mesh.name.endsWith('pencil')
-  const shorts=mesh.name.endsWith('shorts')
+  const cut=lowerCut(actor.config)
+  const jeans=cut.repair==='highrise',skirt=cut.closed,shorts=cut.paired&&!skirt
   const ring=[]
   const top=Math.max(...Array.from(new Set(mesh.geometry.index.array),i=>p.getY(i)))
   for(const i of new Set(mesh.geometry.index.array)){
@@ -143,15 +142,23 @@ export function reshapePoint(p,yHip,yNeck,gain,waist){
 
 // Keep the belt and the covered skin on the same joint chain. A raised knee
 // must not pull one side of the belt down with the front of the thigh.
-function bindWaist(actor,mesh){
-  const g=mesh.geometry
+// Refit from the source binding every time. This also avoids applying an
+// armpit blend a second time when only a bottom or a shoe has changed.
+function resetWeights(g){
   if(!g.userData.sourceWeights){
     const {skinIndex,skinWeight}=g.attributes
     g.userData.sourceWeights={skinIndex,skinWeight}
     // Some assets share the source buffers between the two characters.
     g.setAttribute('skinWeight',skinWeight.clone())
     g.setAttribute('skinIndex',skinIndex.clone())
+  }else{
+    const {skinIndex,skinWeight}=g.userData.sourceWeights
+    g.attributes.skinWeight.array.set(skinWeight.array)
+    g.attributes.skinIndex.array.set(skinIndex.array)
   }
+}
+function bindWaist(actor,mesh){
+  const g=mesh.geometry
   const {position:p,skinIndex:ids,skinWeight:weights}=g.attributes
   const src=g.userData.sourceWeights
   const hip=actor.rest.Hips.point.y
@@ -208,21 +215,86 @@ function closeJacket(garment){
   p.needsUpdate=n.needsUpdate=b.needsUpdate=w.needsUpdate=true
 }
 
+// A cropped variation may originate from a block that hides the entire
+// waist. Restore only the band from the fitted trouser/skirt rim into the
+// jacket overlap, using full triangles so adjacent cut edges stay joined.
+function restoreMidriff(a,g,cut){
+  const p=g.attributes.position
+  const top=a.rest.Neck.point.y-cut.cropBelow+.023
+  const belt=a.ring.length?Math.max(...a.ring.map(q=>q.body.y)):a.rest.Hips.point.y
+  // A dropped front waist may sit several cm below the back. Use the
+  // closest point along the waist in plan view for each boundary face.
+  function overlap(i,j,k){
+    const normal=belt-.028
+    if(!a.waistPath)return normal
+    const x=(p.getX(i)+p.getX(j)+p.getX(k))/3,z=(p.getZ(i)+p.getZ(j)+p.getZ(k))/3
+    let closest=Infinity,rim=normal
+    for(const q of a.waistPath){
+      const d=(x-q.x)**2+(z-q.z)**2
+      if(d<closest){closest=d;rim=q.y-.014}
+    }
+    return Math.max(belt-.072,Math.min(normal,rim))
+  }
+  const indices=[]
+  for(const ix of [g.index.array,a.baseIndex]){
+    for(let j=0;j<ix.length;j+=3){
+      const u=ix[j],v=ix[j+1],w=ix[j+2]
+      const highest=Math.max(p.getY(u),p.getY(v),p.getY(w))
+      const torso=Math.max(Math.abs(p.getX(u)),Math.abs(p.getX(v)),Math.abs(p.getX(w)))<.244
+      const band=torso&&highest<=top&&highest>=belt-.072&&highest>=overlap(u,v,w)
+      if(band===(ix===a.baseIndex))indices.push(u,v,w)
+    }
+  }
+  g.setIndex(indices)
+}
+
+// Some imported blocks contain a complete detachable facing. Clear only
+// whole triangles on retired UV islands. Leave the foundation fabric and
+// the designer's editable source geometry untouched when changing outfits.
+const facingMasks=new WeakMap()
+function removeFacings(actor,g,rects){
+  let index=facingMasks.get(g)
+  const full=g.index
+  if(!index){
+    const uv=g.attributes.uv,ix=full.array,keep=[]
+    const masked=new Uint8Array(uv.count)
+    for(let i=0;i<uv.count;i++){
+      const u=uv.getX(i),v=uv.getY(i)
+      masked[i]=+rects.some(([x0,x1,y0,y1])=>u>=x0&&u<=x1&&v>=y0&&v<=y1)
+    }
+    for(let i=0;i<ix.length;i+=3){
+      if(masked[ix[i]]&&masked[ix[i+1]]&&masked[ix[i+2]])continue
+      keep.push(ix[i],ix[i+1],ix[i+2])
+    }
+    g.setIndex(keep)
+    index=g.index
+    facingMasks.set(g,index)
+  }else g.setIndex(index)
+  actor.facingSource={g,full}
+}
+
 export function fitLayers(actor){
   const {root,config,male,rest}=actor
   const {gain,waist}=dimensions(config)
   const base=root.getObjectByName('body')
   const bottom=root.getObjectByName('clothes-'+config.clothes[1])
-  if(config.clothes[0]==='top_crop'){
-    // The imported sports top hides a crew-neck region. Restore triangles
-    // to the edge of this lower neckline, including its UV seam.
+  const upper=garments[config.clothes[0]],lower=lowerCut(config)
+  if(upper.repair==='neckline'||upper.openChest){
+    // The source mask may end above the tip of a V. Restore complete
+    // triangles including UV splits inside the opening and a small overlap.
+    // Measure open fronts down from the neck joint, independent of eye height.
     const g=base.geometry,p=g.attributes.position
     const indices=Array.from(g.index.array),kept=new Set()
     for(let i=0;i<indices.length;i+=3)kept.add(indices[i]+','+indices[i+1]+','+indices[i+2])
     const ix=actor.baseIndex
     for(let i=0;i<ix.length;i+=3){
       const v=ix[i]
-      if(p.getY(v)<actor.eyeY-.257||p.getY(v)>actor.eyeY-.125||Math.abs(p.getX(v))>.084)continue
+      if(upper.openChest){
+        const a=ix[i+1],b=ix[i+2],neck=rest.Neck.point.y
+        if(Math.max(p.getY(v),p.getY(a),p.getY(b))<neck-upper.openChest||
+          Math.min(p.getY(v),p.getY(a),p.getY(b))>neck||
+          Math.abs((p.getX(v)+p.getX(a)+p.getX(b))/3)>.049||p.getZ(v)<.016)continue
+      }else if(p.getY(v)<actor.eyeY-.257||p.getY(v)>actor.eyeY-.125||Math.abs(p.getX(v))>.084)continue
       if(!kept.has(v+','+ix[i+1]+','+ix[i+2]))indices.push(v,ix[i+1],ix[i+2])
     }
     g.setIndex(indices)
@@ -231,33 +303,76 @@ export function fitLayers(actor){
   bottom.visible=true
   if(actor.seatSkirt)actor.seatSkirt.visible=false
   const garment=root.getObjectByName('clothes-'+config.clothes[0])
-  const cami=config.clothes[0]==='top_cami'
+  if(upper.retired)removeFacings(actor,garment.geometry,upper.retired)
+  for(const mesh of [base,garment,bottom])resetWeights(mesh.geometry)
+  const cami=upper.sleeveless
   const radius=male?null:torsoSection(actor,cami?1.34:1.12)
   actor.ring=male?[]:waistband(actor,bottom,radius)
-  if(cami){
+  if(upper.extend){
+    // Extend a cropped tee at the lower edge while retaining its yoke,
+    // sleeve and bust darts. Drop the higher back edge a little further.
     const p=garment.geometry.attributes.position
-    const {skinIndex}=garment.geometry.attributes
-    const spine=actor.avatar.bones.indexOf(actor.bones.Spine2)
     for(const i of new Set(garment.geometry.index.array)){
-      const x=p.getX(i),y=Math.max(1.01,p.getY(i)),z=p.getZ(i)
-      if(y>1.281)continue
-      // A nearby arm is not part of the torso cross-section. Keep the
-      // bodice on the ribcage when a hand lifts away from the side.
-      for(let k=i*4;k<i*4+4;k++){
-        const joint=actor.avatar.bones[skinIndex.array[k]]
-        if(/Arm/.test(joint?.name))skinIndex.array[k]=spine
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+      const fromEdge=y-1.162+.17*z
+      const weight=(1-smoothstep(Math.abs(x),.164,.195))*(1-smoothstep(fromEdge,.008,.057))
+      if(!weight)continue
+      const drop=(upper.extend*.001-.153*(z-.046))*weight
+      const ease=.009*smoothstep(z,.073,.139)*Math.sin(weight*Math.PI)
+      p.setXYZ(i,x*(1+.014*weight),y-drop,z-.011*weight+ease)
+    }
+  }
+  if(upper.neckDrop){
+    // Shape an open V into the bind pose, then bind the edge to this new
+    // cut. The full set of torso faces under the neckline was restored above.
+    const p=garment.geometry.attributes.position
+    for(const i of new Set(garment.geometry.index.array)){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+      const opening=(1-smoothstep(Math.abs(x),.002,.074))*smoothstep(z,.025,.069)
+      const fall=smoothstep(y,rest.Neck.point.y-.216,rest.Neck.point.y-.038)*opening
+      const shift=upper.neckDrop*.001*fall
+      if(shift>0)p.setXYZ(i,x,y-shift,z+shift*.68)
+    }
+  }
+  if(cami){
+    const {position:p,skinIndex,skinWeight}=garment.geometry.attributes
+    const spine=actor.avatar.bones.indexOf(actor.bones.Spine2)
+    const armpit=actor.rest.LeftArm.point.y
+    for(const i of new Set(garment.geometry.index.array)){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+      // Fade the arm's pull before it reaches the bodice. Keep the upper
+      // strap on the shoulder when a character lifts or lowers a hand.
+      const onShoulder=smoothstep(y,armpit-.072,armpit+.038)
+      if(onShoulder<1){
+        const from=i*4
+        let into=from
+        for(let k=from;k<from+4;k++){
+          const joint=actor.avatar.bones[skinIndex.array[k]]
+          if(!/Arm/.test(joint?.name)&&skinWeight.array[k]>0){into=k;break}
+        }
+        if(/Arm/.test(actor.avatar.bones[skinIndex.array[into]]?.name))skinIndex.array[into]=spine
+        for(let k=from;k<from+4;k++){
+          if(!/Arm/.test(actor.avatar.bones[skinIndex.array[k]]?.name))continue
+          const shift=skinWeight.array[k]*(1-onShoulder)
+          skinWeight.array[k]-=shift
+          skinWeight.array[into]+=shift
+        }
       }
-      const len=Math.hypot(x,z-.024),r=radius(x,y,z)
-      const gap=.009+.012*smoothstep(y,1.047,1.19)
-      const weight=(1-smoothstep(y,1.17,1.276))*.73
-      if(r<.57||r>1.37||len<.045)continue
-      const scale=Math.min(1.045,Math.max(lerp(1,r+gap/len,weight),r+.006/len))
+      // Use a continuous, bounded correction around the waist. A section
+      // ray can also hit the arm or miss the torso inside a hollow back.
+      const len=Math.hypot(x,z-.024)
+      if(len<.042||y>armpit+.018)continue
+      const r=radius(x,y,z)
+      const belt=1-smoothstep(y,armpit-.17,armpit+.018)
+      const fitted=clamp(r+.006/len,.977,1.019)
+      const scale=lerp(1,fitted,belt)
       p.setXYZ(i,x*scale,y,.024+(z-.024)*scale)
     }
+    skinIndex.needsUpdate=skinWeight.needsUpdate=true
   }
   // Tuck a fitted tee or blouse just inside the actual waistband, including
   // the hollow of the back. Only the hidden strip descends below the belt.
-  if(!male&&/tee|blouse/.test(garment.name)){
+  if(!male&&upper.layer==='tucked'){
     const p=garment.geometry.attributes.position
     const rim=Math.max(...actor.ring.map(q=>q.body[1]))
     for(const i of new Set(garment.geometry.index.array)){
@@ -271,26 +386,26 @@ export function fitLayers(actor){
   }
   // The top edge of a trouser or skirt is sewn underneath these outer
   // layers. Trim only the permanently covered portion of the lining.
-  const covered={top_cable:.97,top_shirt:.991,top_crew:.996,top_jacket:.99,top_suit:.991,
-    top_blazer:.962,top_longcoat:.98,top_tux:1.003}[config.clothes[0]]
-  if(covered){
+  if(upper.layer==='outer'){
+    const covered=rest.Hips.point.y+upper.cover*.001
     const g=bottom.geometry,p=g.attributes.position,visible=[],index=g.index.array
     for(let j=0;j<index.length;j+=3){
       const a=index[j],b=index[j+1],c=index[j+2]
       const back=p.getZ(a)+p.getZ(b)+p.getZ(c)<0
-      const limit=back&&config.clothes[0]==='top_blazer'?.931:covered
+      const limit=back&&upper.repair==='vent'?.931:covered
       if(Math.min(p.getY(a),p.getY(b),p.getY(c))>limit)continue
-      if(back&&config.clothes[0]==='top_blazer'&&(p.getY(a)+p.getY(b)+p.getY(c))/3>.927)continue
+      if(back&&upper.repair==='vent'&&(p.getY(a)+p.getY(b)+p.getY(c))/3>.927)continue
       visible.push(a,b,c)
     }
     actor.lining={geometry:g,full:g.index}
     g.setIndex(visible)
+    actor.lining.trimmed=g.index
   }
   const yHip=rest.Hips.point.y,yNeck=rest.Neck.point.y
   // Sample the undeformed body before changing its vertices. A fitted
   // jacket follows the new height of its hem rather than the seat width
   // at the original length of the coat.
-  if(config.clothes[0]==='top_blazer'){
+  if(upper.repair==='vent'){
     const p=garment.geometry.attributes.position
     for(const i of new Set(garment.geometry.index.array)){
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
@@ -308,21 +423,26 @@ export function fitLayers(actor){
   }
   const warp=p=>reshapePoint(p,yHip,yNeck,gain,waist)
   actor.ring.forEach(s=>{s.body=warp(new Vector3(...s.body))})
-  const visibleCalf=/pencil|shorts/.test(config.clothes[1])
+  const visibleCalf=bareCalf(lower)
   const pt=new Vector3()
   const t=clamp(config.taper??.76,0,1)
   const visited=new Set()
+  const head=actor.avatar.bones.indexOf(actor.bones.Head)
+  const {skinIndex,skinWeight}=base.geometry.attributes
   for(const mesh of root.children){
     if(!mesh.visible||!mesh.isMesh||mesh===actor.hair||mesh===actor.footwear||mesh.name==='portrait'||visited.has(mesh.geometry))continue
     visited.add(mesh.geometry)
     const p=mesh.geometry.attributes.position
     const top=mesh.name.startsWith('clothes-top_')
-    const cut=top?tailoring[mesh.name.slice(8)]:null
+    const cut=top?upper.trim:null
     const shoes=mesh.name.startsWith('clothes-shoes')
     if(mesh===base||mesh===bottom||top)bindWaist(actor,mesh)
     for(let i=0;i<p.count;i++){
       pt.fromBufferAttribute(p,i)
       const {x,y,z}=pt
+      // An enlarged ear or a short neck can put the lobule in the old
+      // shoulder height band. Never reshape joints rigidly bound to Head.
+      if(mesh===base&&skinIndex.getX(i)===head&&skinWeight.getX(i)>.999)continue
       if(male&&config.hair!=='ponytail01'&&mesh.name.startsWith('hair-')){
         // Ease the short undercut into the nape. The imported cap extends
         // several centimetres beyond the head where the neckline narrows.
@@ -332,7 +452,7 @@ export function fitLayers(actor){
         pt.z+=f*Math.max(0,back-bound)*.877
         pt.x*=1-.058*f
       }
-      if(mesh===base&&!male&&bottom.name.endsWith('jeans')&&y>.883&&y<1.018&&Math.abs(x)<.213){
+      if(mesh===base&&!male&&lower.repair==='highrise'&&y>.883&&y<1.018&&Math.abs(x)<.213){
         // Compress the hidden skin just under the band. At the actual rim
         // this fades out so the fabric still follows the waist closely.
         const f=(1-smoothstep(y,.969,1.014))*smoothstep(.024-z,.008,.057)
@@ -372,11 +492,24 @@ export function fitLayers(actor){
         pt.x=center+(x-center)*scale
         pt.z=(z-.025)*scale+.025
       }
+      if(mesh===base&&upper.layer==='short'){
+        // Retain the complete torso around a rolled hem and set the covered
+        // skin just inside it. Fade before neckline, armholes and bare waist.
+        const high=yNeck-(upper.sleeveless?.163:.099)
+        const low=upper.cut==='crop'&&!upper.extend?1.125:yNeck-.365
+        const covered=smoothstep(y,low,low+.039)*(1-smoothstep(y,high,high+.028))
+          *(1-smoothstep(Math.abs(x),.142,.166))
+        if(covered){
+          const ratio=1-(upper.sleeveless?.071:.076)*covered
+          pt.x*=ratio
+          pt.z=.022+(pt.z-.022)*ratio
+        }
+      }
       // Keep upper arms inside the sleeve across the full shoulder slider.
       // Fade before the exposed elbow and preserve the bare arm on a tank.
       if(mesh===base&&male&&Math.abs(x)>.178&&y>1.208){
         const arm=smoothstep(Math.abs(x),.178,.251)
-        const sleeve=smoothstep(y,config.clothes[0]==='top_crew'?1.265:1.208,1.345)
+        const sleeve=upper.sleeveless?0:smoothstep(y,upper.shortSleeve?1.265:1.208,1.345)
         const layer=arm*sleeve
         pt.z=.043+(pt.z-.043)*(1-.29*layer)
         pt.x-=Math.sign(x)*layer*.003
@@ -384,12 +517,12 @@ export function fitLayers(actor){
       if(mesh===base&&male&&y>1.39&&y<1.57&&Math.abs(x)>.068&&Math.abs(x)<.19)pt.y-=.012
       if(top&&male&&Math.abs(x)<.263){
         const f=(1-smoothstep(y,1.037,1.18))*(1-smoothstep(Math.abs(x),.215,.263))
-        const expand=/shirt|crew/.test(mesh.name)?.043:.039
+        const expand=upper.cut==='shirt'||upper.cut==='crew'?.043:.039
         pt.x*=1+expand*f
         pt.z=.024+(pt.z-.024)*(1+(expand+.02)*f)
       }
-      if(top&&!male&&/blazer|longcoat/.test(mesh.name)&&Math.abs(x)<.272&&y<1.092){
-        const blazer=mesh.name.endsWith('blazer')
+      if(top&&!male&&['vent','coat'].includes(upper.repair)&&Math.abs(x)<.272&&y<1.092){
+        const blazer=upper.repair==='vent'
         const h=clamp((.968-y)/(blazer?.176:.25),0,1)
         const f=(1-smoothstep(y,.929,1.092))*(1-smoothstep(Math.abs(x),.213,.272))
         const lift=blazer?0:.069
@@ -411,7 +544,7 @@ export function fitLayers(actor){
   }
   // The high-rise waistband covers the lower back, including the seam at
   // the centre of the jeans. Keep the visible rim attached to exposed skin.
-  if(!male&&bottom.name.endsWith('jeans')){
+  if(!male&&lower.repair==='highrise'){
     const g=base.geometry,p=g.attributes.position,kept=[],idx=g.index.array
     for(let i=0;i<idx.length;i+=3){
       const a=idx[i],b=idx[i+1],c=idx[i+2]
@@ -422,14 +555,22 @@ export function fitLayers(actor){
     }
     g.setIndex(kept)
   }
-  if(garment.name.endsWith('blazer'))closeJacket(garment)
+  if(upper.repair==='vent')closeJacket(garment)
   actor.seat=null
-  actor.coat=null
-  if(/blazer|longcoat/.test(garment.name))prepareCoat(actor,garment)
-  if(bottom.name.endsWith('pencil'))tailorSkirt(actor,warp)
+  tailor(actor,garment,bottom)
+  fitPleats(actor,bottom,lower)
+  sealHem(actor,lower)
+  if(lower.closed)tailorSkirt(actor,warp)
+  if(upper.cropBelow)restoreMidriff(actor,base.geometry,upper)
   if(visibleCalf){
     const g=base.geometry,p=g.attributes.position,kept=[],idx=g.index.array
-    const hem=bottom.name.endsWith('shorts')?.727:.633
+    // Bodies and skirt fronts bend with different joints when seated.
+    // Keep only the exposed skin, deriving the covered interval from the
+    // fitted waist and the shortest edge of the skirt rather than a pose id.
+    const cutShort=!!lower.aboveKnee
+    const band=cutShort?yHip:Math.max(...actor.ring.map(row=>row.body.y))-.030
+    const hem=lower.closed?Math.min(lower.hem,Math.min(...Array.from(
+      new Set(bottom.geometry.index.array),i=>bottom.geometry.attributes.position.getY(i)))+.037):lower.hem
     // The shoe proxy masks entire triangles, including the skin immediately
     // above the back of the ribbed cuff. Restore a continuous band of calf
     // from the original topology, tucked inside the sock below its rim.
@@ -437,8 +578,19 @@ export function fitLayers(actor){
       for(let i=0;i<tri.length;i+=3){
         const a=tri[i],b=tri[i+1],c=tri[i+2]
         const y=(p.getY(a)+p.getY(b)+p.getY(c))/3
-        const calf=y>.172&&y<.315
-        if(calf===(tri===actor.baseIndex)&&(y<hem||y>.885))kept.push(a,b,c)
+        const hi=Math.max(p.getY(a),p.getY(b),p.getY(c))
+        // A cropped pattern may originate from a full-length source.
+        // Restore the hidden knee as well as the calf, but never select
+        // a nearby hand from the unmasked base topology.
+        const edge=cutShort?legOpening(actor,lower,p.getX(a),p.getZ(a))+.05:0
+        const calf=y>.172&&y<(cutShort?edge:.315)&&Math.abs(p.getX(a))<.265
+        // A long triangle can straddle the rim while its centre is hidden.
+        // Restore the full skin topology in a narrow belt overlap, testing
+        // the highest vertex. Never restore the covered portion of the legs.
+        const trunk=Math.max(Math.abs(p.getX(a)),Math.abs(p.getX(b)),Math.abs(p.getX(c)))<.268
+        const rim=!cutShort&&trunk&&hi>band-.006&&hi<band+.055
+        if((calf||rim)!==(tri===actor.baseIndex))continue
+        if(!trunk||y<(cutShort?edge:hem)||rim||y>(lower.closed?band:.885))kept.push(a,b,c)
       }
     }
     g.setIndex(kept)
@@ -454,18 +606,37 @@ function tailorSkirt(a,warp){
   }))
   mesh.name='seated-hem'
   mesh.castShadow=mesh.receiveShadow=true
-  mesh.material.color.set(a.config.bottomColor)
+  const mat=mesh.material
+  mat.map=a.bottom.material.map
+  fabric(mat,a.config.clothes[1],a.config.bottomColor,0,currentColors(a.config,a.config.clothes[1]))
+  mat.userData.compression.value.set(.58,.58,1,0)
   const rows=[
     [0,1.005,.022,.154,0,.116],[0,.992,.025,.159,.012,.121],
     [0,.96,.031,.174,.047,.13],[0,.916,.05,.193,.095,.144],
     [0,.89,.10,.20,.135,.113],[.005,.89,.161,.199,.144,.077],
-    [.016,.923,.233,.19,.132,.04],[.028,.956,.297,.18,.111,-.005],
-    [.037,.969,.329,.174,.098,-.03],[.038,.97,.337,.173,.096,-.034],
+    [.016,.923,.233,.19,.132,.04],[.028,.956,.292,.18,.111,.026],
+    [.037,.968,.333,.174,.101,.027],[.038,.962,.354,.174,.096,.034],
+    [.039,.949,.366,.172,.091,.042],[.041,.929,.385,.165,.080,.043],
+    [.046,.909,.401,.160,.077,.049],
   ]
-  const n=64,m=36,pts=[],col=[],tri=[]
+  const pleated=lowerCut(a.config).pleat
+  const n=pleated?pleatSides:96,m=46,pts=[],col=[],tri=[],uv=[],frame=[],originCloth=[]
+  const origin=a.rest.Hips.point
+  const belt=a.ring.map(r=>r.body)
+  const rim=Math.max(...belt.map(p=>p.y))
   const rounded=x=>Math.sign(x)*Math.pow(Math.abs(x),.61)
   for(let i=0;i<n;i++){
-    const angle=i*2*Math.PI/n
+    const angle=pleated?foldAngle(i):i*2*Math.PI/n
+    // Follow the same waist samples as the standing skirt. A raised
+    // thigh does not widen the belt or expose the inside of the garment.
+    let sum=0,measure=0
+    for(const p of belt){
+      const x=p.x-origin.x,z=p.z-.024,r=Math.hypot(x,z)
+      const k=(x*Math.sin(angle)+z*Math.cos(angle))/Math.max(.001,r)
+      const w=Math.max(0,(k-.91)/.09)**3
+      sum+=w
+      measure+=w*r
+    }
     const curve=new CatmullRomCurve3(rows.map(([x,y,z,w,dy,dz],j)=>{
       const f=smoothstep(j,1,7)
       const u=lerp(Math.sin(angle),rounded(Math.sin(angle)),f)
@@ -478,14 +649,35 @@ function tailorSkirt(a,warp){
       wide.y+=.014*f*v
       wide.x=lerp(wide.x,point.x*(1+.089*a.config.build),f)
       wide.y+=v*.012*f*Math.max(0,a.config.build)
+      if(sum>0&&j<3){
+        const radius=measure/sum+.008+j*.005
+        wide.lerp(new Vector3(origin.x+radius*u,rim-j*.018,.024+radius*v),[1,.89,.47][j])
+      }
+      // The soft fabric flattens on the floor under the seat.
+      const floor=.781-.008*a.config.build
+      if(wide.y<floor+.025)wide.y=floor+.025*Math.exp((wide.y-floor-.025)/.025)
       return wide
     }))
     for(let j=0;j<=m+1;j++){
       const k=i*(m+2)+j,l=((i+1)%n)*(m+2)+j
       const p=curve.getPoint(Math.min(j,m)/m)
-      if(j===m+1)p.lerp(new Vector3(.03,.96,.27),1)
+      const t=j/m,band=smoothstep(t,.09,.29)*(1-smoothstep(t,.87,.99))
+      const fold=Math.sin(31*t+3.3*Math.sin(angle))+.46*Math.sin(50*t-1.2*Math.cos(angle*2))
+      const strength=pleated?smoothstep(t,.2,.92):0
+      // Press the soft ridges flat beneath a resting palm, retaining
+      // the folded silhouette at the side and across the free hem.
+      const palm=smoothstep(p.y,.985,1.045)*smoothstep(p.z,.132,.24)
+        *smoothstep(p.x,-.065,.015)*(1-smoothstep(p.x,.131,.195))
+      const r=.0034*fold*band+strength*(.007+.018*lerp(foldHeight(i),.47,.90*palm))
+      p.x+=r*Math.sin(angle)
+      p.y+=r*Math.cos(angle)*smoothstep(p.y,.821,.912)
+      p.z+=r*Math.cos(angle)*(1-smoothstep(t,.36,.72))
+      if(j===m+1)p.set(.046,.901,.406)
+      uv.push(i/n,t*.46)
+      frame.push((1-t)*.41,Math.abs(p.x)-.112,p.z-.126,1)
       pts.push(p.x,p.y,p.z)
-      const shade=j>m?.02:j===m?.16:j===m-1||j===3?.68:.86+.035*Math.sin(j*.9+i*.26)
+      if(pleated)originCloth.push(p.x,1.005-t*.458,p.z)
+      const shade=j>m?.44:j===m?.49:j===m-1||j===3?.64:.86+.078*fold*band-.34*strength*(1-foldHeight(i))
       col.push(shade,shade,shade)
       if(j>0)tri.push(k-1,l-1,k,k,l-1,l)
     }
@@ -494,29 +686,22 @@ function tailorSkirt(a,warp){
   const g=mesh.geometry=new BufferGeometry()
   g.setAttribute('position',new Float32BufferAttribute(pts,3))
   g.setAttribute('color',new Float32BufferAttribute(col,3))
+  g.setAttribute('uv',new Float32BufferAttribute(uv,2))
+  g.setAttribute('clothOrigin',pleated?new Float32BufferAttribute(originCloth,3):g.attributes.position)
+  g.setAttribute('clothFrame',new Float32BufferAttribute(frame,4))
   g.setIndex(tri)
   g.computeVertexNormals()
+  g.userData.sealed={rings:n,rows:m+2}
   a.root.add(mesh)
 }
 
-// Store a second hem shape in bind space. When the thighs lift, the
-// front gathers at the belt while the back falls behind the hips.
-function prepareCoat(actor,garment){
-  const p=garment.geometry.attributes.position
-  const coat=actor.coat={seated:false,p,rows:[]}
-  const short=garment.name.endsWith('blazer')
-  for(const i of new Set(garment.geometry.index.array)){
-    const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
-    if(y>=1.043||Math.abs(x)>.29)continue
-    const t=clamp((1.043-y)/(short?.148:.256),0,1.14)
-    const front=smoothstep(z,-.056,.091)
-    const hem=lerp(.925,.965,front)
-    const nx=x*(1-t*(short?.023:.112))
-    const nz=.024+(z-.024)*(1-t*(.011+.144*front))+.003*Math.sin(t*17)
-    coat.rows.push([i,x,y,z,nx,lerp(1.043,hem,t),nz])
-  }
-}
 export function restoreLining(actor){
+  releasePatterns(actor)
+  if(actor.facingSource){
+    const {g,full}=actor.facingSource
+    g.setIndex(full)
+    actor.facingSource=null
+  }
   if(!actor.lining)return
   // HumanAvatar updates positions and normals on the existing proxy when
   // only the top changes. Restore every seam before fitting the next top.
@@ -525,15 +710,9 @@ export function restoreLining(actor){
   actor.lining=null
 }
 export function drape(actor){
-  const {coat}=actor
   const seated=!!poseFor(actor.config).seated
-  if(coat&&coat.seated!==seated){
-    const k=seated?4:1
-    for(const r of coat.rows)coat.p.setXYZ(r[0],r[k],r[k+1],r[k+2])
-    coat.seated=seated
-    coat.p.needsUpdate=true
-  }
-  const skirt=actor.bottom.name.endsWith('pencil')&&seated
+  foldCloth(actor,seated)
+  const skirt=!!lowerCut(actor.config).closed&&seated
   if(actor.seatSkirt)actor.seatSkirt.visible=skirt
   actor.bottom.visible=!skirt
 }

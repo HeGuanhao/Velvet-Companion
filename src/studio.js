@@ -2,11 +2,21 @@ import * as T from 'three'
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
 import {poseFor,gestureAt} from './poses.js'
 import {loadActors} from './actors.js'
+import {lowerCut} from './garments.js'
+import {garmentCamera} from './lining.js'
+import {styleView,aimAtHair} from './hairView.js'
 
 export async function studio(canvas,looks,recovering=false){
  const native=!!window.chrome?.webview
  const density=native?Math.min(devicePixelRatio,1.38):Math.min(Math.max(devicePixelRatio,1.4),1.75)
  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true})
+ // Combining sample coverage with blending preserves single wisps on
+ // a transparent desktop. Check the default framebuffer only at creation.
+ const multisampled=()=>{
+   const gl=renderer.getContext()
+   return gl.getParameter(gl.SAMPLES)>1
+ }
+ let antialiasHair=multisampled()
  const scene=new T.Scene()
  renderer.shadowMap.enabled=true
  renderer.shadowMap.type=T.PCFShadowMap
@@ -28,13 +38,14 @@ export async function studio(canvas,looks,recovering=false){
    scene.add(l)
    return l
  }
- scene.add(new T.HemisphereLight(0xfff5f0,0xffccbc,.54))
- const key=sun(0xfff6f2,1.97,-4,5,4)
+ scene.add(new T.HemisphereLight(0xfff6f7,0xffdbd1,.58))
+ const key=sun(0xfff6f3,2.01,-4,5,4.8)
  key.target.position.y=1.15
  scene.add(key.target)
  key.castShadow=true
  key.shadow.mapSize.setScalar(recovering||native?1024:1536)
  canvas.addEventListener('webglcontextrestored',()=>{
+   antialiasHair=multisampled()
    recovering=true
    key.shadow.map?.dispose()
    key.shadow.map=null
@@ -46,9 +57,9 @@ export async function studio(canvas,looks,recovering=false){
  key.shadow.normalBias=.002
  key.shadow.bias=-.00015
  key.shadow.radius=3.5
- sun(0xebefff,.62,3,1,4)
- sun(0xffe6c8,3.2,2,4,-4)
- sun(0xffdfcf,1.38,-3,2,-3)
+ sun(0xe6ecff,.641,3,1,4)
+ sun(0xffead8,3.04,2,4,-4)
+ sun(0xffe4dc,1.27,-3,2,-3)
  const actors=await loadActors(looks)
  let pet=false
  const brush=document.createElement('canvas')
@@ -98,7 +109,9 @@ export async function studio(canvas,looks,recovering=false){
    a.shadow=Array.from({length:5},footprint)
  })
  function draw(view='full',rotate=0,time=0,active=-1){
-   const eyeView=view==='eyes'&&active>=0,portrait=view==='face'||eyeView, h=canvas.clientHeight,w=canvas.clientWidth, ar=w/h
+   const h=canvas.clientHeight,w=canvas.clientWidth,ar=w/h
+   const style=styleView(actors[active],view,ar)
+   const eyeView=view==='eyes'&&active>=0,portrait=view==='face'||eyeView||!!style
    if(w<1||h<1||renderer.getContext().isContextLost())return 0
    // Allocate the resized buffer once, including when switching into pet
    // mode. Limit MSAA cost on high-DPI screens and after device resets.
@@ -110,16 +123,17 @@ export async function studio(canvas,looks,recovering=false){
    const widePair=pair&&actors.some(a=>poseFor(a.config).seated)
    const offset=portrait?.233:view==='half'?.302:widePair?.49:.344
    const half=view==='half', seated=!pair&&poseFor(actors[active].config).seated
-   const sittingAngle=seated?(M?-.37:/pencil|shorts/.test(actors[active].config.clothes[1])?-.49:.025)+rotate:0
+   const sittingAngle=seated?(M?-.37:lowerCut(actors[active].config).paired?-.49:.025)+rotate:0
    const action=seated&&gestureAt(actors[active],time)
    const spinRoom=action?.id==='spin'?T.MathUtils.smoothstep(Math.min(action.t,1-action.t),0,.115):0
-   const waveRoom=action?.id==='wave'?Math.sin(Math.PI*action.blend):0
-   const feetSpace=Math.max(1.59*spinRoom,.93+.51*Math.abs(Math.sin(sittingAngle))+.12*waveRoom)
-   const frame=eyeView?Math.max(.143,.207/ar):portrait?Math.max(pair ? .51:.505,(pair ? .87:.34)/ar):half?Math.max(.946,(pair ? 1.34:.64)/ar):Math.max(seated?(M?1.52:1.42):pet?1.98:!pair&&!M?1.87:2.04,(pair?(widePair?2.16:1.56):seated?feetSpace:1.12)/ar)
+   // Keep the framing steady at the widest point of the seated gesture.
+   const feetSpace=Math.max(1.59*spinRoom,.93+.51*Math.abs(Math.sin(sittingAngle)))
+   const frame=style?style.height:eyeView?Math.max(.143,.207/ar):portrait?Math.max(pair ? .51:.505,(pair ? .87:.34)/ar):half?Math.max(.946,(pair ? 1.34:.64)/ar):Math.max(seated?(M?1.57:1.42):pet?1.98:!pair&&!M?1.87:2.04,(pair?(widePair?2.16:1.56):seated?feetSpace:1.12)/ar)
    camera.fov=portrait?15:19
-   const mid = eyeView?1.55:portrait?(pair?1.459:1.479):half?1.285:seated?(pet?frame/2-.216-.125*spinRoom:.467):pet?frame/2-.12:!pair&&!M ? .82:.895
+   const mid=style?style.centre:eyeView?1.55:portrait?(pair?1.459:1.479):half?1.285:seated?(pet?frame/2-.216-.125*spinRoom:.467):pet?frame/2-.12:!pair&&!M ? .82:.895
    const distance=frame/(2*Math.tan(T.MathUtils.degToRad(camera.fov*.5)))
-   const tilt=!portrait&&!half&&seated?.242:0
+   const covered=actors.some((a,i)=>(pair||i===active)&&a.hemFacing&&poseFor(a.config).seated)
+   const tilt=style?style.tilt:portrait||half?0:covered?.397:seated?.242:0
    camera.position.set(0,mid+Math.sin(tilt)*distance,Math.cos(tilt)*distance+(portrait ? .1:0))
    camera.rotation.x=-tilt
    camera.updateProjectionMatrix()
@@ -131,19 +145,25 @@ export async function studio(canvas,looks,recovering=false){
      const pose=poseFor(a.config),g=gestureAt(a,time)
      const spin=g?.id==='spin'?2*Math.PI*g.t*g.t*(3-2*g.t):0
      a.root.rotation.y=(i?-.19:.205)+rotate+pose.turn+spin
-     if(pose.seated&&/pencil|shorts/.test(a.config.clothes[1]))a.root.rotation.y-=.515
+     if(pose.seated&&lowerCut(a.config).paired)a.root.rotation.y-=.515
      if(pose.seated&&pair&&!portrait&&!half)a.root.rotation.y+=i?.58:-.31
      if(pose.seated&&!portrait&&!half){
-       a.root.position.x-=.370*Math.sin(a.root.rotation.y)
+       const sin=Math.sin(a.root.rotation.y)
+       // The supporting arm extends behind the hip. Keep the fingertips
+       // inside narrow desktop windows without pulsing the zoom on a wave.
+       const margin=i&&!pair?T.MathUtils.smoothstep(sin,.13,.78)*.084:0
+       a.root.position.x-=.370*sin-margin
        a.root.position.z=-.355*Math.cos(a.root.rotation.y)
      }
      a.pose(time)
+     if(style)aimAtHair(a,rotate+spin,g)
      if(pose.seated&&!portrait&&!half){
        a.root.position.y=a.seat.height-a.rest.Hips.point.y
        a.root.updateMatrixWorld(true)
      }
      a.footwear.visible=!portrait&&!half
      a.hair.visible=!!a.config.hair&&!feet
+     a.hair.material.alphaToCoverage=antialiasHair
      a.detailMesh.mesh.visible=!feet
      if(portrait || half){
        const head=a.bones.Head.getWorldPosition(new T.Vector3())
@@ -158,6 +178,7 @@ export async function studio(canvas,looks,recovering=false){
      }
      if(a.shadow[0].visible)ground(a,pose.seated,feet)
    }
+   let footTarget
    if(feet){
      const a=actors[active]
      const footCentre=side=>{
@@ -171,11 +192,13 @@ export async function studio(canvas,looks,recovering=false){
      const span=Math.max(.394,(side+.45)/ar,.31+.48*Math.abs(one.z-two.z)+Math.abs(one.y-two.y))
      const d=span/(2*Math.tan(T.MathUtils.degToRad(10)))
      middle.y+=.015
+     footTarget=middle
      camera.position.copy(middle).add(new T.Vector3(0,.299*d,.954*d))
      camera.fov=20
      camera.lookAt(middle)
      camera.updateProjectionMatrix()
    }
+   garmentCamera(camera,actors,view,footTarget)
    renderer.render(scene,camera)
    return pair ? Math.min(.25,offset/(frame*ar)) : 0
  }

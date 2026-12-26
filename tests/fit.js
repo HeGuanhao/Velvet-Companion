@@ -3,14 +3,25 @@ import {readFile} from 'node:fs/promises'
 import * as T from 'three'
 import {presets} from '../src/looks.js'
 import {Actor} from '../src/actors.js'
+import {checkNewCut,checkContact,contactReport} from './cloth.js'
+import {checkCoverage} from './coverage.js'
+import {checkVisibility} from './visibility.js'
+import {checkVanity} from './vanity.js'
+import {checkNecklaces} from './pendant.js'
+import {checkMotion} from './motion.js'
 import {bottoms,tops,shoes} from '../src/catalog.js'
 const pkg=await loadHumanPackage('public/human',{fetch:async p=>new Uint8Array(await readFile(p)).buffer,loadTexture:async()=>new T.Texture()})
 pkg.manifest.proxies.push(...JSON.parse(await readFile('public/human/pieces.json')))
 
 import assert from 'node:assert/strict'
 import {shapes} from '../src/fit.js'
+import {garments} from '../src/garments.js'
 import {poses,gestures} from '../src/poses.js'
 import {checkDetails,checkGroom,checkSoles,checkStyles,checkWardrobe,checkSeat} from './details.js'
+await checkNewCut(pkg)
+await checkCoverage(new Actor(pkg))
+await checkVisibility(new Actor(pkg))
+await checkMotion(new Actor(pkg))
 const morphs=[...shapes,...[-1,1].flatMap(build=>[-1,1].map(waist=>({build,waist})))]
 const vec=new T.Vector3()
 const finite=v=>Number.isFinite(v.x+v.y+v.z)
@@ -20,6 +31,8 @@ for(const gender of [0,1]){
   const a=new Actor(pkg)
   await checkWardrobe(a,gender)
   await checkGroom(a,gender)
+  await checkVanity(a,gender)
+  await checkNecklaces(a,gender)
   for(const {build,waist} of morphs){
     for(const [top] of tops[gender])for(const [bottom] of bottoms[gender])for(const [shoe] of shoes){
       const c={...presets[gender],build,waistFit:waist,clothes:[top,bottom,shoe],detail:{...presets[gender].detail,earSize:waist}}
@@ -30,6 +43,10 @@ for(const gender of [0,1]){
       const body=a.root.getObjectByName('body')
       checkDetails(a,body,shoe,bottom)
       layers.push(body,a.detailMesh.mesh,a.footwear)
+      if(shoe===shoes[0][0]){
+        assert.equal(Boolean(a.pleats),Boolean(garments[bottom].pleat))
+        for(const trim of [a.edging,a.welts,a.pleats])if(trim)layers.push(trim)
+      }
       for(const layer of layers){
         assert(layer?.isSkinnedMesh&&layer.geometry.index.count)
         const g=layer.geometry
@@ -51,10 +68,11 @@ for(const gender of [0,1]){
       for(const pose of poses){
         a.config.pose=pose.id
         a.pose(.8)
+        checkContact(a,pose.id)
         states++
         checkSoles(a)
         if(pose.seated)checkSeat(a)
-        const special=!!pose.seated&&bottom==='bottom_pencil'
+        const special=!!pose.seated&&!!garments[bottom].closed
         assert.equal(a.bottom.visible,!special)
         assert.equal(!!a.seatSkirt?.visible,special)
         if(special)assert(a.seatSkirt.geometry.attributes.position.array.every(Number.isFinite))
@@ -87,5 +105,6 @@ for(const gender of [0,1]){
   }
 }
 checkStyles(shoes.length)
+contactReport()
 console.log(count,'组服装体型',states,'次姿势检查',reactions,'次互动检查')
 console.log('女款腰头抽样间距 / mm',range)

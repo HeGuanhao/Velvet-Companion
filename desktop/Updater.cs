@@ -86,6 +86,8 @@ internal sealed class Updater {
     internal readonly string Root;
     internal readonly Version Current;
     internal bool Downloaded;
+    internal bool ManualAvailable;
+    internal const string ReleasePage=Releases+"latest";
     internal Updater(string root, Version current) {
         Root = Path.GetFullPath(root);
         Current = current;
@@ -284,8 +286,32 @@ internal sealed class Updater {
         try { return Get(Releases+"download/v"+m.version+"/"+Package,m.bytes); }
         catch(WebException) { return FromApi(m); }
     }
+    // A setup-only release is a notification, never a program to fetch
+    // or execute here. A signed package always takes the verification path.
+    internal static Version SetupVersion(byte[] json) {
+        PublicRelease r;
+        using(var s=new MemoryStream(json,false))
+            r=(PublicRelease)new DataContractJsonSerializer(typeof(PublicRelease)).ReadObject(s);
+        if(r==null||r.assets==null||r.prerelease||r.draft||
+            !Regex.IsMatch(r.tag_name??"", @"\Av[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z"))throw new InvalidDataException();
+        if(r.assets.Any(x=>x!=null&&x.name==Header))return null;
+        var version=Version.Parse(r.tag_name.Substring(1));
+        var expected="Velvet-Setup-"+version+"-x64.exe";
+        if(r.assets.Count(x=>x!=null&&x.name==expected&&x.id>0&&x.state=="uploaded"&&x.size>0&&x.size<500000000)!=1)
+            throw new InvalidDataException();
+        return version;
+    }
     internal string Check(bool manual) {
         Downloaded=false;
+        ManualAvailable=false;
+        Version setup=null;
+        try{setup=SetupVersion(Get(ReleaseApi+"latest",256*1024,true));}
+        catch(WebException){ /* Old signed releases also have a direct URL. */ }
+        if(setup!=null) {
+            if(setup<=Current)return "当前已是最新版本  "+Current;
+            ManualAvailable=true;
+            return "绮遇 "+setup+" 提供 Windows 安装包，覆盖安装可保留本机存档。";
+        }
         byte[] json=RemoteHeader();
         var m=UpdateManifest.Parse(json);
         if (m.Number<=Current) return "当前已是最新版本  "+Current;
