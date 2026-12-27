@@ -2,23 +2,27 @@
 
 和伊芙、祁川一起试穿、拍照。选好造型，把喜欢的 3D 搭档放到 Windows 桌面。
 
-本项目的定制建模全部由 GPT-6.3 Astra 使用 JavaScript 和 Three.js 完成。人体底模和形变数据来自 HumanForge / MakeHuman，画面由 WebGL 2 实时渲染。详见[模型制作说明](docs/models.md)和[素材来源](ASSETS.md)。
+项目沿用 v0.3.1 的建模署名 GPT-6.3 Astra。定制发型、衣物和饰品由 JavaScript 与 Three.js 生成，人体底模和形变数据来自 HumanForge / MakeHuman，画面由 WebGL 2 实时渲染。详见[模型制作说明](docs/models.md)和[素材来源](ASSETS.md)。
 
-**[下载 Windows 64 位安装包 · v0.3.1](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Setup-0.3.1-x64.exe)**　·　[60 秒实机演示](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Gameplay.mp4)　·　[离线发型图册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Hair-0.3.1.html)　·　[发行记录与校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.3.1)
+**[观看 0.3.2 试样 · 21 款发型转身展示](docs/media/hairstyles-032.mp4)**　·　[逐款说明与参考图](docs/hairstyles.md)　·　[上一版完整游戏演示](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Gameplay.mp4)
 
-[![绮遇 0.3.1 实机预览，点击查看完整视频](docs/media/gameplay.gif)](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Gameplay.mp4)
+[![伊芙的轻柔长发、法式大波浪和侧分长发，点击查看 21 款发型实机展示](docs/media/hairstyles-032.jpg)](docs/media/hairstyles-032.mp4)
 
-视频为 1080p、30 帧无声演示。第 10 至 13 秒可对比祁川的耳型与鬓角。试衣间展示实际操作，造型对照和桌面段使用游戏渲染器与演示背景。
+56 秒无声实机展示，每组 3 款。第 0 秒看伊芙的长发，第 8 秒看锁骨卷与短发，第 16 秒看马尾与发髻，第 24 秒对比缎带、束发和卷烫。第 32 秒开始展示祁川的刘海、背头和美式前刺。
+
+**[下载 Windows 64 位稳定版 · v0.3.1](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Setup-0.3.1-x64.exe)**　·　[稳定版离线发型图册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Hair-0.3.1.html)　·　[发行记录与校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.3.1)
+
+本分支为 0.3.2 试用版。上方稳定版保留原有造型与安装选项。
 
 ## 安装与升级
 
-1. 下载 `Velvet-Setup-0.3.1-x64.exe`。从 0.3.0 升级时，先右击托盘图标选择「退出绮遇」，再运行安装包，沿用原安装目录。
-2. 选择安装目录。首次安装默认创建桌面和开始菜单快捷方式，可分别取消。登录 Windows 时自动启动默认关闭。
-3. 启动「绮遇 Velvet」，选择伊芙或祁川。已有桌面搭档的用户会直接回到上次的角色。
+1. 运行与版本对应的 Windows 安装包。升级前先右击托盘图标选择「退出绮遇」，再沿用原安装目录。
+2. 首次安装 0.3.2 时只预选「创建桌面快捷方式」，可按需勾选「登录 Windows 时自动启动」。此版移除了开始菜单选项。原目录升级时沿用桌面快捷方式与自启偏好。
+3. 完成页默认勾选「打开绮遇」。首次进入时选择伊芙或祁川，已有桌面搭档的用户会回到上次的角色。
 
 **从解压版升级**时，请使用原 Windows 账户，将程序装到独立文件夹。第一次启动会尝试导入旧桌面版的本机造型、金币、收藏、已购内容与工作进度。旧存档里正在穿的单品和收藏的上衣会保留使用资格。确认数据后再整理旧程序，旧版后续的改动不会再次合并。
 
-支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。请从项目发行页获取安装包，可用 PowerShell 的 `Get-FileHash` 对照 [SHA256SUMS.txt](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/SHA256SUMS.txt)。
+支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。用 PowerShell 的 `Get-FileHash` 对照同一版本附带的校验文件。稳定版请查看 [v0.3.1 的 SHA256SUMS.txt](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/SHA256SUMS.txt)。
 
 ## 桌面操作
 
@@ -35,14 +39,13 @@
 ![伊芙的清冷五官与冷莓妆，祁川的清俊五官与松影卷烫](docs/media/portraits.jpg)
 
 - 伊芙可从明艳、清冷、柔和三种五官开始，祁川可选清俊、英挺、温润。套用预设会保留妆容、耳朵、发型和穿搭。脸型、轮廓、眉眼、鼻子和嘴唇都能继续细调。
-- 12 款眉形支持改眉色和浓度。唇色、腮红和眼影各有颜色与浓度控制。调整耳朵大小、朝向和耳垂时，鬓角和耳饰会跟着移动。切到左侧或右侧，可近看耳廓上方的头发。
+- 在「捏脸」里调整下颌线清晰度、耳朵大小、朝向和耳垂。鬓角和耳饰会随耳型变化。切到左侧或右侧，可近看耳廓上方的头发。
+- 12 款眉形支持改眉色和浓度。上眼影、下眼影、唇色和腮红能分别选色、调浓度。载入旧造型时保留原眼影，下眼影的初始浓度为零。
 - 男款 11 种，女款 10 种。发型页可一键看正面、左右侧、背面和发顶。选择主色和副色，切换混色、挑染或渐变，再拖动占比与蓬松度。
 
-**v0.3.1 发型对照**　[30 秒竖屏视频](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Hair-Compare-0.3.1.mp4)　·　[同机位前后对照图](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Compare-0.3.1.png)
+伊芙的轻柔长发在眉上保留薄刘海，锁骨层次卷在脸侧逐层收薄，侧分长发用几缕短发跨过肩头。祁川的三七侧分从居中的美人尖向两侧分开，自然短发改为松散的美式前刺。旧造型、已购款式和发色继续使用原有编号。
 
-对比祁川的分缝微卷、三七侧分、侧分刘海和伊芙的飒爽高马尾，可以看到分缝处露出的额头变少了。转到侧后方，男款短发从耳后斜向后颈收边，束发沿后脑的弧度汇入发结。
-
-[离线发型图鉴](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Hair-0.3.1.html)包含 399 张实机图。下载后用浏览器打开，选「看鬓角与耳型」，切换小耳、默认耳型和大耳，再点「耳周特写」。图鉴单独下载，不占安装包空间。另有[逐款说明和造型参考](docs/hairstyles.md)。
+0.3.2 离线图鉴包含 399 张实机图。在「四面总览」选一款发型，切换九个角度，再点「看鬓角与耳型」比较小耳、默认耳型和大耳。图鉴单独提供，不占安装包空间。
 
 ## 衣橱与配色
 
@@ -52,6 +55,8 @@
 | 祁川 | 10 | 8 | 正装外套配修身西裤、学院棒球服配靛蓝原牛、海湾翻领衫配双褶百慕大裤 |
 
 可以按休闲、正装、运动、夏日等风格筛选，也可直接找短裤、长裤、裙装、修身或阔腿版型。勾选「已拥有」只看可直接穿出门的款式。两位角色都能选用 5 双鞋、3 款耳饰和 3 款项链。
+
+「体型」里可以分别调整胸围、腰围、大腿和小腿粗细。换装后可切到坐姿或叉腰，旋转角色检查衣领、袖口和下摆。
 
 ![西装平驳领、礼服戗驳领与短外套拼袖](docs/media/tailoring.jpg)
 
@@ -90,7 +95,7 @@
 
 - Windows 版将数据保存在 `%LOCALAPPDATA%\VelvetCompanion`。退出游戏后可备份整个目录。保留旧版的 `WebView` 文件夹，以及 `Saves` 中的主档、备份和迁移标记。
 - 主档损坏时会尝试从有效备份恢复。两份均无法验证时进入只读预览，请先备份并核对 Windows 账户和文件权限。存档受当前用户保护，跨账户复制可能无法读取。离线保护无法杜绝本机回滚或有权限的程序修改。
-- 本次升级请手动运行 0.3.1 安装包。右键菜单可检查更新，也可关闭「启动时自动检查更新」。仅提供安装包的版本需要手动安装，程序不会静默运行下载的 EXE。
+- 升级到 0.3.2 时请手动运行安装包。右键菜单可检查更新，也可关闭「启动时自动检查更新」。程序不会静默运行下载的 EXE。
 - 先退出游戏，在 Windows「设置 → 应用 → 已安装的应用」或「应用和功能」中找到「绮遇 Velvet」卸载。也可运行安装目录中的 `Uninstall.exe`。卸载移除游戏程序、快捷方式与开机启动项，保留本机个人存档和设置。更换安装目录时先卸载再重装。
 
 ## 开发与扩展
@@ -115,5 +120,7 @@ npm.cmd run dev
 | `npm.cmd run test:migration` | 构建 Windows 应用后，检查 0.2.0 存档导入与二次启动 |
 
 浏览器试衣间使用独立的浏览器存档。透明窗口、托盘、受保护的存档和更新检查由 Windows 版提供。
+
+生成当前版本的图鉴时，启动开发服务器并打开 `/tools/hairbook.html`。等待各角度渲染完毕，点击「保存离线图鉴」。生成的 HTML 可直接在浏览器中离线打开。
 
 [模型与新增衣物指南](docs/models.md)　·　[Windows 构建与发布](docs/windows.md)　·　[素材与许可](ASSETS.md)　·　[第三方声明](docs/THIRD-PARTY.txt)
