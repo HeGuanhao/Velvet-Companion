@@ -1,10 +1,24 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {transact,createGame,remaining,jobs,products} from '../src/game.js'
+import {transact,createGame,remaining,jobs,products,canPattern,restoreGame,petProgress,petReward} from '../src/game.js'
+import {productLook} from '../src/product-look.js'
 import {presets} from '../src/looks.js'
 import {poses} from '../src/poses.js'
 import {shapes} from '../src/fit.js'
 import {tops,bottoms,shoes} from '../src/catalog.js'
+test('桌宠金币从旧档零次开始，跨日保留间隔，浏览器不能自行发奖',()=>{
+  const now=new Date(2026,11,27,23,59,50).getTime()
+  const old=restoreGame({version:2,coins:754})
+  assert.deepEqual(petProgress(old,now),{count:0,wait:0,full:false,early:false})
+  const g=restoreGame({...old,petCount:petReward.limit,petDay:20261227,lastPetCoin:now})
+  assert.equal(petProgress(g,now+1).full,true)
+  assert.equal(petProgress(g,now-1000).early,true)
+  assert.deepEqual(petProgress(g,now+11500),{count:0,wait:19,full:false,early:false})
+  assert.equal(petProgress(g,now+30000).wait,0)
+  assert.equal(transact(g,'petCoin','fake',1,now+60000).ok,false)
+  assert.equal(g.coins,754)
+  assert.equal(restoreGame({...g,petCount:-1}).petCount,0)
+})
 test('每日签到按本地日期结算，重复请求不加钱',()=>{
   const when=new Date(2026,11,27,23,59,59).getTime()
   const a=transact(createGame(),'checkin',null,0,when).state
@@ -36,6 +50,34 @@ test('全部商品可用，检查余额和重复购买',()=>{
     if(p.pose)assert(poses.some(s=>s.id===p.pose&&s.product===p.id))
     if(p.shape)assert(shapes.some(s=>s.id===p.shape&&s.product===p.id))
     p.outfits?.forEach((outfit,i)=>outfit.forEach((id,k)=>assert([tops[i],bottoms[i],shoes][k].some(q=>q[0]===id))))
+  }
+})
+test('商城可预览两位角色的套装、动作与体型，未解锁的印花不能收藏',()=>{
+  const wallet=createGame(),before=structuredClone(wallet)
+  for(const base of structuredClone(presets)){
+    base.hair=base.gender?'flow_dawn':'flow_half'
+    const previous=structuredClone(base)
+    for(const item of products){
+      const look=productLook(base,item)
+      assert.notEqual(look,base)
+      assert.notEqual(look.clothes,base.clothes)
+      assert.equal(look.hair,base.hair)
+      if(item.outfits){
+        assert.deepEqual(look.clothes,item.outfits[base.gender])
+        assert.equal(look.pattern,item.pattern)
+        assert.equal(look.topColor,item.top)
+        assert.equal(look.bottomColor,item.bottom)
+        assert.equal(canPattern(wallet,look.pattern),false)
+        assert.equal(transact(wallet,'collect',look,base.gender).ok,false)
+      }else if(item.pose)assert.equal(look.pose,item.pose)
+      else{
+        const shape=shapes.find(s=>s.id===item.shape)
+        assert.equal(look.build,shape.build)
+        assert.equal(look.waistFit,shape.waist)
+      }
+      assert.deepEqual(base,previous)
+      assert.deepEqual(wallet,before)
+    }
   }
 })
 test('自制服装两人各自收藏，不能重复保存',()=>{

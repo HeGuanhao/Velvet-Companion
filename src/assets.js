@@ -9,8 +9,11 @@ export function file(path){
 }
 export async function binary(path){
   if(embedded){
-    const bytes=atob(embedded[path.replace(/^\.\//,'')])
-    return Uint8Array.from(bytes,b=>b.charCodeAt(0)).buffer
+    const encoded=embedded[path.replace(/^\.\//,'')]
+    if(Uint8Array.fromBase64)return Uint8Array.fromBase64(encoded).buffer
+    const bytes=atob(encoded),data=new Uint8Array(bytes.length)
+    for(let i=0;i<bytes.length;i++)data[i]=bytes.charCodeAt(i)
+    return data.buffer
   }
   const result=await fetch(path)
   if(!result.ok)throw Error('Missing file '+path)

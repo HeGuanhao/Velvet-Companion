@@ -53,6 +53,7 @@ class Velvet : Window {
     readonly Button updateButton=new Button();
     readonly MenuItem automatic=new MenuItem {Header="启动时自动检查更新",IsCheckable=true};
     bool checking,closed;
+    GameSession session;
     public Velvet(bool testing,Updater releases,bool original) {
         check=testing;
         updater=releases;
@@ -159,10 +160,15 @@ class Velvet : Window {
         PreviewMouseLeftButtonUp+=(s,e)=>{
             if(!pressed)return;
             pressed=false;ReleaseMouseCapture();e.Handled=true;
-            if(!moving)Tell("react");
+            if(!moving)ClickPet();
             else{px=Left;py=Top;}
         };
-        PreviewMouseWheel+=(s,e)=>{if(isPet){e.Handled=true;if(!rightPressed)ResizePet(e.Delta>0?1.08:1/1.08);}};
+        PreviewMouseWheel+=(s,e)=>{
+            if(!isPet)return;
+            e.Handled=true;
+            if(pressed)moving=true;
+            if(!rightPressed)ResizePet(e.Delta>0?1.08:1/1.08);
+        };
         Closed+=delegate{
             closed=true;
             tray.Visible=false;tray.Dispose();
@@ -180,17 +186,26 @@ class Velvet : Window {
         checking=true;
         updateButton.Content="正在检查更新…";
         string text;
+        bool offerPage=false;
         try {
             text=await Task.Run(()=>updater.Check(manual));
         } catch (InvalidDataException) {
             text="无法验证更新，已保留当前版本。";
+        } catch (System.Net.WebException e) {
+            var response=e.Response as System.Net.HttpWebResponse;
+            int status=response==null?0:(int)response.StatusCode;
+            if(e.Response!=null)e.Response.Close();
+            text=status==403||status==429?"GitHub 暂时限制了更新请求，请稍后再试。":
+                e.Status==System.Net.WebExceptionStatus.Timeout?"连接 GitHub 超时。可稍后重试，存档不受影响。":
+                "暂时无法连接到 GitHub 更新服务。可继续离线游玩。";
+            offerPage=true;
         } catch (Exception) {
             text="暂时无法获取更新。可继续离线游玩，稍后再试。";
         }
         checking=false;
         if(closed)return;
         updateButton.Content="v"+updater.Current+"   检查更新";
-        if(manual&&updater.ManualAvailable){
+        if(manual&&(updater.ManualAvailable||offerPage)){
             var choice=MessageBox.Show(text+"\n现在打开项目的 GitHub 发布页吗？","绮遇 · 版本更新",
                 MessageBoxButton.YesNo,MessageBoxImage.Information,MessageBoxResult.No);
             if(choice==MessageBoxResult.Yes){
@@ -239,6 +254,11 @@ class Velvet : Window {
         menu.Items.Add(item);
     }
     void Tell(string text){if(view.CoreWebView2!=null)view.CoreWebView2.PostWebMessageAsString(text);}
+    void ClickPet(){
+        if(!isPet||closed)return;
+        var ticket=session.PetClick();
+        Tell(ticket==null?"react":"react:"+ticket);
+    }
     void ResizePet(double scale){
         var before=heightPet;
         heightPet=Math.Min(SystemParameters.WorkArea.Height*.95,Math.Max(215,scale*heightPet));
@@ -276,10 +296,17 @@ class Velvet : Window {
                 if(hash!=BuildInfo.AssetHash)throw new InvalidDataException("游戏资源验证失败，请用原安装包修复。");
             }
             var saves=check?Path.Combine(logs,"test-saves"):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VelvetCompanion","Saves");
-            var session=new GameSession(saves);
+            session=new GameSession(saves);
             var env=await CoreWebView2Environment.CreateAsync(null,profile);
             await view.EnsureCoreWebView2Async(env);
             var core=view.CoreWebView2;
+            core.IsMuted=check || WindowState==WindowState.Minimized;
+            StateChanged+=delegate{
+                if(closed)return;
+                bool hidden=WindowState==WindowState.Minimized;
+                core.IsMuted=check || hidden;
+                Tell(hidden?"music:hide":"music:show");
+            };
             core.SetVirtualHostNameToFolderMapping("velvet.local",Path.Combine(root,"assets"),CoreWebView2HostResourceAccessKind.Deny);
             core.Settings.AreDefaultContextMenusEnabled=false;
             core.Settings.AreDevToolsEnabled=false;
@@ -300,6 +327,7 @@ class Velvet : Window {
                 }
                 if(data=="studio"||data=="pet"){
                     Mode(data=="pet");
+                    if(WindowState==WindowState.Minimized)Tell("music:hide");
                     Opacity=1;
                     if(!isPet&&!check)Activate();
                 }else if(data=="error")Error(new InvalidOperationException("无法初始化 3D 角色"));
@@ -352,12 +380,43 @@ class Velvet : Window {
         Tell("facing:reset");
         await Task.Delay(350);
         foreach(var cmd in new[]{"pose:idle","react","pose:sit","swap","pose:idle","daily","edit"}){
-            Tell(cmd);
+            bool coin=cmd=="react"&&Array.IndexOf(Environment.GetCommandLineArgs(),"--check-coins")>=0;
+            if(coin){
+                ClickPet();
+                for(int i=0;i<60;i++){
+                    if(await core.ExecuteScriptAsync("!document.getElementById('petCoin').hidden")=="true")break;
+                    if(i==59)throw new Exception("Pet interaction did not credit a coin");
+                    await Task.Delay(70);
+                }
+                ClickPet(); // A quick second click must not pay again.
+            }else Tell(cmd);
             await Task.Delay(cmd=="react"?610:1180);
             var tag=cmd.Replace(":","-");
             string info=await core.ExecuteScriptAsync("JSON.stringify([document.body.className,innerWidth,innerHeight,document.body.dataset.facing,document.querySelector('canvas').getContext('webgl2').isContextLost(),document.querySelector('canvas').width])");
             File.AppendAllText(Path.Combine(logs,"check.log"),cmd+" "+info+Environment.NewLine);
             using(var fs=File.Create(Path.Combine(logs,"check-"+tag+".png")))await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,fs);
+            if(cmd=="daily"){
+                // Exercise the bundled, offline WebView, including an item
+                // the fixture may not own. No purchase or save takes place.
+                if(await core.ExecuteScriptAsync(@"(() => {
+                    const q=s=>document.querySelector(s);
+                    window.checkCoins=q('.wallet strong').textContent;
+                    q('[data-do=""preview:stars""]').click();
+                    q('#music').click();
+                    return !q('#musicPanel').hidden && !!window.velvetFiles['audio/afternoon-window.mp3'] &&
+                        q('#savebar').hidden && q('[data-do=pet]').disabled &&
+                        q('[data-do=""preview:stars""]').getAttribute('aria-pressed')==='true';
+                })()")!="true")throw new Exception("Missing shop preview or studio music");
+                await Task.Delay(670);
+                using(var fs=File.Create(Path.Combine(logs,"check-preview.png")))await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,fs);
+                if(await core.ExecuteScriptAsync(@"(() => {
+                    const q=s=>document.querySelector(s);
+                    q('#music').click();
+                    q('[data-do=stopPreview]').click();
+                    return q('#musicPanel').hidden && !q('#savebar').hidden && !q('[data-do=pet]').disabled &&
+                        window.checkCoins===q('.wallet strong').textContent && !q('#checkout').open;
+                })()")!="true")throw new Exception("Preview did not restore the wardrobe");
+            }
             if(cmd=="pose:idle"){
                 var bitmap=new RenderTargetBitmap((int)Width,(int)Height,96,96,PixelFormats.Pbgra32);
                 bitmap.Render(this);

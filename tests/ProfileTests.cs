@@ -31,6 +31,46 @@ internal sealed class ProfileTests {
         rev=result.revision;
         return result;
     }
+    void TestPetCoins(){
+        var p=Ask("open").profile;
+        Assert(service.PetClick()==null,"no active companion");
+        Ask("save",new {look=p.looks[0],desktop=true});
+        Ask("petCoin","made-up",0,false);
+        string ticket=service.PetClick();
+        Assert(ticket!=null&&service.PetClick()==null,"one pending click");
+        Ask("petCoin",ticket,1,false);
+        ticket=service.PetClick();
+        now=now.AddSeconds(6);
+        Ask("petCoin",ticket,0,false);
+        ticket=service.PetClick();
+        var g=Ask("petCoin",ticket).profile.game;
+        Assert(g.coins==101&&g.petCount==1&&g.petDay==20261227&&g.day=="","one coin for the first click");
+        Ask("petCoin",ticket,0,false);
+        Ask("save",new {look=p.looks[1],desktop=true},1);
+        Restart();
+        g=Ask("open").profile.game;
+        Assert(g.coins==101&&g.petCount==1&&g.lastPetCoin==now.ToUnixTimeMilliseconds(),"protected progress");
+        now=now.AddMilliseconds(29999);
+        Assert(service.PetClick()==null,"cooldown across restart and swap");
+        now=now.AddMilliseconds(1);
+        for(int n=2;n<=20;n++){
+            g=Ask("petCoin",service.PetClick(),1).profile.game;
+            Assert(g.coins==100+n&&g.petCount==n,"shared drop "+n);
+            now=now.AddSeconds(30);
+        }
+        Assert(service.PetClick()==null,"daily cap");
+        Assert(Ask("checkin",null,1).profile.game.coins==200,"check-in remains independent");
+        now=now.AddDays(-1);
+        Assert(service.PetClick()==null,"no payout on clock rollback");
+        now=new DateTimeOffset(2026,12,28,23,59,51,TimeSpan.FromHours(8));
+        g=Ask("petCoin",service.PetClick(),1).profile.game;
+        Assert(g.petCount==1&&g.coins==201&&g.petDay==20261228,"next day reset");
+        now=now.AddSeconds(10);
+        Assert(service.PetClick()==null,"midnight does not clear the cooldown");
+        now=now.AddSeconds(20);
+        Assert(Ask("petCoin",service.PetClick(),1).profile.game.coins==202,"cooldown past midnight");
+        Console.WriteLine("Pet reward checks passed: "+checks+" assertions, "+seq+" WebView requests.");
+    }
     void Run(){
         var user=new {gender=1,hair="ponytail01",clothes=new[]{"top_tux","bottom_wash","shoes04"},
             skinTint="#ffffff",detail=new {jaw=-.28,earAngle=.31},eyes="green",earrings=false};
@@ -123,6 +163,7 @@ internal sealed class ProfileTests {
         Directory.CreateDirectory(dir);
         try{
             new ProfileTests(dir).Run();
+            new ProfileTests(Path.Combine(dir,"pet-coins")).TestPetCoins();
             var fresh=new ProfileTests(Path.Combine(dir,"fresh"));
             var p=fresh.Ask("open").profile;
             fresh.Assert(p.game.coins==100&&p.game.owned.Count==0&&p.companion<0,"unexpected initial state");

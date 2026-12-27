@@ -87,31 +87,61 @@ const swatchGLSL=`
     return (1.-smoothstep(max(0.,size-w),size+w,abs(x)))*threadLine(y,.31);
   }
 `
-const jacquard=`
-  vec2 tile=original.xy*39.;
-  float a=0.;
-  if(design==1.)a=smoothstep(.58,.69,sin(tile.y*3.14159));
-  if(design==2.)a=1.-smoothstep(.13,.185,length(fract(tile)-vec2(.5)));
-  if(design==3.)a=.52*(step(.5,fract(tile.y)) + step(.5,fract(tile.x)));
-  diffuseColor.rgb=mix(diffuseColor.rgb,dot(fabricTint,vec3(.3,.55,.15))>.42?vec3(.23,.08,.11):vec3(.87,.73,.67),.68*a);
-  if(design==4.){
-    vec2 cell=(original.xy+vec2(.3,.4))*19.;
-    cell.x+=mod(floor(cell.y),2.)*.5;
+// Wrap the two sleeve panels and the bodice separately. Whole, even
+// repeats keep the alternating stars in phase at the inner and back seams.
+// Convert the fractional position inside a cell back to local cloth units
+// so a star keeps its width as the sleeve narrows towards the wrist.
+const printGLSL=`
+  float printMask(vec2 radial,float height,float repeats,vec2 offset){
+    float pitch=design==4.?19.:design==5.?13.:39.;
+    float phase=atan(radial.y,radial.x+1e-7)/6.2831853;
+    vec2 cell=vec2(phase*repeats,height*pitch)+offset;
+    float aspect=clamp(length(radial)*6.2831853*pitch/repeats,.66,1.55);
+    if(design==1.)return smoothstep(.58,.69,sin(cell.y*3.14159));
+    if(design==3.)return .52*(step(.5,fract(cell.y))+step(.5,fract(cell.x)));
+    if(design==4.)cell.x+=mod(floor(cell.y),2.)*.5;
     vec2 p=fract(cell)-.5;
-    float size=mix(.365,.526,mod(floor(cell.x)+floor(cell.y),2.));
-    float edge=sqrt(abs(p.x))+sqrt(abs(p.y));
-    float aa=clamp(fwidth(edge)*.59,.024,.175);
-    float star=1.-smoothstep(size-aa,size+aa,edge);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.67,.43,.21),star*.73);
-  }
-  if(design==5.){
-    float petals=0.;
-    for(int k=0;k<5;k++){
-      float t=float(k)*1.256637;
-      vec2 p=fract(original.xy*13.+vec2(.13,-.2))-.5;
-      petals=max(petals,1.-smoothstep(.118,.134,length(p-vec2(cos(t),sin(t))*.124)));
+    p.x*=aspect;
+    if(design==2.)return 1.-smoothstep(.13,.185,length(p));
+    if(design==4.){
+      float size=mix(.365,.526,mod(floor(cell.x)+floor(cell.y),2.));
+      float edge=sqrt(abs(p.x))+sqrt(abs(p.y));
+      float aa=clamp(fwidth(edge)*.59,.024,.175);
+      return 1.-smoothstep(size-aa,size+aa,edge);
     }
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.97,.72,.64),petals*.85);
+    // A scalloped five-petal bloom with a darker centre stays legible
+    // on the small companion. Filter the rim at the local pixel size.
+    float r=length(p);
+    float floret=cos(5.*atan(p.y,p.x+1e-7)+1.35);
+    float edge=r-(.202+.046*floret);
+    float aa=clamp(fwidth(edge)*.51,.008,.070);
+    float rose=1.-smoothstep(-aa,aa,edge);
+    float heart=smoothstep(.025,.109,r+.015*floret);
+    return rose*(.51+.37*heart+.12*floret);
+  }
+`
+const jacquard=(sleeves,female)=>`
+  if(design>0.){
+    float centerZ=${female?'.042':'.023'};
+    vec2 radial=vec2(original.z-centerZ,original.x);
+    float columns=${female?'design==4.?16.:design==5.?10.:30.':'design==4.?18.:design==5.?12.:34.'};
+    vec2 offset=design==4.?vec2(0.,7.6):design==5.?vec2(0.,-.2):vec2(0.);
+    float printAmount=printMask(radial,original.y,columns,offset);
+    // Leave a matching plain yoke above the last complete row. At the
+    // neck a cylindrical layout would pinch the petals into the collar.
+    if(design>=4.){
+      float yoke=${female?'1.331':'1.388'};
+      printAmount*=1.-smoothstep(yoke-.007,yoke+.007,original.y);
+    }
+    ${sleeves?`
+    // Cross-fade coverage at the armhole, not the angular coordinates.
+    float sleeveColumns=design==4.?8.:design==5.?6.:14.;
+    float sleevePrint=printMask(sleeveCoord.yz,frameCloth.x,sleeveColumns,vec2(.5,0.));
+    printAmount=mix(printAmount,sleevePrint,smoothstep(.32,.49,sleeveCoord.w));`:''}
+    vec3 ink=dot(fabricTint,vec3(.3,.55,.15))>.42?vec3(.23,.08,.11):vec3(.87,.73,.67);
+    if(design==4.)ink=vec3(.67,.43,.21);
+    if(design==5.)ink=vec3(.97,.72,.64);
+    diffuseColor.rgb=mix(diffuseColor.rgb,ink,printAmount*(design==4.?.73:design==5.?.85:.68));
   }
 `
 const placket=`
@@ -346,17 +376,17 @@ export function fabric(mat,id,color,pattern=0,colors={}) {
     s.uniforms.textile={value:swatch(kind)}
     s.uniforms.compression=mat.userData.compression
     s.vertexShader='attribute vec4 clothFrame; attribute vec3 clothOrigin; varying vec4 frameCloth; varying vec3 original;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n original=clothOrigin; frameCloth=clothFrame;')
-    if(cut.sleevePanel){
-      s.vertexShader='attribute vec3 sleevePanel; varying vec3 sleeveCoord;\n'+
+    if(top&&!cut.sleeveless){
+      s.vertexShader='attribute vec4 sleevePanel; varying vec4 sleeveCoord;\n'+
         s.vertexShader.replace('original=clothOrigin;', 'original=clothOrigin; sleeveCoord=sleevePanel;')
-      s.fragmentShader='varying vec3 sleeveCoord;\n'+s.fragmentShader
+      s.fragmentShader='varying vec4 sleeveCoord;\n'+s.fragmentShader
     }
     if(top){
       s.vertexShader='attribute vec2 opening; varying vec2 rimGap;\n'+s.vertexShader.replace('original=clothOrigin;', 'original=clothOrigin; rimGap=opening;')
       s.fragmentShader='varying vec2 rimGap;\n'+s.fragmentShader
     }
     const basis=name==='top_crop'?'vMapUv.y<.45?vec2(vMapUv.y,-vMapUv.x):vMapUv':'vMapUv'
-    s.fragmentShader=swatchGLSL+creaseShader(top,female,cut.fold)+s.fragmentShader.replace('#include <map_fragment>',`
+    s.fragmentShader=swatchGLSL+(top?printGLSL:'')+creaseShader(top,female,cut.fold)+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       float crease=pressureFold(original*1000.,vec4(frameCloth.xyz*1000.,frameCloth.w));
       float clothHeight=crease*.00172;
@@ -390,7 +420,7 @@ export function fabric(mat,id,color,pattern=0,colors={}) {
       ${finishing[name]||''}
       ${!top?trouserSeams(cut):''}
       vec3 beforePattern=diffuseColor.rgb;
-      ${top?jacquard:''}
+      ${top?jacquard(!cut.sleeveless,female):''}
       diffuseColor.rgb=mix(diffuseColor.rgb,beforePattern,protectedArea);
       ${name==='top_shirt'?placket:''}
       // Wide yarns stay legible when the fine threads mip out. Break up

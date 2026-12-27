@@ -37,6 +37,6 @@ Invoke-ProfileFixture $probe seed seed
 Invoke-ProfileFixture $game '--check' first
 Invoke-ProfileFixture $probe verify verify
 Invoke-ProfileFixture $probe change change
-Invoke-ProfileFixture $game '--check' second
+Invoke-ProfileFixture $game '--check --check-coins' second
 Invoke-ProfileFixture $probe recheck recheck
 Write-Output 'Passed WebView migration and one-time import checks'

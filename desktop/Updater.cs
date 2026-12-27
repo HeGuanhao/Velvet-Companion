@@ -122,24 +122,38 @@ internal sealed class Updater {
             return output.ToArray();
         }
     }
-    static byte[] Get(string address,long limit,bool metadata=false) {
+    static HttpWebRequest Request(Uri url,string method,string accept,int timeout) {
+        if (!Trusted(url)) throw new InvalidDataException("更新来源无效");
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+        var req = (HttpWebRequest)WebRequest.Create(url);
+        req.UserAgent = "Velvet-Companion";
+        req.Method = method;
+        req.Accept = accept;
+        req.AllowAutoRedirect = false;
+        req.UseDefaultCredentials = false;
+        req.Timeout = timeout;
+        req.ReadWriteTimeout = 45000;
+        req.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+        return req;
+    }
+    static bool Redirected(int status) {
+        return status==301 || status==302 || status==303 || status==307 || status==308;
+    }
+    static Uri Destination(Uri url,string location) {
+        Uri next;
+        if (String.IsNullOrWhiteSpace(location) || !Uri.TryCreate(url,location,out next) || !Trusted(next))
+            throw new InvalidDataException("更新跳转无效");
+        return next;
+    }
+    static byte[] Get(string address,long limit,bool metadata=false) {
         var url = new Uri(address);
         for (int hop=0;hop<6;hop++) {
-            if (!Trusted(url)) throw new InvalidDataException("更新来源无效");
-            var req = (HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent = "Velvet-Companion";
-            req.Method = "GET";
-            req.Accept = metadata ? "application/vnd.github+json" : "application/octet-stream";
-            req.AllowAutoRedirect = false;
-            req.UseDefaultCredentials = false;
-            req.Timeout = url.Host=="github.com" ? (limit<=UpdateManifest.HeaderLimit?7500:18000) : 45000;
-            req.ReadWriteTimeout = 45000;
-            req.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
+            int timeout=metadata?9000:limit<=UpdateManifest.HeaderLimit?7500:url.Host=="github.com"?18000:45000;
+            var req=Request(url,"GET",metadata?"application/vnd.github+json":"application/octet-stream",timeout);
             using (var response = (HttpWebResponse)req.GetResponse()) {
                 int status = (int)response.StatusCode;
-                if (status==301 || status==302 || status==303 || status==307 || status==308) {
-                    url = new Uri(url,response.Headers["Location"]);
+                if (Redirected(status)) {
+                    url = Destination(url,response.Headers["Location"]);
                     continue;
                 }
                 if (status!=200 || response.ContentLength>limit) throw new InvalidDataException();
@@ -280,11 +294,11 @@ internal sealed class Updater {
     }
     internal static byte[] RemoteHeader() {
         try { return Get(Feed,UpdateManifest.HeaderLimit); }
-        catch(WebException) { return FromApi(null); }
+        catch(WebException e) { if(e.Response!=null)e.Response.Close(); return FromApi(null); }
     }
     internal static byte[] RemotePackage(UpdateManifest m) {
         try { return Get(Releases+"download/v"+m.version+"/"+Package,m.bytes); }
-        catch(WebException) { return FromApi(m); }
+        catch(WebException e) { if(e.Response!=null)e.Response.Close(); return FromApi(m); }
     }
     // A setup-only release is a notification, never a program to fetch
     // or execute here. A signed package always takes the verification path.
@@ -296,23 +310,84 @@ internal sealed class Updater {
             !Regex.IsMatch(r.tag_name??"", @"\Av[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z"))throw new InvalidDataException();
         if(r.assets.Any(x=>x!=null&&x.name==Header))return null;
         var version=Version.Parse(r.tag_name.Substring(1));
-        var expected="Velvet-Setup-"+version+"-x64.exe";
+        if("v"+version!=r.tag_name)throw new InvalidDataException();
+        var expected=InstallerName(version);
         if(r.assets.Count(x=>x!=null&&x.name==expected&&x.id>0&&x.state=="uploaded"&&x.size>0&&x.size<500000000)!=1)
             throw new InvalidDataException();
         return version;
     }
+    static string InstallerName(Version v) { return "Velvet-Setup-"+v+"-x64.exe"; }
+
+    // GitHub's public /releases/latest redirects to the release tag even
+    // when anonymous REST requests are rate limited. Only accept a stable
+    // tag in this repository. Never use a server-provided installer URL.
+    internal static Version SetupFromPage(string location,Func<Uri,long> size) {
+        string tag=Destination(new Uri(ReleasePage),location).AbsoluteUri;
+        const string prefix=Releases+"tag/v";
+        if(!tag.StartsWith(prefix,StringComparison.Ordinal))throw new InvalidDataException();
+        string number=tag.Substring(prefix.Length);
+        Version version;
+        if(!Regex.IsMatch(number,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ||
+            !Version.TryParse(number,out version) || version.ToString(3)!=number)
+            throw new InvalidDataException();
+        long bytes=size(new Uri(Releases+"download/v"+number+"/"+InstallerName(version)));
+        if(bytes<=0 || bytes>=500000000)throw new InvalidDataException();
+        return version;
+    }
+    static long InstallerSize(Uri url) {
+        for(int hop=0;hop<6;hop++){
+            using(var response=(HttpWebResponse)Request(url,"HEAD","*/*",8000).GetResponse()){
+                if(Redirected((int)response.StatusCode)){
+                    url=Destination(url,response.Headers["Location"]);
+                    continue;
+                }
+                if(response.StatusCode!=HttpStatusCode.OK ||
+                    (url.Host!="release-assets.githubusercontent.com" && url.Host!="objects.githubusercontent.com"))
+                    throw new InvalidDataException();
+                return response.ContentLength;
+            }
+        }
+        throw new InvalidDataException();
+    }
+    internal static Version WebSetup() {
+        string location;
+        using(var response=(HttpWebResponse)Request(new Uri(ReleasePage),"HEAD","*/*",8000).GetResponse()){
+            if(!Redirected((int)response.StatusCode))throw new InvalidDataException();
+            location=response.Headers["Location"];
+        }
+        return SetupFromPage(location,InstallerSize);
+    }
+    internal static byte[] DirectHeader() {
+        try { return Get(Feed,UpdateManifest.HeaderLimit); }
+        catch(WebException e){
+            var response=e.Response as HttpWebResponse;
+            if(response==null || response.StatusCode!=HttpStatusCode.NotFound || response.ResponseUri.Host!="github.com")throw;
+            response.Close();
+            return null;
+        }
+    }
+    internal static Version Discover(Func<byte[]> metadata,Func<byte[]> direct,Func<Version> installer,out byte[] json) {
+        json=null;
+        try { return SetupVersion(metadata()); }
+        catch(WebException e) {
+            if(e.Response!=null)e.Response.Close();
+            // Avoid asking a rate-limited API twice. A signed manifest
+            // always wins, including when it is present but malformed.
+            json=direct();
+            return json==null?installer():null;
+        }
+    }
     internal string Check(bool manual) {
         Downloaded=false;
         ManualAvailable=false;
-        Version setup=null;
-        try{setup=SetupVersion(Get(ReleaseApi+"latest",256*1024,true));}
-        catch(WebException){ /* Old signed releases also have a direct URL. */ }
+        byte[] json;
+        Version setup=Discover(()=>Get(ReleaseApi+"latest",256*1024,true),DirectHeader,WebSetup,out json);
         if(setup!=null) {
             if(setup<=Current)return "当前已是最新版本  "+Current;
             ManualAvailable=true;
             return "绮遇 "+setup+" 提供 Windows 安装包，覆盖安装可保留本机存档。";
         }
-        byte[] json=RemoteHeader();
+        if(json==null)json=RemoteHeader();
         var m=UpdateManifest.Parse(json);
         if (m.Number<=Current) return "当前已是最新版本  "+Current;
         string slot=null;

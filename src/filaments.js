@@ -125,7 +125,10 @@ void main(){
   float fade=smoothstep(-.045,.108,along)*(1.-smoothstep(tipStart,1.,along));
   float halfwidth=fibre.w*(.013+.987*fade)*lod*(1.+.45*volume);
   float footprint=max(halfwidth,pixelMM*.72);
-  softness=halfwidth/footprint;
+  // Coarser levels stand in for many subpixel hairs. Keep the
+  // coverage of a wisp as it shrinks, without inflating its silhouette.
+  float weight=1.+min(3.10,max(0.,pixelMM-.69)*.78);
+  softness=min(1.,halfwidth*weight/footprint);
   mv.xyz+=.001*across*position.x*footprint;
   // A broad envelope supplies the large-scale light falloff. The fibre
   // tangent below controls two narrower, direction-dependent glints.
@@ -143,6 +146,7 @@ uniform vec3 baseTint;
 uniform vec3 accentTint;
 uniform float blend;
 uniform float mixMode;
+uniform float coverageCompensation;
 uniform sampler2D grain;
 varying float softness;
 varying vec3 axis;
@@ -163,6 +167,9 @@ void main(){
   float root=smoothstep(-.091,.101,hair.y);
   float opacity=cover*mix(.38+.81*noise.b,1.,single)*tips*root;
   float alpha=min(1.,opacity*1.31)*min(1.,softness*1.19);
+  // MSAA converts alpha to a sample mask and blending applies it a
+  // second time. Compensate only when fibres fall below a screen pixel.
+  alpha=mix(alpha,sqrt(alpha),coverageCompensation);
   if(alpha<.048)discard;
   if(sampleAt.w>.32&&softness>.71){
     alpha=smoothstep(.085,.685,alpha);
@@ -292,7 +299,9 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
   }
   // The first layers provide coverage. Fine, sparse, independently curling
   // filaments fill the gaps and soften silhouettes in the close-up camera.
-  const levels=[3,5,10,18,34], counts=[]
+  // Include the four inner fibres even at full-body distance. These
+  // carry the curved ends of locks and the denser edges of the part.
+  const levels=[7,9,12,18,34], counts=[]
   const densityLevels=guides.map(({finish,radius})=>
     finish==='loose'||finish==='baby'?2:radius<1.42?7:levels.at(-1))
   const n=densityLevels.reduce((a,b)=>a+b,0)
@@ -366,7 +375,7 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
     shoulderRidge:{value:ridge||new Float32Array(9)},
     outerEdge:{value:Array.from({length:24},()=>new T.Vector2())},
     baseTint:{value:new T.Color()},accentTint:{value:new T.Color()},blend:{value:0},mixMode:{value:0},
-    lod:{value:1},pixelMM:{value:1},volume:{value:0},
+    lod:{value:1},pixelMM:{value:1},coverageCompensation:{value:0},volume:{value:0},
   }
   const mat=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,side:T.DoubleSide,
     depthWrite:true,transparent:true,forceSinglePass:true})
@@ -428,7 +437,8 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
       geo.instanceCount=counts[detail]
       geo.setDrawRange(...ranges[detail===0?0:detail<3?1:2])
       uniforms.pixelMM.value=1000/scale
-      uniforms.lod.value=[1.51,1.33,1.18,1.07,1][detail]
+      uniforms.coverageCompensation.value=mat.alphaToCoverage?1-T.MathUtils.smoothstep(scale,520,1500):0
+      uniforms.lod.value=1+.49*(1-T.MathUtils.smoothstep(scale,80,1900))
     }
   }
   return mesh

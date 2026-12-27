@@ -176,6 +176,21 @@ export async function checkWardrobe(actor,i){
       actor.config.pose='idle'
       actor.pose(.32)
       checkArmholes(actor,top)
+      // A flat XY projection collapses entire stars on the outside of
+      // the arm. Both left and right sleeves need a radial coordinate
+      // spanning their front and back in the garment's bind pose.
+      const {sleevePanel:print,clothOrigin:origin}=actor.fabric[0].g.attributes
+      assert(print.itemSize===4&&print.array.every(Number.isFinite),top+' sleeve frame')
+      for(const side of [-1,1]){
+        let front=false,back=false,outside=false
+        for(let j=0;j<print.count;j++){
+          if(side*origin.getX(j)<0||print.getW(j)<.61)continue
+          front||=print.getZ(j)>.015
+          back||=print.getZ(j)<-.015
+          outside||=print.getY(j)>.018
+        }
+        assert(front&&back&&outside,top+' missing print surface on sleeve '+side)
+      }
       actor.config.pose=c.pose
       actor.pose(.82)
       if(!garments[top].shortSleeve)sleeveContinuity(actor.fabric[0].g,top)
@@ -585,6 +600,19 @@ export async function checkGroom(actor,i){
       assert(g.drawRange.start+g.drawRange.count<=g.index.count)
     }
     assert(counts[0]<counts.at(-1))
+    const density=new Uint8Array(paths.height/3*Math.ceil(paths.width/(u.segments.value+2)))
+    const ids=g.attributes.fibre
+    for(let j=0;j<counts[0];j++)density[ids.getX(j)]++
+    for(let j=counts[0];j<ids.count;j++)assert(density[ids.getX(j)]>=7,'missing inner fibres at distance '+style)
+    const anti=actor.hair.material.alphaToCoverage
+    for(const coverage of [true,false]){
+      actor.hair.material.alphaToCoverage=coverage
+      actor.hair.onBeforeRender({domElement:{height:93}},null,camera)
+      assert.equal(u.coverageCompensation.value,coverage?1:0)
+      actor.hair.onBeforeRender({domElement:{height:1700}},null,camera)
+      assert.equal(u.coverageCompensation.value,0)
+    }
+    actor.hair.material.alphaToCoverage=anti
     assert(sections[0]<sections.at(-1))
     assert.equal(counts.at(-1),g.attributes.fibre.count)
     assert.equal(sections.at(-1),u.segments.value)

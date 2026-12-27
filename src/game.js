@@ -13,7 +13,11 @@ export const products=[
   {id:'pose-turn',name:'回眸大片',kind:'拍照动作',price:100,pose:'runway'},
   {id:'body-model',name:'秀场',kind:'体型预设',price:90,shape:'model'}
 ]
-export const createGame=()=>({version:2,coins:100,owned:[],shift:null,day:'',designs:[[],[]]})
+// Only a desktop click can grant a coin. These values also go into the
+// Windows rules resource so the displayed allowance matches the host.
+export const petReward={seconds:30,limit:20}
+export const createGame=()=>({version:2,coins:100,owned:[],shift:null,day:'',designs:[[],[]],
+  petDay:0,petCount:0,lastPetCoin:0})
 export const canPattern=(game,n)=>Number.isInteger(n)&&n>=0&&n<6&&(n<4||game.owned.includes(products[n-4].id))
 function grant(g,q){
   if(q?.price&&!g.owned.includes(q.code))g.owned.push(q.code)
@@ -27,6 +31,13 @@ export function restoreGame(data,looks){
   const g=createGame(),legacy=!data?.version
   if(Number.isSafeInteger(data?.coins)&&data.coins>=0&&data.coins<=100000000)g.coins=data.coins
   if(typeof data?.day==='string'&&/^\d{4}-\d{1,2}-\d{1,2}$/.test(data.day))g.day=data.day
+  if(Number.isSafeInteger(data?.petDay)&&data.petDay>0&&data.petDay<=99991231&&
+    Number.isInteger(data.petCount)&&data.petCount>0&&data.petCount<=petReward.limit&&
+    Number.isSafeInteger(data.lastPetCoin)&&data.lastPetCoin>0){
+    g.petDay=data.petDay
+    g.petCount=data.petCount
+    g.lastPetCoin=data.lastPetCoin
+  }
   const shift=data?.shift
   if(jobs.some(q=>q.id===shift?.id)&&[0,1].includes(shift.gender)&&Number.isSafeInteger(shift.until))
     g.shift={id:shift.id,gender:shift.gender,until:shift.until}
@@ -55,6 +66,13 @@ export function restoreGame(data,looks){
 export function dayKey(now){
   const d=new Date(now)
   return [d.getFullYear(),d.getMonth()+1,d.getDate()].join('-')
+}
+// Display only. Changing the browser clock cannot trigger a payment.
+export function petProgress(game,now=Date.now()){
+  const d=new Date(now),today=d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()
+  const count=today>game.petDay?0:game.petCount
+  const wait=Math.max(0,Math.ceil((game.lastPetCoin-now)/1000+petReward.seconds))
+  return {count,wait,full:count>=petReward.limit,early:today<game.petDay||now<game.lastPetCoin}
 }
 export function remaining(game,now=Date.now()){
   return game.shift?Math.max(0,Math.ceil((game.shift.until-now)/1000)):0

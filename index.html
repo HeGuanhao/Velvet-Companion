@@ -15,7 +15,18 @@
      <header>
        <div class="wordmark"><span>Velvet</span><i>✦</i><b>绮遇</b></div>
        <div id="camera" class="segment" aria-label="镜头距离"></div>
-       <div id="tools" class="row"></div>
+       <div id="tools" class="row">
+         <button id="music" type="button" aria-label="试衣间音乐" aria-expanded="false" aria-controls="musicPanel"></button>
+         <section id="musicPanel" aria-label="背景音乐" hidden>
+           <strong>午后窗边</strong><span>巴萨诺瓦</span>
+           <div class="row">
+             <button type="button" aria-label="静音"></button>
+             <input aria-label="音乐音量" type="range" min="0" max="100" value="32">
+             <output>32%</output>
+           </div>
+         </section>
+         <div class="row" id="studioTools"></div>
+       </div>
      </header>
      <div id="viewer">
        <canvas id="stage" tabindex="0" aria-label="3D 人物，可横向拖动旋转，滚轮切换远近"></canvas>
@@ -31,6 +42,9 @@
       <div id="trialbar" hidden></div>
       <div id="savebar" class="row"></div>
    </aside>
+ </div>
+ <div id="petCoin" role="status" aria-label="互动金币加一" hidden>
+   <i aria-hidden="true"></i><b>+1</b>
  </div>
  <div id="warning" role="alert" hidden></div>
  <dialog id="checkout" aria-labelledby="bill-title"></dialog>

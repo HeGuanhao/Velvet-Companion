@@ -115,7 +115,10 @@ export async function studio(canvas,looks,recovering=false){
    if(w<1||h<1||renderer.getContext().isContextLost())return 0
    // Allocate the resized buffer once, including when switching into pet
    // mode. Limit MSAA cost on high-DPI screens and after device resets.
-   const ratio=Math.min(recovering?1:pet?1.15:density,Math.sqrt((recovering?1350000:2304000)/(w*h)))
+   // A small desktop companion gets enough real samples for the fringe.
+   // Keep the close-up cameras at native density and retain the pixel cap.
+   const target=portrait||view==='feet'?0:Math.min(pet?3:1.85,(pet?940:1030)/h)
+   const ratio=Math.min(recovering?1:Math.max(pet?1.15:density,target),Math.sqrt((recovering?1350000:2304000)/(w*h)))
    if(Math.floor(w*ratio)!==canvas.width || Math.floor(h*ratio)!==canvas.height)
      renderer.setDrawingBufferSize(w,h,ratio)
    camera.aspect=ar
@@ -164,6 +167,10 @@ export async function studio(canvas,looks,recovering=false){
      a.footwear.visible=!portrait&&!half
      a.hair.visible=!!a.config.hair&&!feet
      a.hair.material.alphaToCoverage=antialiasHair
+     // With only one sample a faint fibre would write depth for the
+     // whole pixel, punching a hole through denser hair behind it.
+     // Still test against the opaque face, ears and clothing.
+     a.hair.material.depthWrite=antialiasHair
      a.detailMesh.mesh.visible=!feet
      if(portrait || half){
        const head=a.bones.Head.getWorldPosition(new T.Vector3())

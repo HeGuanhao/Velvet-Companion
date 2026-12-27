@@ -19,7 +19,10 @@ internal static class LegacyMigration {
             ()=>{throw new InvalidDataException("No protected save was created");},out message);
         Require(message=="","both save files");
         var game=state.game;
-        Require(game.coins==737 && game.day=="2026-1-5","wallet");
+        // On the second run the real app gets two rapid desktop clicks.
+        int drops=second?1:0;
+        Require(game.coins==737+drops && game.day=="2026-1-5","wallet");
+        Require(game.petCount==drops && (game.lastPetCoin>0)==second,"desktop coin and cooldown");
         Require(game.shift!=null && game.shift.id=="show" && game.shift.gender==1,"shift");
         foreach(var id in new[]{"stars","top_blazer","top_cami","bottom_pencil","top_suit",
                                "bottom_tailored","hair0_flow_glam","hair1_flow_37"})

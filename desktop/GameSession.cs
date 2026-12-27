@@ -10,9 +10,28 @@ internal sealed class GameSession : InputFields {
     readonly ProfileStore store;
     readonly Func<DateTimeOffset> clock;
     ProfileState state;
+    string pendingClick;
+    long clickTime;
     internal GameSession(string folder,Func<DateTimeOffset> now=null) {
         store=new ProfileStore(folder);
         clock=now??(()=>DateTimeOffset.Now);
+    }
+    static int Day(DateTimeOffset date) { return date.Year*10000+date.Month*100+date.Day; }
+    bool CanDrop(Wallet g,DateTimeOffset date) {
+        int day=Day(date);
+        return day>=g.petDay && (day>g.petDay || g.petCount<rules.petReward.limit)
+            && date.ToUnixTimeMilliseconds()-g.lastPetCoin>=rules.petReward.seconds*1000L;
+    }
+    // Called by the desktop mouse handler only. The WebView cannot issue
+    // a ticket or choose its value. Reactions still play during cooldown.
+    internal string PetClick() {
+        var date=clock();
+        if(state==null||state.companion<0||!CanDrop(state.game,date))return null;
+        long now=date.ToUnixTimeMilliseconds();
+        if(pendingClick!=null&&now>=clickTime&&now-clickTime<5000)return null;
+        clickTime=now;
+        pendingClick=Guid.NewGuid().ToString("N");
+        return pendingClick;
     }
     string Reply(int request,bool ok,string message) {
         return Json().Serialize(new {request,ok,message,revision=state==null?0:state.revision,profile=state});
@@ -62,6 +81,18 @@ internal sealed class GameSession : InputFields {
             double angle=Number(id,Double.NaN,-rules.rotationLimit,rules.rotationLimit);
             if(Double.IsNaN(angle))return false;
             p.turns[i]=angle;
+            message="";
+            return true;
+        }
+        if(action=="petCoin"){
+            if(pendingClick==null||pendingClick!=id as string)return false;
+            pendingClick=null;
+            if(i!=p.companion||now<clickTime||now-clickTime>=5000||!CanDrop(g,date))return false;
+            int day=Day(date);
+            g.petCount=day==g.petDay?g.petCount+1:1;
+            g.petDay=day;
+            g.lastPetCoin=now;
+            g.coins=checked(g.coins+1);
             message="";
             return true;
         }

@@ -158,11 +158,15 @@ function prepare(a,mesh,top){
     g.setAttribute('clothFrame',cloth)
     g.setAttribute('clothOrigin',origin)
   }
-  let sleeve
-  if(cut.sleevePanel){
-    sleeve=g.attributes.sleevePanel||new BufferAttribute(new Float32Array(p.count*3),3)
+  // One continuous sleeve frame for panel seams and repeat prints.
+  // The arm blend follows the garment's own skinning at the armhole,
+  // even on the inside edge where the sleeve overlaps the body in X.
+  let sleeve,armBones
+  if(top&&!cut.sleeveless){
+    sleeve=g.attributes.sleevePanel||new BufferAttribute(new Float32Array(p.count*4),4)
     if(!g.attributes.sleevePanel)g.setAttribute('sleevePanel',sleeve)
     sleeve.needsUpdate=true
+    armBones=a.avatar.bones.map(b=>/^(Left|Right)(Arm|ForeArm|Hand)/.test(b.name.split(':').pop()))
   }
   const rows=[]
   const vec=new Vector3(),off=new Vector3(),bendAxis=new Vector3()
@@ -268,7 +272,9 @@ function prepare(a,mesh,top){
       // The two resting forearms have different rakes. Cut each stripe
       // on one plane, then let the bones carry both edges through a pose.
       const course=side>0?.193*lateral+.428*depth:.116*lateral+.498*depth
-      sleeve.setXYZ(i,band?up+course:up,lateral,depth)
+      let weight=0
+      for(let j=i*4;j<i*4+4;j++)if(armBones[skinIndex.array[j]])weight+=skinWeight.array[j]
+      sleeve.setXYZW(i,band?up+course:up,lateral,depth,weight)
     }
     p.setXYZ(i,vec.x,vec.y,vec.z)
     if(outer&&y<hip+.308&&u<.265){

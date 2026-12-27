@@ -24,6 +24,10 @@ internal sealed class Wallet {
     public List<string> owned = new List<string>();
     public JobTimer shift = null;
     public string day = "";
+    // Optional additions to v2. Existing protected saves start at zero.
+    public int petDay = 0;
+    public int petCount = 0;
+    public long lastPetCoin = 0;
     public List<Row>[] designs = {new List<Row>(),new List<Row>()};
     internal void Grant(string id) { if(!owned.Contains(id))owned.Add(id); }
 }
@@ -87,6 +91,11 @@ internal sealed class GameRules : InputFields {
         public int pay {get;set;}
         public int seconds {get;set;}
     }
+    public sealed class PetReward {
+        public int seconds {get;set;}
+        public int limit {get;set;}
+    }
+    public PetReward petReward {get;set;}
     public Piece[] pieces {get;set;}
     public Goods[] products {get;set;}
     public Job[] jobs {get;set;}

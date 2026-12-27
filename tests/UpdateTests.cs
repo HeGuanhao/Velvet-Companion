@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Net;
 using System.Text;
 using System.Linq;
 
@@ -31,7 +32,36 @@ class UpdateTests {
         Expect(Updater.SetupVersion(Encoding.UTF8.GetBytes(v.Replace("Velvet-Setup-0.3.2-x64.exe",Updater.Header)))==null,"signed manifest takes priority");
         foreach(var damaged in new[]{v.Replace("false","true"),v.Replace("v0.3.2","v0.4.0"),v.Replace("uploaded","pending"),v.Replace("15000000","500000000")})
             Reject(()=>Updater.SetupVersion(Encoding.UTF8.GetBytes(damaged)),"ignore invalid installer release");
-        if(args.Contains("--installer"))return;
+        const string tag="https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.3.2";
+        const string setup="https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Setup-0.3.2-x64.exe";
+        Expect(Updater.SetupFromPage(tag,url=>url.AbsoluteUri==setup?14623674:0)==new Version(0,3,2),"fixed installer URL from latest release");
+        Expect(Updater.SetupFromPage(new Uri(tag).AbsolutePath,url=>123)==new Version(0,3,2),"relative release redirect");
+        foreach(var target in new[]{null,"",tag.Replace("https:", "http:"),tag.Replace("github.com","other.example"),
+            tag.Replace("github.com","someone@github.com"),tag.Replace("github.com","github.com:444"),tag.Replace("HeGuanhao","Other"),
+            tag+"?extra",tag+"#fragment",tag+"-beta",tag+"/more",tag.Replace("v0.","v00."),tag.Replace("0.3.2","0.3"),tag+".1"})
+            Reject(()=>Updater.SetupFromPage(target,url=>123),"ignore non-canonical release redirect");
+        foreach(long size in new long[]{-1,0,500000000})
+            Reject(()=>Updater.SetupFromPage(tag,url=>size),"unknown or out-of-budget installer size");
+        int requests=0,probes=0;
+        Func<byte[]> rateLimited=()=>{requests++;throw new WebException("HTTP 403",WebExceptionStatus.ProtocolError);};
+        Func<Version> page=()=>{probes++;return new Version(0,3,2);};
+        byte[] header;
+        var version=Updater.Discover(rateLimited,()=>null,page,out header);
+        Expect(version==new Version(0,3,2)&&header==null&&probes==1&&requests==1,"rate limited + 404 uses website without retrying API");
+        var badHeader=new byte[]{123,125};
+        version=Updater.Discover(rateLimited,()=>badHeader,page,out header);
+        Expect(version==null&&header==badHeader&&probes==1,"do not replace a signed feed with the manual path");
+        Reject(()=>UpdateManifest.Parse(header),"reject invalid signed feed on fallback");
+        Reject(()=>Updater.Discover(rateLimited,()=>{throw new WebException("offline");},page,out header),"unreachable is not 404");
+        Reject(()=>Updater.Discover(()=>Encoding.UTF8.GetBytes(v.Replace("false","true")),()=>null,page,out header),"no fallback on invalid release data");
+        Expect(probes==1,"invalid responses do not produce update notices");
+        if(args.Contains("--installer")){
+            if(args.Contains("--online")){
+                version=Updater.Discover(rateLimited,Updater.DirectHeader,Updater.WebSetup,out header);
+                Expect(header==null&&version!=null,"live installer-only fallback v"+version);
+            }
+            return;
+        }
         bool online=args.Contains("--online");
         bool api=args.Contains("--api");
         string dir=Path.GetFullPath(args[0]);

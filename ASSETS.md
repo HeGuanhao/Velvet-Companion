@@ -13,6 +13,8 @@
 
 ## 试衣间
 
+[《午后窗边》](public/audio/afternoon-window.mp3) 是为绮遇制作的原创巴萨诺瓦器乐曲，由 OpenAI Sound 生成。游戏使用剪辑和处理过循环接点的本地双声道版本，时长约 2 分 05 秒。
+
 public/atelier.png 由内置图像生成工具生成。此图只出现在试衣间，桌面模式不显示背景。最终提示词如下。
 
 ```text

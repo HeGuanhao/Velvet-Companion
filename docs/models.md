@@ -25,6 +25,7 @@ garment('bottom_city','都市直筒裤','#514c48',1,'trousers','cotton',{
 | `finish`、`edge`、`lapel` | 指定面料细节和立体部件。平驳领用 `notch`，戗驳领用 `peak`。纽扣、门襟、翻领和袖口见 [trimmings.js](../src/trimmings.js)、[tailoring.js](../src/tailoring.js) 与 [edging.js](../src/edging.js)。 |
 | `collar`、`notch` | 立领高度以米计。`notch` 的两个值分别是前领缺口的半宽和深度。棒球服采用 `[.017, .010]`，内外两层共用开口和骨骼权重。 |
 | `sleevePanel` | 纵向拼袖设为 `true`，沿手臂的弯折方向插值。横条设为 `'band'`，用前臂局部平面。两者都从 [drape.js](../src/drape.js) 获取坐标，在 [collection.js](../src/collection.js) 里定义颜色与车线。 |
+| 面料图案 | 所有有袖上衣都在绑定姿势下计算袖管坐标。袖子的两条径向轴决定环向角度，骨骼权重区分衣身和袖片，弯肘后仍沿用布料上的坐标。[textiles.js](../src/textiles.js) 按局部周长调整星光与蔷薇的宽度。新增交错印花时请用偶数列，使内侧接缝两边的大小和节奏连续。 |
 | `zones`、`zoneNames` | 只向玩家展示已有几何或材质通道的区域。先在 [collection.js](../src/collection.js) 或部件材质中接入通道，再给默认色和中文名。自定义 `zones` 会替代版型默认区域。 |
 | `tags`、`price` | 一个单品可属于多个分类。无标签时 [wardrobe.js](../src/wardrobe.js) 按版型和面料推导。未指定价格时按版型计价。初始穿搭与鞋履免费。 |
 
@@ -43,7 +44,7 @@ garment('bottom_city','都市直筒裤','#514c48',1,'trousers','cotton',{
 ## 发型、脸部和动作
 
 - [looks.js](../src/looks.js) 定义默认角色。[faces.js](../src/faces.js) 保存可继续微调的五官组合，[portrait.js](../src/portrait.js) 细分脸部，[vanity.js](../src/vanity.js) 处理眉毛、妆容和双色发色。身体的 `_MH` 属性也用于追踪耳饰位置。
-- [hair.js](../src/hair.js) 通过 [barber.js](../src/barber.js) 和 [layers.js](../src/layers.js) 生成男女发型。引导点以毫米计，横轴沿左右方向，纵轴向上，深度朝脸部前方。发丝、发根和带状配件分别在 [filaments.js](../src/filaments.js)、[rootDensity.js](../src/rootDensity.js) 和 [ribbon.js](../src/ribbon.js)。镜头拉远时会降低发丝采样量。
+- [hair.js](../src/hair.js) 通过 [barber.js](../src/barber.js) 和 [layers.js](../src/layers.js) 生成男女发型。引导点以毫米计，横轴沿左右方向，纵轴向上，深度朝脸部前方。发丝、发根和带状配件分别在 [filaments.js](../src/filaments.js)、[rootDensity.js](../src/rootDensity.js) 和 [ribbon.js](../src/ribbon.js)。远景为每束主发保留三层主干和四层内侧纤维，单独绘制的散发仍取原有层数。按头部投影大小补偿亚像素发丝覆盖率，仅在支持多重采样时增加透明度补偿。小尺寸桌宠适当提高内部渲染分辨率，仍受总像素上限约束。
 - [earContour.js](../src/earContour.js) 从捏脸后的网格计算左右耳轮廓，每侧用 14 个点跟随耳轮，再沿高度取 13 行前后边界。发束沿相邻定位点插值，挂耳的发束向耳后收，披在耳外的长发沿耳廓外侧垂下。缺少兼容顶点时跳过该侧贴合。
 - [parting.js](../src/parting.js) 只移动靠近分缝的前额发根，再用短束补齐过渡。男短发在 [nape.js](../src/nape.js) 里按耳后到颈中的角度调节长度。束发单独从耳后向发结汇拢。
 - 新发型要在 [catalog.js](../src/catalog.js) 注册稳定 ID，在衣橱补上分类，用正面、侧面、后颈和发顶检查发际线与耳朵间距。启动开发服务后访问 `/tools/hairbook.html`，可导出离线图册。逐款参考见[发型图鉴](hairstyles.md)。
@@ -63,7 +64,7 @@ node -e "const f=require('node:fs'), z=require('node:zlib'); f.mkdirSync('.work'
 
 1. 执行 `npm.cmd run dev`，在本地地址打开 `/tools/thumbs.html`。等预览生成，点击「导出衣柜缩略图」，执行 `npm.cmd run thumbs -- "下载的 thumbs.json 路径"`。
 2. [预览清单](../tools/thumbnail-keys.js) 由目录、发型、脸型和眉形生成，导入与离线打包共用。移除单品时同步处理旧存档迁移和废弃图片。运行 `npm.cmd test` 复查目录、游戏币、体型与穿搭。
-3. [装配测试](../tests/fit.js) 在 0.3.2 中覆盖 8,460 组搭配与体型、67,680 次定格姿势和 13,536 次互动检查。另有[躯干深度检查](../tests/visibility.js)、[裙摆视线检查](../tests/coverage.js)、[项链检查](../tests/pendant.js)与[手臂动作检查](../tests/motion.js)。 [领口与拼袖测试](../tests/cloth.js)检查三档体型下的前领开口、斜口袋、白色袖条和平行拼片，并在八个定格姿势下比较后领与身体的深度。
+3. [装配测试](../tests/fit.js) 在 0.3.3 中覆盖 8,460 组搭配与体型、67,680 次定格姿势和 13,536 次互动检查。另有[躯干深度检查](../tests/visibility.js)、[裙摆视线检查](../tests/coverage.js)、[项链检查](../tests/pendant.js)与[手臂动作检查](../tests/motion.js)。 [领口与拼袖测试](../tests/cloth.js)检查三档体型下的前领开口、斜口袋、白色袖条和平行拼片，并在八个定格姿势下比较后领与身体的深度。
 4. 执行 `npm.cmd run portable`，离线打开 `preview/Velvet.html`。依次试男女两套捏脸、发型、服装、鞋履和动作。再按 [Windows 构建说明](windows.md) 测试桌面窗口。本机的购买和存档规则从目录生成，改过目录后要重建客户端。
 
 ## 造型参考
