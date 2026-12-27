@@ -23,6 +23,8 @@ garment('bottom_city','都市直筒裤','#514c48',1,'trousers','cotton',{
 | `leg`、`aboveKnee` | 在 [trousers.js](../src/trousers.js) 中按裤脚、小腿、膝盖、大腿分别定义半宽和半深。`pressed` 是修身西裤，`parallel` 是垂感阔腿，`utility` 是工装，`track` 是束脚。`aboveKnee` 按膝关节上方的毫米数裁短。 |
 | `openChest`、`cropBelow` | 开领可指定从颈部向下补回的身体表面深度，短外套可指定从颈部向下的裁切距离。两者单位为米。 |
 | `finish`、`edge`、`lapel` | 指定面料细节和立体部件。平驳领用 `notch`，戗驳领用 `peak`。纽扣、门襟、翻领和袖口见 [trimmings.js](../src/trimmings.js)、[tailoring.js](../src/tailoring.js) 与 [edging.js](../src/edging.js)。 |
+| `collar`、`notch` | 立领高度以米计。`notch` 的两个值分别是前领缺口的半宽和深度。棒球服采用 `[.017, .010]`，内外两层共用开口和骨骼权重。 |
+| `sleevePanel` | 纵向拼袖设为 `true`，沿手臂的弯折方向插值。横条设为 `'band'`，用前臂局部平面。两者都从 [drape.js](../src/drape.js) 获取坐标，在 [collection.js](../src/collection.js) 里定义颜色与车线。 |
 | `zones`、`zoneNames` | 只向玩家展示已有几何或材质通道的区域。先在 [collection.js](../src/collection.js) 或部件材质中接入通道，再给默认色和中文名。自定义 `zones` 会替代版型默认区域。 |
 | `tags`、`price` | 一个单品可属于多个分类。无标签时 [wardrobe.js](../src/wardrobe.js) 按版型和面料推导。未指定价格时按版型计价。初始穿搭与鞋履免费。 |
 
@@ -32,7 +34,7 @@ garment('bottom_city','都市直筒裤','#514c48',1,'trousers','cotton',{
 
 1. [actors.js](../src/actors.js) 先还原姿势、装配人体和服装。[fit.js](../src/fit.js) 同步体型变化，按截面找到腰头，处理塞衣、外套覆盖和露肤边界。只移除确定被衣物覆盖的面，开领和裁短时恢复完整三角形。
 2. [subdivide.js](../src/subdivide.js) 与 [drape.js](../src/drape.js) 在弯折、裁口等位置细分并插值骨骼权重。织纹沿布片坐标走。肘、膝和坐姿产生的压缩交给局部形变，裤线、侧缝、口袋和脚口分别处理。
-3. [surface.js](../src/surface.js) 用空间索引在当前姿势上查询身体、腰头和腿部表面。[clearance.js](../src/clearance.js) 根据布料厚度确定间距，以放量限制最大位移，按软硬程度平滑邻点。修正从姿势空间反算回衣片，附加部件按锚点跟随。换姿势前撤销前一份修正，同次装配按姿势缓存，重新装配时清空。
+3. [surface.js](../src/surface.js) 用空间索引在当前姿势上查询身体、腰头和腿部表面。[clearance.js](../src/clearance.js) 根据布料厚度确定间距，以放量限制最大位移，按软硬程度平滑邻点。立领增加一段从上胸指向颈部的采样轴，避免躯干轴向后穿出颈部。修正从姿势空间反算回衣片，附加部件按锚点跟随。换姿势前撤销前一份修正，同次装配按姿势缓存，重新装配时清空。
 4. [contacts.js](../src/contacts.js) 分别处理掌心、手指、腰侧、膝盖和地面的接触。项链使用 [jewelry.js](../src/jewelry.js) 采样上衣和立体领片。新增突出领结或围巾时应检查它是否进入可采样的表面。
 5. 裙装由 `closed` 启用不透明内衬与开口遮挡，`paired` 指示并腿坐姿。坐下会切换裙面和褶线，[lining.js](../src/lining.js) 同时约束全身与鞋履镜头。新裙装需要从正面、左右、后方和低位镜头验收。
 
@@ -61,7 +63,7 @@ node -e "const f=require('node:fs'), z=require('node:zlib'); f.mkdirSync('.work'
 
 1. 执行 `npm.cmd run dev`，在本地地址打开 `/tools/thumbs.html`。等预览生成，点击「导出衣柜缩略图」，执行 `npm.cmd run thumbs -- "下载的 thumbs.json 路径"`。
 2. [预览清单](../tools/thumbnail-keys.js) 由目录、发型、脸型和眉形生成，导入与离线打包共用。移除单品时同步处理旧存档迁移和废弃图片。运行 `npm.cmd test` 复查目录、游戏币、体型与穿搭。
-3. [装配测试](../tests/fit.js) 在 0.3.1 中覆盖 8,460 组搭配与体型、67,680 次定格姿势和 13,536 次互动检查。另有[躯干深度检查](../tests/visibility.js)、[裙摆视线检查](../tests/coverage.js)、[项链检查](../tests/pendant.js)与[手臂动作检查](../tests/motion.js)。
+3. [装配测试](../tests/fit.js) 在 0.3.2 中覆盖 8,460 组搭配与体型、67,680 次定格姿势和 13,536 次互动检查。另有[躯干深度检查](../tests/visibility.js)、[裙摆视线检查](../tests/coverage.js)、[项链检查](../tests/pendant.js)与[手臂动作检查](../tests/motion.js)。 [领口与拼袖测试](../tests/cloth.js)检查三档体型下的前领开口、斜口袋、白色袖条和平行拼片，并在八个定格姿势下比较后领与身体的深度。
 4. 执行 `npm.cmd run portable`，离线打开 `preview/Velvet.html`。依次试男女两套捏脸、发型、服装、鞋履和动作。再按 [Windows 构建说明](windows.md) 测试桌面窗口。本机的购买和存档规则从目录生成，改过目录后要重建客户端。
 
 ## 造型参考

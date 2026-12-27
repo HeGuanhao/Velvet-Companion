@@ -2,17 +2,15 @@
 
 和伊芙、祁川一起试穿、拍照。选好造型，把喜欢的 3D 搭档放到 Windows 桌面。
 
-项目沿用 v0.3.1 的建模署名 GPT-6.3 Astra。定制发型、衣物和饰品由 JavaScript 与 Three.js 生成，人体底模和形变数据来自 HumanForge / MakeHuman，画面由 WebGL 2 实时渲染。详见[模型制作说明](docs/models.md)和[素材来源](ASSETS.md)。
+**[下载绮遇 0.3.2 · Windows 64 位安装包 · 14.62 MB](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Setup-0.3.2-x64.exe)**　·　[更新说明](https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.3.2)　·　[安装包校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/SHA256SUMS.txt)
 
-**[观看 0.3.2 试样 · 21 款发型转身展示](docs/media/hairstyles-032.mp4)**　·　[逐款说明与参考图](docs/hairstyles.md)　·　[上一版完整游戏演示](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Gameplay.mp4)
+[![绮遇 0.3.2 实机片段，点击观看一分钟演示](docs/media/gameplay.gif)](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Gameplay.mp4)
 
-[![伊芙的轻柔长发、法式大波浪和侧分长发，点击查看 21 款发型实机展示](docs/media/hairstyles-032.jpg)](docs/media/hairstyles-032.mp4)
+[一分钟游戏实机](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Gameplay.mp4)　·　[18 秒看服装细节](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Wardrobe-0.3.2.mp4)　·　[56 秒看 21 款发型](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Styles-0.3.2.mp4)　·　[31 页造型手册（PDF）](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Lookbook-0.3.2.pdf)
 
-56 秒无声实机展示，每组 3 款。第 0 秒看伊芙的长发，第 8 秒看锁骨卷与短发，第 16 秒看马尾与发髻，第 24 秒对比缎带、束发和卷烫。第 32 秒开始展示祁川的刘海、背头和美式前刺。
+一分钟演示从三七侧分和鬓角开始。第 16 秒看上、下眼影分色，第 26 秒看西装配色，第 33 秒对比拼袖和裤型，第 41 秒看试穿与解锁，第 52 秒看桌面转身。视频均为无声实机画面，可与手册单独下载。
 
-**[下载 Windows 64 位稳定版 · v0.3.1](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Setup-0.3.1-x64.exe)**　·　[稳定版离线发型图册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Hair-0.3.1.html)　·　[发行记录与校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.3.1)
-
-本分支为 0.3.2 试用版。上方稳定版保留原有造型与安装选项。
+项目的定制建模署名为 GPT-6.3 Astra。发型、服装和饰品使用 JavaScript 与 Three.js 制作，人体底模和形变数据来自 HumanForge / MakeHuman，画面由 WebGL 2 实时渲染。详见[模型制作说明](docs/models.md)和[素材来源](ASSETS.md)。
 
 ## 安装与升级
 
@@ -22,7 +20,7 @@
 
 **从解压版升级**时，请使用原 Windows 账户，将程序装到独立文件夹。第一次启动会尝试导入旧桌面版的本机造型、金币、收藏、已购内容与工作进度。旧存档里正在穿的单品和收藏的上衣会保留使用资格。确认数据后再整理旧程序，旧版后续的改动不会再次合并。
 
-支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。用 PowerShell 的 `Get-FileHash` 对照同一版本附带的校验文件。稳定版请查看 [v0.3.1 的 SHA256SUMS.txt](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/SHA256SUMS.txt)。
+支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。下载后可用 PowerShell 运行 `Get-FileHash .\Velvet-Setup-0.3.2-x64.exe`，将输出的 SHA-256 与[本版校验文件](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/SHA256SUMS.txt)对照。
 
 ## 桌面操作
 
@@ -45,7 +43,11 @@
 
 伊芙的轻柔长发在眉上保留薄刘海，锁骨层次卷在脸侧逐层收薄，侧分长发用几缕短发跨过肩头。祁川的三七侧分从居中的美人尖向两侧分开，自然短发改为松散的美式前刺。旧造型、已购款式和发色继续使用原有编号。
 
-0.3.2 离线图鉴包含 399 张实机图。在「四面总览」选一款发型，切换九个角度，再点「看鬓角与耳型」比较小耳、默认耳型和大耳。图鉴单独提供，不占安装包空间。
+[![伊芙的轻柔长发、法式大波浪和侧分长发，点击观看发型转身展示](docs/media/hairstyles-032.jpg)](docs/media/hairstyles-032.mp4)
+
+[转身视频](docs/media/hairstyles-032.mp4)每 8 秒展示一组三款发型。第 32 秒开始是祁川的刘海、侧分、背头和前刺。[按款名查看造型参考](docs/hairstyles.md)。
+
+[离线发型图鉴（HTML）](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Hair-0.3.2.html)包含 399 张实机图。下载后用浏览器打开，在「四面总览」选一款发型，切换九个角度，再点「看鬓角与耳型」比较小耳、默认耳型和大耳。
 
 ## 衣橱与配色
 
@@ -57,6 +59,27 @@
 可以按休闲、正装、运动、夏日等风格筛选，也可直接找短裤、长裤、裙装、修身或阔腿版型。勾选「已拥有」只看可直接穿出门的款式。两位角色都能选用 5 双鞋、3 款耳饰和 3 款项链。
 
 「体型」里可以分别调整胸围、腰围、大腿和小腿粗细。换装后可切到坐姿或叉腰，旋转角色检查衣领、袖口和下摆。
+
+### 0.3.2 的三件上衣
+
+[![祁川穿学院棒球服、叠穿开衫和疾速短夹克的实机对照，点击看转身视频](docs/media/menswear-032.jpg)](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Wardrobe-0.3.2.mp4)
+
+| [细节视频](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Wardrobe-0.3.2.mp4) | 款式 | 试穿时可以看 |
+| --- | --- | --- |
+| 0–6 秒 | 学院棒球服 | 前领中央开浅 V，后领跟随颈部转动。斜口袋有两片凸起的嵌线，袋口和车线沿同一条斜线排布。 |
+| 6–12 秒 | 叠穿开衫 | 白色袖条上下边缘平行，叉腰时跟着前臂转动。 |
+| 12–18 秒 | 疾速短夹克 | 拼色与红色滚边从左右肩头延伸到袖口，拉链沿门襟接到下摆。 |
+
+换成「街拍定格」或「席地小憩」，可以看弯肘后的袖条和手腕收口。伊芙的「流线运动衫」也使用了相同的拼袖处理。
+
+<details>
+<summary>展开看前后领口、口袋和两侧袖纹</summary>
+
+[![棒球服前后领口和斜插袋、开衫袖条、短夹克拼袖和拉链的十二张实机近照](docs/media/menswear-details-032.png)](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Menswear-032.png)
+
+</details>
+
+### 面料与配色
 
 ![西装平驳领、礼服戗驳领与短外套拼袖](docs/media/tailoring.jpg)
 
@@ -70,7 +93,7 @@
 
 支持 8 种定格姿势，包括街拍定格、席地小憩、闲庭漫步和回眸大片。角色会呼吸、眨眼、转移视线和调整重心，工作时也有待机动作。裙装坐下时会调整坐姿、裙摆内衬和镜头俯角。选好动作和机位，点相机可导出纯色背景 PNG。
 
-![穿风琴褶裙的伊芙与穿学院棒球服的祁川坐下互动](docs/media/poses.jpg)
+![伊芙穿风琴褶裙坐下，祁川穿学院棒球服比耶](docs/media/poses.jpg)
 
 <details>
 <summary>查看五双鞋的近景</summary>
