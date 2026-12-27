@@ -60,7 +60,7 @@ VIAddVersionKey "LegalCopyright" "HeGuanhao"
   !define MUI_ABORTWARNING
 !endif
 !define MUI_FINISHPAGE_TITLE "绮遇已安装"
-!define MUI_FINISHPAGE_TEXT "打开绮遇，选择伊芙或祁川，开始搭配。$\r$\n$\r$\n左键拖动移动角色，右键横拖调整角度。轻按右键打开菜单，返回试衣间。"
+!define MUI_FINISHPAGE_TEXT "左键拖动角色，用滚轮调节大小。$\r$\n按住右键左右拖动可转身。$\r$\n轻按右键，选「打开试衣间」继续搭配。"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Velvet.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "打开绮遇"
 !ifdef TESTID
@@ -72,6 +72,7 @@ VIAddVersionKey "LegalCopyright" "HeGuanhao"
 !define MUI_UNCONFIRMPAGE_TEXT_LOCATION "将卸载此文件夹中的绮遇程序"
 Page custom Choices LeaveChoices
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishLabels
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -174,6 +175,12 @@ Function .onInit
   ${EndIf}
   !insertmacro LoadFlag desktopFlag "Desktop" 1 "DESKTOP"
   !insertmacro LoadFlag loginFlag "AutoRun" 0 "AUTORUN"
+FunctionEnd
+
+Function FinishLabels
+  ; Paint both labels directly on the solid finish page, including WM_PRINT.
+  ${NSD_RemoveExStyle} $mui.FinishPage.Title ${WS_EX_TRANSPARENT}
+  ${NSD_RemoveExStyle} $mui.FinishPage.Text ${WS_EX_TRANSPARENT}
 FunctionEnd
 
 Function Choices
