@@ -14,12 +14,12 @@
 | 弧线中分 | 刘海从发缝向两侧形成 C 弧，发梢内收，耳前各留一个尖角 | [MIIN](https://miinhair.com/sg/cn/blog/two-block-haircut) |
 | 微分碎盖 | 发顶微偏分，眉前留薄而交错的碎发，额角顺着发缝向外弯 | [微分碎盖分层示例](https://tozang.com/jinsui/micro-textured-crop-guide) |
 | 三七侧分 | 长侧斜落到眉梢，短侧抬起形成圆弧，太阳穴的短发接到鬓角 | [04C · Sneaker Daily](https://sneakerdaily.vn/kieu-toc-nam-7-3-phu-hop-voi-khuon-mat-nao/) |
-| 后梳背头 | 额前轻轻抬起，波浪向后梳，耳边逐层剪短 | [05C · Tirto](https://tirto.id/rekomendasi-potongan-rambut-two-block-pria-g9hC) |
-| 复古背头 | 侧分处留出清晰分线，前额卷起，发束向斜后方收拢 | [06A · HIRO GINZA](https://www.hiroginza.com/haircatalog/15983/) |
-| 自然短发 | 美式前刺，低发际线，短碎发松松向前挑起，太阳穴两侧渐短 | [07D · 搜狐](https://www.sohu.com/a/913648187_121124644) |
+| 后梳背头 | 前额轻抬，额角顺着浅 S 弧接入鬓角，波浪向后梳 | [05C · Tirto](https://tirto.id/rekomendasi-potongan-rambut-two-block-pria-g9hC) |
+| 复古背头 | 保留清晰侧分，额角沿 S 弧回收，前额的卷发斜向后梳 | [06A · HIRO GINZA](https://www.hiroginza.com/haircatalog/15983/) |
+| 自然短发 | 美式前刺，短发束松松向前挑起，额角微弯，耳前渐短 | [07D · 搜狐](https://www.sohu.com/a/913648187_121124644) |
 | 层次碎发 | 长短交错的细束扫过眉毛，发梢保留湿发般的分束感 | [08C · LIPPS 二子玉川](https://beauty.hotpepper.jp/slnH000322373/style/L190891919.html) |
 | 侧分刘海 | 斜向刘海从一侧越过眉心，另一侧露出眉峰，耳后收短 | [09E · DUSOL Beauty](https://www.dusolbeautysg.com/blogposts/2019/9/10/4-korean-hairstyles-men-perm) |
-| 束发 | 弯曲的鬓发贴住额角，耳后松卷向下收成一个短发结 | [10C · Pinterest](https://in.pinterest.com/pin/159807486768525465/) |
+| 束发 | 分缝两侧蓬松圆润，鬓发贴住额角，耳后松卷收成低发结 | [10C · Pinterest](https://in.pinterest.com/pin/159807486768525465/) |
 | 松影卷烫 | 蓬松的卷发从发缝垂到眉边，几缕细发单独落在眉心 | [11A · Marie Claire](https://www.marieclaire.com.tw/beauty/hair/91625) |
 
 ## 伊芙

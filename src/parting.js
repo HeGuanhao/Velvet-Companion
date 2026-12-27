@@ -1,4 +1,5 @@
 import {makeComb,bell} from './grooms.js'
+import {shapeHairline} from './cuts/temples.js'
 
 const smooth=x=>x*x*(3-2*x)
 const rise=(x,a,b)=>smooth(Math.min(1,Math.max(0,(x-a)/(b-a))))
@@ -225,7 +226,8 @@ function cropCorners(c,part){
 export function shapePart(style,male,cut,guides,edge){
   if(cut.bangs)return
   const {part,fringe}=cut
-  const drop=male?({wavy:10,centre:6,sidePart:4,tie:3,slick:2,retro:3})[fringe]
+  if(male&&cut.hairline)return shapeHairline(guides,edge,cut.hairline,fringe)
+  const drop=male?({wavy:10,centre:6,sidePart:4,tie:3})[fringe]
     :cut.up==='bun'?9.7:cut.up==='high'?8:cut.up==='half'?7.5:Math.abs(part)>25?8.7:6.5
   if(!drop)return
   const comb=makeComb('front-'+style,male)

@@ -107,9 +107,12 @@ function fade(c,cut,s){
   }
   for(let i=0;i<43;i++){
     const u=(i+rand())/43
-    const z=-25-30*(1-u)
-    const p=mirror([[58+7*(1-u),16+27*u,z-3],[65+6*(1-u),18+32*u,z],
-      [74-3*u,26+32*u,z-11],[73,31+28*u,-70],
+    // Grade the bottom of the swept layer into the narrow sideburn.
+    // Let the last few locks turn down beside the lighter undercut.
+    const ease=bell(u/.27)
+    const z=-25-30*(1-u)-9.5*ease-2.1*bell((u-.48)/.22)
+    const p=mirror([[58+7*(1-u),16+27*u-16*ease,z-3],[65+6*(1-u),18+32*u-16*ease+1.7*bell((u-.48)/.28),z],
+      [74-3*u,26+32*u-8*ease,z-11],[73,31+28*u,-70-7*ease],
       [73+u,24+21*u,-97],[71,12+28*u,-125],[68,-9+28*u,-161]],s)
     lock(p,1.83+j(.49),-.127,'lining')
     lock(p.map(([x,y,z])=>[x+j(1.2),y+j(2),z+j(1.93)]),1.56+j(.44),-.076,'silk')

@@ -21,8 +21,8 @@ function looseBanks(c,s){
       const p=mirror([
         [part*v,91+2*f,z-17],[part*v+4,h-7,z+2],
         [27+part*.4,h+6,z+15],
-        [48+crest*4,h-14+4*u,z+18],
-        [66+rise*.6,h-34+3*u,z+13],
+        [51+crest*2.8,h-5.6+4*u,z+18],
+        [72+rise*.49,h-25.6+3*u,z+13],
         [80+inward-11*u**3,48+33*u+rise,-31-88*f],
         [82-19*u**3+inward,t+rise,-d+5*crest],
         [81-23*u**3+inward,t-2+rise,-d-17],
@@ -159,9 +159,9 @@ function crownBridge(c,s){
     const f=(i+r())/23
     const y=10*Math.sin(f*9+s)
     const z=-18-75*f
-    const path=mirror([[0,104,z-9],[7+j(5),118,z+6],[26,126+y,z+9],[48,110+y,z+16],
-      [68,85+y,z+10],[79,66+y,z-4],[86,53+y,z-23],[86,50+y,z-49]],s)
-    stray(path,5.88+j(2),.15)
+    const path=mirror([[0,104,z-9],[7+j(5),118,z+6],[26,124+y*.63,z+9],[50,115+y*.58,z+16],
+      [70,90+y*.58,z+10],[79,66+y,z-4],[86,53+y,z-23],[86,50+y,z-49]],s)
+    stray(path,4.2+j(1.6),.15)
   }
 }
 

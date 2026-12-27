@@ -321,6 +321,9 @@ function checkHairline(style,male,{data,width,height},steps){
   const slope=[new Float32Array(12),new Float32Array(12)]
   const brow=[new Set(),new Set()],bridge=[new Set(),new Set()]
   const forelock=new Float32Array(17).fill(Infinity),bank=new Float32Array(8)
+  const brushed=male&&['flow_back','culturalibre_hair_02','short01'].includes(style)
+  const centre=[Infinity,Infinity],arches=[Infinity,Infinity],upper=[0,0]
+  const rim=[new Uint16Array(4),new Uint16Array(4)]
   let knot=0,tail=0
   // Lowest visible guides across the hairline. Limit the width to the
   // forehead so a single fringe by the temple cannot fill in the part.
@@ -349,9 +352,21 @@ function checkHairline(style,male,{data,width,height},steps){
               forelock[k]=Math.min(forelock[k],y)
             }
           }
-          if(style==='ponytail01'&&ax<18&&z< -230){
-            knot++
-            tail=Math.max(tail,-y)
+          if(brushed){
+            // Ignore the one loose lock on the slick cut. The solid front
+            // should frame a low central point with an arch on either side.
+            if(ax<10&&z> -5&&y>22&&r>.8)centre[side]=Math.min(centre[side],y)
+            if(ax>23&&ax<33&&z> -9&&y>22&&r>.75)arches[side]=Math.min(arches[side],y)
+            if(l===steps&&r>.14&&ax>=58&&ax<=76&&z>=-68&&z<=-22&&y>=0&&y<32)
+              rim[side][Math.floor(y/8)]++
+          }
+          if(style==='ponytail01'){
+            if(ax<18&&z< -230){
+              knot++
+              tail=Math.max(tail,-y)
+            }
+            // Check width partway down the crown, excluding flyaways.
+            if(y>=101&&y<109&&z> -110&&z< -12&&r>2)upper[side]=Math.max(upper[side],ax)
           }
         }
         if(male&&(style==='short04'||curtain)){
@@ -410,10 +425,18 @@ function checkHairline(style,male,{data,width,height},steps){
     if(style==='flow_37'||style==='short03')
       assert(brow[0].size>=60&&brow[1].size<20,'wrong fringe direction on '+style)
     if(style==='short02')assert(brow.every(a=>a.size>50),'sparse layered fringe')
-    if(['flow_back','culturalibre_hair_02','short01'].includes(style))
+    if(brushed){
       assert(brow.every(a=>a.size<10),'loose bangs on brushed cut '+style)
-    if(style==='ponytail01')
+      assert(centre.every(y=>y>36&&y<46)&&Math.abs(centre[0]-centre[1])<3,
+        'uneven or raised hairline on '+style)
+      assert(arches.every((y,k)=>y>centre[k]+2&&y<53),'flattened or raised arches on '+style)
+      assert(rim.every(side=>side.every(n=>n>=5)),'break in temple taper on '+style)
+    }
+    if(style==='ponytail01'){
       assert(knot>100&&tail>65&&tail<125,'missing or overlong low knot')
+      assert(upper.every(x=>x>64&&x<73)&&Math.abs(upper[0]-upper[1])<4,
+        'dented or overfilled crown above the tied sections')
+    }
   }
   if(style==='short04'&&male){
     assert(wisps.every(a=>a.size>=65),'short04 fringe above brows')
