@@ -2,8 +2,8 @@ import * as T from 'three'
 
 // Satin binding, expressed in millimetres from the centre of the knot.
 // The selvages are separate rows in the cloth surface with a rolled edge.
-const silk=new T.MeshStandardMaterial({color:0xfff4ed,roughness:.47,
-  metalness:.062,vertexColors:true,side:T.DoubleSide,envMapIntensity:1.12})
+const silk=new T.MeshStandardMaterial({color:0x232129,roughness:.69,
+  metalness:.13,vertexColors:true,side:T.DoubleSide,envMapIntensity:1.12})
 export function makeBow(){
   const positions=[],colours=[],indices=[],edges=[]
   function strip(length,width,point){
@@ -17,7 +17,7 @@ export function makeBow(){
         const [x,y,z,luma]=point(t,v)
         positions.push(x,y,z-.85*Math.sin(cord*Math.PI))
         const tone=luma*(1-.19*cord)
-        colours.push(tone,.86*tone,.78*tone)
+        colours.push(tone,.985*tone,.963*tone)
         const id=positions.length/3-1
         if(i&&(j===0||j===width))edges.push([id-width-1,id])
         if(j&&(i===0||i===length))edges.push([id-1,id])
@@ -33,23 +33,24 @@ export function makeBow(){
     strip(74,29,(t,v)=>{
       const angle=t*Math.PI
       const h=Math.sin(angle),r=Math.sin(2*angle)
-      const width=9+20*Math.sin(h*2.07)**1.29
+      const width=11+13*Math.sin(h*1.7)**1.4
       const twist=v*2.39+r*.45+s*.36
-      const x=1+(74+4*s)*h**.84+6*v*h-6.37*v**4*h**5
-      const y=11*h+v*width+7*h*r+5*s*h+2.1*Math.sin(v*3.32+h*3.12)
-      const z=21*r+5*h+6*Math.sin(twist*2)*(1-.52*h)+v*(8*r+5*s*h)
+      const x=1+(64+2*s)*h**.78+1.9*v*h-2.22*v**6*h**5
+      const y=2*h+v*width+3*h*r+2*s*h+1.64*Math.sin(v*3.32+h*3.12)
+      const z=16*r+10*h+4.6*Math.sin(twist*2)*(1-.55*h)+v*(4*r+3*s*h)
       return [s*x,y,z,.68+.17*h-.156*Math.cos(twist*2)]
     })
-    // Tails twist over the loose hair. A shallow notch at the end is
-    // part of the outline and remains visible from either side.
-    strip(54,26,(t,v)=>{
+    // One end hangs over the middle of the half-pony, the shorter
+    // tail opens to the other side. Both ends have a folded square hem.
+    strip(66,34,(t,v)=>{
       const f=Math.sin(Math.PI*t)
-      const w=8+6*t+4.5*f
-      const a=-.28+.81*Math.sin(t*3.93+.3*s)
-      const x=9+40*Math.sin(t*1.85)+7*Math.sin(t*6.4+s)+v*w*Math.cos(a)
-      const y=3-t*(121-12*s)-7*v*f+(1-Math.abs(v))*18*t**8
-      const z=-9-41*t-13*f-3*Math.sin(t*6.9)+v*w*Math.sin(a)-3.68*Math.cos(v*3+4*t)
-      return [s*x,y,z,.68+.132*t-.1*Math.cos(v*3+4*t)]
+      const w=11+10*Math.sin(t*2.1)+3*t
+      const a=-.12+.42*Math.sin(t*3.51+.38*s)
+      const x=6+(s>0?53:14)*t+11*f+v*w*Math.cos(a)
+      const y=-4-t*(165-37*s)-(3+f*2)*v
+      const hem=Math.exp(-((t-.978)**2)/.000052)
+      const z=-6-17*t-4*f-4*Math.sin(t*5)+v*w*Math.sin(a)-2.9*Math.cos(v*3+4*t)-hem*.63
+      return [s*x,y,z,.73+.093*t-.09*Math.cos(v*3+4*t)-.071*hem]
     })
   }
   strip(44,20,(t,v)=>{
@@ -102,6 +103,6 @@ export function alignBow(actor){
   const bow=actor.ribbon.children[0]
   const {headFit,volume}=actor.hair.material.uniforms
   const v=volume.value
-  bow.position.set(0,41*headFit.value.y+4*v,-223-17*v)
-  bow.rotation.z=-.048
+  bow.position.set(0,27*headFit.value.y+3*v,-217-20*v)
+  bow.rotation.z=-.033
 }

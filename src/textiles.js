@@ -346,6 +346,11 @@ export function fabric(mat,id,color,pattern=0,colors={}) {
     s.uniforms.textile={value:swatch(kind)}
     s.uniforms.compression=mat.userData.compression
     s.vertexShader='attribute vec4 clothFrame; attribute vec3 clothOrigin; varying vec4 frameCloth; varying vec3 original;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n original=clothOrigin; frameCloth=clothFrame;')
+    if(cut.sleevePanel){
+      s.vertexShader='attribute vec3 sleevePanel; varying vec3 sleeveCoord;\n'+
+        s.vertexShader.replace('original=clothOrigin;', 'original=clothOrigin; sleeveCoord=sleevePanel;')
+      s.fragmentShader='varying vec3 sleeveCoord;\n'+s.fragmentShader
+    }
     if(top){
       s.vertexShader='attribute vec2 opening; varying vec2 rimGap;\n'+s.vertexShader.replace('original=clothOrigin;', 'original=clothOrigin; rimGap=opening;')
       s.fragmentShader='varying vec2 rimGap;\n'+s.fragmentShader

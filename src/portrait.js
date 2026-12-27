@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {shapeJaw} from './jaw.js'
 
 // Subdivide only the facial patch. Reuse its connectivity across face edits,
 // preserve UV splits, and never split the shared edge at the neck. Animation
@@ -121,6 +122,7 @@ export function refineFace(actor){
     p.setXYZ(id,pt.x,pt.y,pt.z)
     n.setXYZ(id,nm.x,nm.y,nm.z)
   }
+  shapeJaw(actor,position,p,n)
   p.needsUpdate=n.needsUpdate=true
   g.setIndex(rest)
 }

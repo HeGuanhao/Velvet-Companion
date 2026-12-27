@@ -5,7 +5,7 @@ import {wardrobe} from '../src/wardrobe.js'
 import {jobs,products} from '../src/game.js'
 import {rotationLimit} from '../src/profile.js'
 import {regions} from '../src/dyes.js'
-import {sliders,eyePalette} from '../src/catalog.js'
+import {sliders,eyePalette,bodyMinimum} from '../src/catalog.js'
 import {brows} from '../src/vanity.js'
 
 // Generate from the same catalogue as the UI. The Windows host embeds this
@@ -17,7 +17,7 @@ const pieces=wardrobe.flat(2).map(({code,gender,tab,key,price})=>{
 const detail=Object.fromEntries(presets.flatMap(c=>Object.keys(c.detail).map(k=>[k,1])))
 for(const [,fields] of sliders)for(const [k,,limit=80] of fields)detail[k]=limit/100
 const rules={
-  pieces,jobs,rotationLimit,presets,detail,
+  pieces,jobs,rotationLimit,presets,detail,bodyMinimum,
   products:products.map(({id,price,outfits,pattern,name})=>({id,price,name,pattern:pattern??-1,
     grants:(outfits||[]).flatMap((outfit,g)=>outfit.map((key,n)=>{
       const item=pieces.find(q=>q.key===key&&q.gender===g&&q.tab===n+2)

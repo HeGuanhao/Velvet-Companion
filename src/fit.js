@@ -7,6 +7,7 @@ import {garments,lowerCut,bareCalf,legOpening} from './garments.js'
 import {fitPleats,pleatSides,foldAngle,foldHeight} from './pleats.js'
 import {releasePatterns} from './subdivide.js'
 import {sealHem} from './lining.js'
+import {legProfile} from './legFit.js'
 
 const {smoothstep,lerp,clamp}=MathUtils
 // Authoring sliders are normalized. Products reference an id, never a mesh copy.
@@ -22,15 +23,20 @@ export function dimensions(c){
   return {gain:k*(k<0 ? .105:.156),waist:w*.07}
 }
 
-// Apply native shoulder and back morphs before fitting proxies so shoulder
-// anchors move along with the body. Keep the editing state independent.
+// Use the native circumference target before the clothing proxies bind.
+// Its positive range expands the rib cage faster than the negative range.
 export function physique(c){
-  if(!c.gender)return c
-  const t=clamp(c.taper??.76,0,1)
-  return {...c,detail:{...c.detail,
-    shoulders:(c.detail.shoulders||0)+.16*t,
-    vShape:(c.detail.vShape||0)+.52*t,
-    waist:(c.detail.waist||0)-.14*t}}
+  const bust=clamp(c.chestFit||0,-1,1)
+  const detail={...c.detail,chest:bust*(bust<0?.66:.49)}
+  // Applied on the high-resolution portrait after native facial morphs.
+  delete detail.jawLine
+  if(c.gender){
+    const t=clamp(c.taper??.76,0,1)
+    detail.shoulders=(detail.shoulders||0)+.16*t
+    detail.vShape=(detail.vShape||0)+.52*t
+    detail.waist=(detail.waist||0)-.14*t
+  }
+  return {...c,detail}
 }
 
 // Cut in at the natural waist. The hem eases back out over the hip; sleeves,
@@ -422,6 +428,7 @@ export function fitLayers(actor){
     }
   }
   const warp=p=>reshapePoint(p,yHip,yNeck,gain,waist)
+  actor.fitLeg=legProfile(actor,gain)
   actor.ring.forEach(s=>{s.body=warp(new Vector3(...s.body))})
   const visibleCalf=bareCalf(lower)
   const pt=new Vector3()
@@ -538,6 +545,7 @@ export function fitLayers(actor){
       }
       if(male&&(mesh===base||top||mesh===bottom))contour(pt,yHip,yNeck,t,cut)
       if(y<yNeck+.03)warp(pt)
+      if(mesh===base||shoes)actor.fitLeg?.(pt)
       p.setXYZ(i,pt.x,pt.y,pt.z)
     }
     p.needsUpdate=true
@@ -589,6 +597,9 @@ export function fitLayers(actor){
         // the highest vertex. Never restore the covered portion of the legs.
         const trunk=Math.max(Math.abs(p.getX(a)),Math.abs(p.getX(b)),Math.abs(p.getX(c)))<.268
         const rim=!cutShort&&trunk&&hi>band-.006&&hi<band+.055
+        // A tucked shirt continues behind the waistband. The bare skin
+        // strip needed by cropped tops would poke through that overlap.
+        if(rim&&upper.layer==='tucked')continue
         if((calf||rim)!==(tri===actor.baseIndex))continue
         if(!trunk||y<(cutShort?edge:hem)||rim||y>(lower.closed?band:.885))kept.push(a,b,c)
       }

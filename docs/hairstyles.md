@@ -2,40 +2,40 @@
 
 在衣帽间点「发型」，可切到正面、左右两侧、背面和发顶。拖动角色可连续旋转，滚轮可以切换半身和面部特写。切换同一角色的发型会保留观察角度，方便比较。发色支持混色、挑染和渐变。
 
-[下载 v0.3.1 离线图鉴](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Hair-0.3.1.html)后用浏览器打开。每款有九个常规角度，左右两侧还可以切换小耳、默认耳型和大耳，点「耳周特写」观察发丝如何贴近耳廓。全册共 399 张游戏画面。参考照片只用于观察造型，原图留在各来源网站。
+离线图鉴按角色分别编号，男 01 至 11，女 01 至 10。点「四面总览」可并排比较正面、45 度、90 度和背面，再点任意角度打开单款。每款有九个角度，左右两侧可切换小耳、默认耳型和大耳。点「耳周特写」可看耳饰和鬓角如何跟着移动。全册共 399 张实机图，单独提供。参考照片只用于观察造型，原图留在各来源网站。
 
-[查看 v0.3.0 与 v0.3.1 同机位对照](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Compare-0.3.1.png)。从正面看男 01、04、09 和女 03 的分缝，再从侧后方看男 01 的耳上覆盖和后颈斜线。 [30 秒竖屏视频](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Hair-Compare-0.3.1.mp4)里，上方为 v0.3.0，下方为 v0.3.1，画面同步转动。
+0.3.2 的发型沿用衣柜中的原编号、解锁状态和发色。下表中的 04C 等编号对应各款的造型参考，点来源可查看原网页。
 
 ## 祁川
 
 | 发型 | 造型细节 | 参考 |
 | --- | --- | --- |
-| 分缝微卷 | 分缝向下收窄，耳上短发沿耳后斜向后颈 | [StyleMap](https://style-map.com/article/590) |
-| 弧线中分 | 额前分成两道 C 弧，左右尖端错开 | [favoritehairstyles.com](https://favoritehairstyles.com/korean-wavy-hairstyles-for-men/) |
-| 微分碎盖 | 发梢分段打薄，耳后渐长，后颈保留中段厚度 | [Hiro Ginza](https://www.hiroginza.com/salon/kyoto/blog/23267/) |
-| 三七侧分 | 分缝根部降低，主刘海朝眉心弯成轻薄的逗号 | [美发站](https://www.meifazhan.com/boyfx/hanshi/193809.html) |
-| 后梳背头 | 额角向后收，侧面发束贴耳扫向后颈 | [Hot Pepper Beauty](https://beauty.hotpepper.jp/slnH000302842/style/L003740234.html) |
-| 复古背头 | 较高的侧向卷和明确的偏分 | [www.goodmanfinecut.com](https://www.goodmanfinecut.com/post/side-part-with-long-trim) |
-| 自然短发 | 短刘海轻扫，耳上收薄，后颈渐短 | [www.ezday.co.kr](https://www.ezday.co.kr/bbs/view_board.html?q_sq_board=6274415) |
-| 层次碎发 | 顶层短发交错，外侧碎发分组 | [minimo](https://minimodel.jp/room/mens/mens-hairstyle-refreshing-short) |
-| 侧分刘海 | 偏分处贴额转弯，发梢斜向太阳穴分散 | [mod’s hair](https://modshair.co.jp/salon/meguro/haircatalog/image/stylish/) |
-| 束发 | 耳后和后颈向低位发结收拢，额角留细束 | [www.hairtical.com](https://www.hairtical.com/20-stylish-long-hairstyles-for-men/) |
-| 松影卷烫 | 发际线附近内弯，顶层和耳上交错外卷 | [Gatsby](https://www.gatsbyglobal.com/en/technique/best-haircuts-men-top-mens-hairstyles-today/) |
+| 分缝微卷 | 分缝下收，眉上是轻薄碎发，两侧填到太阳穴，后颈收圆 | [NORA](https://beauty.hotpepper.jp/slnH000100003/style/L201394285.html) |
+| 弧线中分 | 刘海从发缝向两侧形成 C 弧，发梢内收，耳前各留一个尖角 | [MIIN](https://miinhair.com/sg/cn/blog/two-block-haircut) |
+| 微分碎盖 | 发顶微偏分，眉前留薄而交错的碎发，额角顺着发缝向外弯 | [微分碎盖分层示例](https://tozang.com/jinsui/micro-textured-crop-guide) |
+| 三七侧分 | 长侧斜落到眉梢，短侧抬起形成圆弧，太阳穴的短发接到鬓角 | [04C · Sneaker Daily](https://sneakerdaily.vn/kieu-toc-nam-7-3-phu-hop-voi-khuon-mat-nao/) |
+| 后梳背头 | 额前轻轻抬起，波浪向后梳，耳边逐层剪短 | [05C · Tirto](https://tirto.id/rekomendasi-potongan-rambut-two-block-pria-g9hC) |
+| 复古背头 | 侧分处留出清晰分线，前额卷起，发束向斜后方收拢 | [06A · HIRO GINZA](https://www.hiroginza.com/haircatalog/15983/) |
+| 自然短发 | 美式前刺，低发际线，短碎发松松向前挑起，太阳穴两侧渐短 | [07D · 搜狐](https://www.sohu.com/a/913648187_121124644) |
+| 层次碎发 | 长短交错的细束扫过眉毛，发梢保留湿发般的分束感 | [08C · LIPPS 二子玉川](https://beauty.hotpepper.jp/slnH000322373/style/L190891919.html) |
+| 侧分刘海 | 斜向刘海从一侧越过眉心，另一侧露出眉峰，耳后收短 | [09E · DUSOL Beauty](https://www.dusolbeautysg.com/blogposts/2019/9/10/4-korean-hairstyles-men-perm) |
+| 束发 | 弯曲的鬓发贴住额角，耳后松卷向下收成一个短发结 | [10C · Pinterest](https://in.pinterest.com/pin/159807486768525465/) |
+| 松影卷烫 | 蓬松的卷发从发缝垂到眉边，几缕细发单独落在眉心 | [11A · Marie Claire](https://www.marieclaire.com.tw/beauty/hair/91625) |
 
 ## 伊芙
 
 | 发型 | 造型细节 | 参考 |
 | --- | --- | --- |
-| 轻柔长发 | 偏分贴额，右耳挂发，长短两层向胸前内收 | [Hot Pepper Beauty](https://beauty.hotpepper.jp/slnH000776330/style/L261147463.html) |
-| 法式大波浪 | 前侧长弧连接胸前的 S 卷，发尾交错 | [Hot Pepper Beauty](https://beauty.hotpepper.jp/slnH000564915/style/L172016816.html) |
-| 飒爽高马尾 | 两绺刘海沿分线向内靠拢，耳后发束向上扎起 | [Hot Pepper Beauty](https://beauty.hotpepper.jp/slnH000578125/style/L175478206.html) |
-| 锁骨层次卷 | 短一层留在锁骨上，外层转向肩头 | [ftn](https://ftnews.jp/_ct/17470765) |
-| 低扎马尾 | 颧骨两侧留长弧，发结放低，发尾松散 | [bangs](https://bangs.jp/topics/article.php?id=2495) |
-| 法式短发 | 弧形短刘海，波纹在下颌外翻 | [hairamaze.com](https://hairamaze.com/22-long-textured-bob-haircuts-for-round-faces/) |
-| 低发髻 | 耳前留碎发，后颈交叉盘起 | [therighthairstyles.com](https://therighthairstyles.com/hairstyles-for-wedding-guests-20-ideas-of-chic-festive-hairstyles/) |
-| 侧分长发 | 加深偏分，一侧耳后收拢，另一侧放长 | [Hot Pepper Beauty](https://beauty.hotpepper.jp/slnH000563721/style/L181557127.html) |
-| 斜刘海 | 斜向长刘海，短的一侧沿耳后往内扣 | [Hot Pepper Beauty](https://beauty.hotpepper.jp/magazine/263162/) |
-| 缎带半扎卷 | 上半束扭转到枕骨上方，缎带扣住长卷 | [Hot Pepper Beauty](https://beauty.hotpepper.jp/slnH000728868/style/L225694642.html) |
+| 轻柔长发 | 额前细发疏密交错，发梢沿肩线落在胸前，向内轻弯 | [01F · 美的 BITEKI](https://www.biteki.com/3068441/) |
+| 法式大波浪 | 两侧长刘海向外打开，发束在肩膀处形成对称的大弯 | [02D · 美的 BITEKI](https://www.biteki.com/2149830/) |
+| 飒爽高马尾 | 发顶留出蓬度，耳前落下一缕细卷，发尾从黑色发圈下翻向肩头 | [03D · Hot Pepper Beauty · MAEUL](https://beauty.hotpepper.jp/slnH000756777/style/L253621071.html) |
+| 锁骨层次卷 | 刘海从眉心向两侧分开，颧骨和肩头各有一道向外翻起的弧线 | [04F · 美的 BITEKI](https://www.biteki.com/2078760/) |
+| 低扎马尾 | 两侧长刘海沿脸颊垂落，发束贴着后颈收紧，长尾带自然弧度 | [05B · Hot Pepper Beauty · Reve by Lond](https://beauty.hotpepper.jp/slnH000502945/style/L173798671.html) |
+| 法式短发 | 细碎刘海垂到眉下，脸侧发束微微内弯，最下层在下巴旁翻起 | [06E · Hot Pepper Beauty](https://beauty.hotpepper.jp/magazine/320041/) |
+| 低发髻 | 长刘海沿脸颊弯到下颌，脑后的发束折成上下两层，侧面能看清双环轮廓 | [07D · iWedding · KJ Style](https://www.iwedding.co.kr/enterprise/prd/co_sl_m168/12106) |
+| 侧分长发 | 发根抬高，刘海从眼角向后翻，颈侧几缕细发连接肩前和背后的长发 | [08B · 美的 BITEKI](https://www.biteki.com/1565073/) |
+| 斜刘海 | 刘海从高处斜分，末端顺着眉梢收向一侧，脸旁发尾卷向下巴 | [09F · Hot Pepper Beauty](https://beauty.hotpepper.jp/magazine/121639/) |
+| 缎带半扎卷 | 两侧向后拢进黑缎带，肩前长发内弯，背后的大卷逐层收尖 | [10A · Eva](https://eva.vn/dep/7-kieu-toc-cho-cac-co-nang-cong-so-ban-ron-chi-ton-5-phut-ma-van-gon-gang-xinh-yeu-c58a639536.html) |
 
 耳后与颈侧的收法另参考 [Hair＆Make OPSIS 的短发后视图](https://beauty.rakuten.co.jp/hs1066213/)、[Adam Richard Barbering 的剪裁图集](https://adamrichardbarbering.co.uk/gallery) 和 [Fønnesbek 的后梳造型](https://fonnesbekhair.dk/blog/langt-haar-til-maend-og-hvorfor-det-kan-vaere-fantastisk/)。
 
@@ -46,9 +46,9 @@
 ## 新增款式后如何检查
 
 1. 在 `src/catalog.js` 添加稳定的编号与名称，在 `src/wardrobe.js` 填分组。男性和女性的同名编号分别计入衣柜。
-2. 在 `src/barber.js` 或 `src/layers.js` 绘制发束引导线。坐标以双眼高度为零点，单位为毫米。沿用耳前碎发、后颈、发际线和内层遮挡。超过肩部的发型还要启用衣领避让。
+2. 男款在 [barber.js](../src/barber.js) 登记，独立剪裁可放在 [cuts](../src/cuts) 目录。以 [三七侧分](../src/cuts/sidePart.js) 为例，`shape` 按左右两侧生成发束，可复用两鬓、内层和过渡发束。`shape.rim` 在耳廓定位后微调轮廓。女款从 [layers.js](../src/layers.js) 接入。引导线坐标以双眼高度为零点，单位为毫米。超过肩部的发型还要启用衣领避让。
    在 `grooms.js` 用 `sideburn` 标记耳前小束，`barber.js` 的 `behindEar` 标记耳后小束。[earContour.js](../src/earContour.js) 按左右耳的 `_MH` 顶点追踪耳廓，给发束分配跟随位置。披发可用 `tuck` 指定挂耳的一侧，扎发用 `up` 标记。调整头宽、耳朵大小和朝向后，检查两边的鬓角、耳轮上缘和耳后发根。
 
    [parting.js](../src/parting.js) 调整额前分缝和发束走向。齐刘海沿用原有轮廓。男款的 `nape` 控制后颈长度，[nape.js](../src/nape.js) 让耳后斜线接入后颈中央，束发则单独向发结收拢。
 3. 在本表填写名称、细节和参考链接。运行 `npm.cmd run dev`，用浏览器打开 `/tools/hairbook.html` 生成离线图鉴。用默认和极限耳型检查左右两侧，再看后颈、分线、发旋、耳饰和衣领。用 `/tools/thumbs.html` 重做衣柜缩略图。
-4. 运行 `npm.cmd test`。测试会检查[耳廓定位与低细节发束覆盖](../tests/ears.js)、[额前分缝、左右后颈斜度和镜头范围](../tests/details.js)，也会检查发量滑杆和装饰挂点。数值可发现覆盖缺口，造型是否自然还要转动角色检查。
+4. 运行 `npm.cmd test`。除了[耳廓定位与远景覆盖](../tests/ears.js)，还会检查[发际线、额角、左右后颈、镜头范围和发结](../tests/details.js)。三七侧分按八段测量短侧发顶，另从正面检查眉上长短差和露额的弧度。最后转动角色，检查发丝的侧面过渡是否自然。

@@ -18,7 +18,8 @@ function frame(a,side,arm){
   const up=start.clone().sub(pivot).normalize(), down=pivot.clone().sub(end).normalize()
   const axis=up.clone().add(down).normalize()
   const cross=new Vector3().crossVectors(new Vector3(0,0,1),axis).normalize()
-  return {pivot,up,down,axis,cross,length:pivot.distanceTo(end)}
+  return {pivot,up,down,axis,cross,length:pivot.distanceTo(end),
+    front:new Vector3(0,0,1),across:new Vector3(),around:new Vector3()}
 }
 
 // Never pull a shirt tail into the hip joint. In a deep squat the left hip
@@ -77,7 +78,7 @@ function blendSeat(a,mesh,hip,indices){
 // the outer vertex then overtakes the inner one and inverts the triangle.
 // Work across a band around the joint and fade before the free underarm
 // edges so separate sleeves stay independent of the body.
-function blendArmholes(a,g,indices,cropped,narrow){
+function blendArmholes(a,g,indices,cropped,narrow,short){
   const {position:p,skinIndex:ids,skinWeight:w}=g.attributes
   const bones=a.avatar.bones,ix=k=>bones.indexOf(a.bones[k])
   const left=ix('LeftArm'),right=ix('RightArm')
@@ -85,6 +86,8 @@ function blendArmholes(a,g,indices,cropped,narrow){
   const spine=ix('Spine2')
   const chest=ix('Spine1')
   const joints=[a.rest.RightArm.point,a.rest.LeftArm.point]
+  const axes=short&&joints.map((p,i)=>joint(a,i?1:-1,'ForeArm').clone().sub(p).normalize())
+  const local=new Vector3()
   const build=(a.config.build||0)*(a.male?.016:.012)
   for(const i of indices){
     const x=p.getX(i),side=+(x>0),pivot=joints[side]
@@ -97,7 +100,7 @@ function blendArmholes(a,g,indices,cropped,narrow){
     const inside=cropped?(1-s(y,-.134,-.040))*dart:0
     const delta=reach-inside*.049
     const start=cropped?s(y,-.155,-.092):s(y,-.177,-.113)
-    const mix=(1-s(Math.abs(delta),.05,.097))*start*(1-s(y,-.022,.05))
+    let mix=(1-s(Math.abs(delta),.05,.097))*start*(1-s(y,-.022,.05))
     if(!mix)continue
     const arm=side?left:right,shoulder=shoulders[side]
     let l=0,h=0,t=0,f=0
@@ -109,6 +112,14 @@ function blendArmholes(a,g,indices,cropped,narrow){
       if(q===chest)f+=r
     }
     if(l+h+t+f<.96)continue
+    if(short){
+      // The inner short-sleeve edge can sit level with the armhole in
+      // bind pose. Keep the original arm weights there. Blending it into
+      // the chest makes the cuff collapse when the arm comes down.
+      const along=local.fromBufferAttribute(p,i).sub(pivot).dot(axes[side])
+      mix*=1-s(along,.026,.081)*s(l,.35,.85)
+      if(!mix)continue
+    }
     const turn=s(delta,-.089,.096)
     const pad=(1-turn)*lerp(cropped?.038:.31,.71,s(y,cropped?-.126:-.132,.021))
     const rib=(1-turn-pad)*(cropped?lerp(.44,1,s(y,-.133,-.03)):s(y,-.166,-.028))
@@ -139,13 +150,19 @@ function prepare(a,mesh,top){
     // A fitted jacket's side dart ends just below the armpit. Lift the
     // transition there without pulling the inside sleeve into the dart.
     const narrow=!a.male&&outer
-    blendArmholes(a,g,indices,cut.layer==='short'||narrow,narrow)
+    blendArmholes(a,g,indices,cut.layer==='short'||narrow,narrow,cut.shortSleeve)
   }
   const cloth=g.attributes.clothFrame||new BufferAttribute(new Float32Array(p.count*4),4)
   const origin=g.attributes.clothOrigin||p.clone()
   if(!g.attributes.clothFrame){
     g.setAttribute('clothFrame',cloth)
     g.setAttribute('clothOrigin',origin)
+  }
+  let sleeve
+  if(cut.sleevePanel){
+    sleeve=g.attributes.sleevePanel||new BufferAttribute(new Float32Array(p.count*3),3)
+    if(!g.attributes.sleevePanel)g.setAttribute('sleevePanel',sleeve)
+    sleeve.needsUpdate=true
   }
   const rows=[]
   const vec=new Vector3(),off=new Vector3(),bendAxis=new Vector3()
@@ -185,6 +202,15 @@ function prepare(a,mesh,top){
       const gap=core*edge*band*cuff*(bodyEase*.001*droop+roll)
       vec.x+=gap*x/radius
       vec.z+=gap*(z-.027)/radius
+      // A raised collar needs room for the base of the neck and the
+      // shoulder blades even where the ordinary torso allowance ends.
+      // Apply this before binding the folded band and its seam.
+      if(cut.collar){
+        const upper=s(y,neck-.099,neck-.025)*(1-s(u,.058,.129))
+        const back=s(.012-z,.006,.034)
+        const front=s(z,.046,.073)
+        vec.z+=upper*(front*.0032-back*.0096)
+      }
       if(cut.finish==='varsity'){
         const armhole=u+.042*(1.46-y)+.095*Math.abs(z-.02)-.190
         vec.addScaledVector(off,.0041*bell(armhole/.007)*s(y,1.20,1.26)/r)
@@ -202,8 +228,13 @@ function prepare(a,mesh,top){
       foldLeg(a,vec,cloth,i,cut)
     }else if(arm>0){
       let free=arm*s(along+f.length,top?.009:.047,top?.090:.158)
-      if(top)free*=1-s(along,.154,.256)
-      else{
+      if(top){
+        free*=1-s(along,.154,.256)
+        if(cut.shortSleeve){
+          const inner=s(u-Math.abs(joint(a,side,'Arm').x),.001,.036)
+          free=Math.max(free,inner*(1-s(r,.056,.075))*s(along,.018,.058)*(1-s(along,.144,.199)))
+        }
+      }else{
         // Keep the bespoke belt, sitting surface and exact shoe interface.
         free*=1-s(h,-.309,-.156)
         if(contact.has(i))free=0
@@ -216,6 +247,21 @@ function prepare(a,mesh,top){
       const buckling=.35*bell((t+.108)/.028)-.13*bell((t+.069)/.023)
         +.26*bell((t-.035)/.033)+.22*bell((t+.185)/.031)
       vec.addScaledVector(off,free*limbEase*.001*(.91+buckling)/r)
+    }
+    // Apply local girths after grading the pattern. Otherwise cutLeg
+    // restores its stock width and a thickened knee can outgrow the cloth.
+    if(!top)a.fitLeg?.(vec,cut)
+    // Sleeve stripes have their own cross section. The old frame follows
+    // the fold bisector, which drifts at the bend. Use an orthonormal
+    // frame after sleeve ease, with positive X pointing out on both arms.
+    if(sleeve){
+      off.subVectors(vec,f.pivot)
+      const up=off.dot(f.down)
+      const h=off.dot(f.axis)
+      bendAxis.lerpVectors(f.down,f.up,s(h,-.08,.082)).normalize()
+      const across=f.across.crossVectors(f.front,bendAxis).normalize()
+      const around=f.around.crossVectors(bendAxis,across)
+      sleeve.setXYZ(i,up,-side*off.dot(across),off.dot(around))
     }
     p.setXYZ(i,vec.x,vec.y,vec.z)
     if(outer&&y<hip+.308&&u<.265){
@@ -240,6 +286,48 @@ function prepare(a,mesh,top){
   return {p,g,linen,rows,mesh}
 }
 
+// Work from the sewn openings rather than a global height. The arm
+// rotates about the shoulder, so only the length inside the sleeve
+// should be inset. The taper vanishes before the visible cuff edge.
+function fitSleeves(actor,cloth){
+  const body=actor.root.getObjectByName('body').geometry
+  const p=body.attributes.position,q=cloth.attributes.position
+  const hidden=new Uint8Array(p.count)
+  const v=new Vector3(),offset=new Vector3()
+  for(const {neck,hem,row} of cloth.userData.openings){
+    if(neck||hem)continue
+    const side=Math.sign(q.getX(row[0])),a=joint(actor,side,'Arm')
+    const axis=joint(actor,side,'ForeArm').clone().sub(a).normalize()
+    const rim=Math.min(...row.map(i=>v.fromBufferAttribute(q,i).sub(a).dot(axis)))
+    if(rim<.046)continue
+    for(let i=0;i<p.count;i++){
+      if(p.getX(i)*side<Math.abs(a.x)-.033)continue
+      v.fromBufferAttribute(p,i)
+      const h=offset.subVectors(v,a).dot(axis)
+      if(h<=0||h>=rim)continue
+      offset.addScaledVector(axis,-h)
+      const r=offset.length()
+      // The shortest point on the opening sets a conservative limit
+      // even for an angled cuff. Keep 18 mm of visible overlap inside.
+      if(h>.009&&h<rim-.018&&r<.072)hidden[i]=1
+      const w=s(h,0,.04)*(1-s(h,rim-.029,rim))*(1-s(r,.057,.084))
+      if(!w)continue
+      v.addScaledVector(offset,-.30*w)
+      p.setXYZ(i,v.x,v.y,v.z)
+    }
+  }
+  // Cull only triangles whose three corners are inside the sleeve.
+  // The visible strip near the cuff uses the tapered inset above.
+  const ix=body.index.array,kept=[]
+  for(let i=0;i<ix.length;i+=3){
+    const a=ix[i],b=ix[i+1],c=ix[i+2]
+    if(hidden[a]&&hidden[b]&&hidden[c])continue
+    kept.push(a,b,c)
+  }
+  body.setIndex(kept)
+  p.needsUpdate=true
+}
+
 export function tailor(a,garment,bottom){
   const lower=lowerCut(a.config)
   if(legCut(lower)){
@@ -256,6 +344,7 @@ export function tailor(a,garment,bottom){
   else if(upper.cut==='blouse')subdivide(a,garment,.022,2)
   a.fabric=[prepare(a,garment,true),prepare(a,bottom,false)]
   finishEdges(a,garment)
+  if(upper.shortSleeve)fitSleeves(a,garment.geometry)
   a.lap=null
   a.contactCache=new Map()
   a.gathered=false

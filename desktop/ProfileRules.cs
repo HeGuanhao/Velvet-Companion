@@ -95,6 +95,7 @@ internal sealed class GameRules : InputFields {
     public string[] eyes {get;set;}
     public double rotationLimit {get;set;}
     public Dictionary<string,double> detail {get;set;}
+    public Dictionary<string,double> bodyMinimum {get;set;}
     public Dictionary<string,string> poses {get;set;}
 
     internal static GameRules Load() {
@@ -167,7 +168,11 @@ internal sealed class GameRules : InputFields {
                 if(s.StartsWith("#"))result[k]=Color(Field(data,k),s);
             }else if(pair.Value is ValueType) {
                 if(k=="hairMode")result[k]=Math.Max(0,Math.Min(2,Int(Field(data,k),1)));
-                else result[k]=Number(Field(data,k),k=="hairMix"?0:Convert.ToDouble(pair.Value),k=="build"||k=="waistFit"?-1:0,1);
+                else {
+                    double min;
+                    bodyMinimum.TryGetValue(k,out min);
+                    result[k]=Number(Field(data,k),k=="hairMix"||k=="lowerShadowAmount"?0:Convert.ToDouble(pair.Value),min,1);
+                }
             }
         }
         if(eyes.Contains(Text(data,"eyes")))result["eyes"]=Text(data,"eyes");
@@ -176,6 +181,7 @@ internal sealed class GameRules : InputFields {
         if(new[]{"signature","stud","drop"}.Contains(Text(data,"earStyle")))result["earStyle"]=Text(data,"earStyle");
         if(new[]{"signature","plain","coin"}.Contains(Text(data,"chainStyle")))result["chainStyle"]=Text(data,"chainStyle");
         var face=new Row((Row)basis["detail"]);
+        if(Field(Field(data,"detail"),"jawLine")==null)face["jawLine"]=0.0;
         foreach(var entry in detail) {
             var v=Field(Field(data,"detail"),entry.Key);
             if(v!=null)face[entry.Key]=Number(v,0,-entry.Value,entry.Value);

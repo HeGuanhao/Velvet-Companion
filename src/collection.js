@@ -72,9 +72,12 @@ const racing=male=>`
   float down=neckY-y;
   float yoke=down-.073+.42*ax-.835*pow(ax,2.);
   float accent=(1.-smoothstep(.023,.025,abs(yoke)))*(1.-smoothstep(.21,.27,ax));
-  float outside=frameCloth.z+frameCloth.y*.38;
-  float stripe=(1.-smoothstep(.023,.026,abs(outside-.004)))*arm;
-  float stripe2=ridgeAt(abs(outside-.004)-.032,.0025)*arm;
+  // A single mirrored insert on the outer arm. Normalize for taper so
+  // the piping keeps its place from the shoulder to the narrow cuff.
+  vec2 radial=sleeveCoord.yz/max(.001,length(sleeveCoord.yz));
+  float outer=dot(radial,vec2(.9165,.4));
+  float stripe=smoothstep(.803,.84,outer)*arm;
+  float stripe2=ridgeAt(outer-.764,.029)*arm;
   float cap=ridgeAt(abs(yoke)-.031,.0029)*(1.-arm);
   float panel=ax-.152-.033*cos((down-.25)*15.);
   float flank=smoothstep(-.001,.001,panel)*(1.-arm)*smoothstep(.139,.195,down);
@@ -104,7 +107,11 @@ const cardi=`
   float neckRoll=1.484+.014*smoothstep(.024,.106,ax)-.037*shoulder;
   float stand=smoothstep(-.001,.0011,y-neckRoll);
   float collar=stand*(1.-smoothstep(.082,.085,ax));
-  float wrist=1.-smoothstep(.025,.03,rimGap.y);
+  // One straight, constant-width band normal to each forearm.
+  // Grade the reference plane for the bend in the source sleeve.
+  // Both edges use the same plane, independent of folds or the open seam.
+  float crossBand=abs(sleeveCoord.x+.505*sleeveCoord.z+.093);
+  float wrist=(1.-smoothstep(.0165,.018,crossBand))*arm;
   float shirt=max(max(inset,collar),wrist);
   float lapel=1.-smoothstep(.023,.026,abs(roll-.012));
   float edge=mix(1.-smoothstep(.017,.02,ax),lapel,smoothstep(1.243,1.270,y))*front;

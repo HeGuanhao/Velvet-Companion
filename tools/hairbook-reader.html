@@ -21,7 +21,7 @@ figure{margin:0;position:sticky;top:16px}
 #canvas{display:block;width:100%;max-height:calc(100vh - 287px);min-height:340px;aspect-ratio:472/560;object-fit:contain;border-radius:24px;user-select:none;touch-action:pan-y;cursor:ew-resize}
 #canvas.near{object-fit:cover;object-position:center 48%}
 #canvas.near+em{background:#fffbf1eb;border-radius:14px;padding:4px 11px;top:14px;left:14px}
-em{position:absolute;left:24px;top:22px;letter-spacing:1.3px;font:italic 15px Georgia;color:#69454c}
+em{position:absolute;left:16px;top:14px;letter-spacing:.6px;font-size:13px;font-weight:500;font-style:normal;color:#69454c;background:#fffbf1e0;border-radius:16px;padding:4px 11px;pointer-events:none}
 button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
 button:hover,a:hover{color:var(--red)}
 :focus-visible{outline:3px solid var(--red);outline-offset:1px}
@@ -73,7 +73,7 @@ footer button{padding:5px;color:var(--red)}
  #sizes button{padding:8px 12px}
  .tools button{font-size:12px}
  #styles{grid-template-columns:repeat(4,1fr);gap:7px}
- #styles button{font-size:11px}
+ #styles button{font-size:11px;white-space:nowrap}
  #detail{margin-bottom:14px}
  .lead small{display:none}
  h1{margin-top:0}
@@ -82,10 +82,42 @@ footer button{padding:5px;color:var(--red)}
  header strong{letter-spacing:1px;font-size:12px;white-space:nowrap}
  header span{font-size:9px;letter-spacing:.6px}
 }
+[hidden]{display:none!important}
+#all{flex-shrink:0;padding:8px 16px;border:1px solid #b88c98;border-radius:25px;color:var(--red);font-size:13px}
+#all[aria-pressed=true]{background:#422c32;border-color:#422c32;color:white}
+#overview{width:min(1180px,94%);margin:0 auto 36px}
+#overview nav{position:sticky;top:0;z-index:1;background:#f8f5f1f7;display:flex;align-items:center;gap:7px;padding:14px 0}
+#overview nav span{margin-left:auto;color:var(--muted);font-size:13px}
+#overview nav button{padding:8px 20px;border-radius:22px;border:1px solid var(--line);font-size:14px}
+#overview article{margin:4px auto 24px;scroll-margin-top:75px;border-radius:19px;overflow:hidden;border:1px solid var(--line)}
+#overview h2{font-size:18px;padding:14px 18px;display:flex;align-items:center;margin:0;gap:12px;background:#fffaf6}
+#overview h2 span{color:var(--red);font:italic 21px Georgia,'Songti SC',serif}
+#overview h2 small{margin-left:auto;font-size:13px;color:var(--muted);font-weight:400}
+#overview article div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+#overview article button{padding:0;position:relative;overflow:hidden;outline-offset:-4px}
+#overview article button span{position:absolute;left:10px;bottom:10px;border-radius:14px;color:#613145;background:#fffcf7df;font-size:12px;padding:3px 10px}
+#overview article img{display:block;width:100%;aspect-ratio:472/560}
+@media(max-width:700px){
+  #overview article div{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #overview nav{padding:9px 0}
+  #overview nav span{font-size:11px}
+  #overview nav button{padding:8px 13px;font-size:12px}
+  #overview h2{font-size:15px;padding:10px;gap:8px}
+  #overview h2 span{font-size:17px}
+  #overview h2 small{font-size:11px}
+  #all{padding:6px 11px;font-size:12px}
+  #overview article button span{font-size:10px;padding:3px 7px;left:7px;bottom:6px}
+  header span{display:none}
+}
+@media(max-width:385px){#overview nav span{display:none}}
 </style>
 </head>
 <body>
-<header><b>Velvet</b><strong>绮遇 · 发型图鉴</strong><span></span></header>
+<header><b>Velvet</b><strong>绮遇 · 发型图鉴</strong><span></span><button id="all" aria-pressed="false" aria-controls="overview">四面总览</button></header>
+<section id="overview" hidden aria-label="四面总览">
+  <nav aria-label="角色总览"><span>点任意照片查看九个角度</span></nav>
+  <div id="cards"></div>
+</section>
 <main>
 <figure>
   <img id="canvas" draggable="false" alt="">
@@ -126,7 +158,8 @@ function group(selector,items,select,label){
     return b
   })
 }
-const styleButtons=group('#styles',shots,pick,s=>s.title)
+const label=s=>(s.i?'男 ':'女 ')+s.number
+const styleButtons=group('#styles',shots,pick,s=>(s.ref||s.number)+' '+s.title)
 const tabs=group('.tabs',names.map((n,i)=>n+'　'+shots.filter(s=>s.i===i).length+' 款').reverse(),
   i=>pick(shots.findIndex(s=>s.i===1-i)),s=>s)
 const tools=group('.tools',angles,turn,s=>s)
@@ -149,8 +182,9 @@ function pick(index){
   current=(index+shots.length)%shots.length
   const s=shots[current]
   $('h1').textContent=s.title
-  $('small').textContent=s.name+'   /   '+String(current+1).padStart(2,'0')
+  $('.lead small').textContent=s.name+'   /   '+label(s)
   $('#detail').textContent=s.detail
+  credit.textContent=(s.ref?s.ref+' ':'')+'造型参考 ↗'
   credit.hidden=!s.url
   credit.href=s.url
   styleButtons.forEach((b,i)=>{
@@ -179,7 +213,7 @@ function turn(n){
   const whole=side&&ear!==1?side[ear/2]:s.frames[n]
   photo.src=near?s.close[n][ear]:whole
   photo.alt=s.name+'的'+s.title+'，'+angles[n]+(near?'耳周特写':'')+(side?'，耳朵大小为'+earLabels[ear]:'')
-  $('em').textContent=String(current+1).padStart(2,'0')+' / '+shots.length
+  $('em').textContent=label(s)+' · '+s.title+(s.ref?'　'+s.ref:'')
   tools.forEach((b,i)=>b.setAttribute('aria-pressed',i===angle))
 }
 function spin(n){turn((n%8+8)%8)}
@@ -195,6 +229,10 @@ photo.onpointermove=e=>{
 photo.onlostpointercapture=()=>{pointer=null}
 document.onkeydown=e=>{
   if(e.altKey||e.ctrlKey||e.metaKey)return
+  if(!overview.hidden){
+    if(e.key==='Escape')all.click()
+    return
+  }
   if(e.key==='ArrowLeft')spin(angle-1)
   else if(e.key==='ArrowRight')spin(angle+1)
   else if(e.key==='ArrowUp')pick(current-1)
@@ -204,7 +242,69 @@ document.onkeydown=e=>{
 }
 $('#prev').onclick=()=>pick(current-1)
 $('#next').onclick=()=>pick(current+1)
-pick(0)
+// Reuse the same captured frames here and in the viewer. Only the
+// visible character's cards are created, even on a phone with little RAM.
+const all=$('#all'),overview=$('#overview'),cards=$('#cards')
+const overviewTabs=group('#overview nav',[1,0],k=>showAll(1-k),i=>names[i]+' · '+shots.filter(s=>s.i===i).length)
+$('#overview nav').append($('#overview nav span'))
+function showOne(i,n){
+  overview.hidden=true
+  $('main').hidden=false
+  all.setAttribute('aria-pressed',false)
+  all.textContent='四面总览'
+  ear=1
+  near=false
+  angle=n
+  pick(i)
+  window.scrollTo(0,0)
+  all.focus({preventScroll:true})
+}
+function showAll(gender,focus){
+  $('main').hidden=true
+  overview.hidden=false
+  all.setAttribute('aria-pressed',true)
+  all.textContent='单款细看'
+  overviewTabs.forEach((b,k)=>b.setAttribute('aria-pressed',k===1-gender))
+  cards.replaceChildren()
+  let selected
+  shots.forEach((s,i)=>{
+    if(s.i!==gender)return
+    const card=document.createElement('article'),heading=document.createElement('h2')
+    const number=document.createElement('span'),note=document.createElement('small')
+    number.textContent=(s.i?'男 ':'女 ')+(s.ref||s.number)
+    note.textContent=s.name+'  /  '+s.number
+    heading.append(number,s.title,note)
+    const row=document.createElement('div')
+    for(const n of [0,1,2,4]){
+      const item=document.createElement('button'),tag=document.createElement('span'),img=new Image()
+      tag.textContent=['正面','右前 45°','右侧 90°','','背面'][n]
+      img.alt=number.textContent+' '+s.title
+      img.loading='lazy'
+      img.src=s.frames[n]
+      item.append(img,tag)
+      item.onclick=()=>showOne(i,n)
+      row.append(item)
+    }
+    card.append(heading,row)
+    cards.append(card)
+    if(i===focus)selected=card
+  })
+  if(selected)selected.scrollIntoView({block:'start'})
+  else window.scrollTo(0,0)
+}
+all.onclick=()=>{
+  if(overview.hidden)showAll(shots[current].i,current)
+  else{
+    const gender=overviewTabs[0].getAttribute('aria-pressed')==='true'?1:0
+    showOne(shots[current].i===gender?current:shots.findIndex(s=>s.i===gender),angle)
+  }
+}
+// Open a named cut or a full set, e.g. #m04, #f08-6 or #all-f.
+const [code,view]=location.hash.slice(1).split('-')
+const initial=shots.findIndex(s=>code===(s.i?'m':'f')+s.number)
+if(/^[0-8]$/.test(view))angle=Number(view)
+pick(initial<0?0:initial)
+if(code==='all'||!code)showAll(!code||view==='f'?0:1)
 </script>
 </body>
 </html>

@@ -18,8 +18,8 @@ export function checkEarContours(actor){
 
   const sideMask=u.earBox.value.map(box=>box.w>0)
   if(actor.male||style==='flow_tail')assert.deepEqual(sideMask,[false,false])
-  if(style==='flow_glam')assert.deepEqual(sideMask,[true,true])
-  if(style==='long01')assert.deepEqual(sideMask,[true,false])
+  if(['long01','flow_glam','culturalibre_hair_01'].includes(style))assert.deepEqual(sideMask,[true,true])
+  if(style==='bob02')assert.deepEqual(sideMask,[false,true])
 
   for(const side of [0,1]){
     const label=style+' side '+side
@@ -50,6 +50,13 @@ export function checkEarContours(actor){
       bands[k]++
       const move=fit[offset-1+k].clone().lerp(fit[offset+k],s-k)
       const base=(guide%512)*3*width+Math.floor(guide/512)*(steps+2)
+      // The front lower layer must blend into the point of the
+      // sideburn. Two separate long tips used to show up head-on.
+      if(actor.male&&s<=1){
+        const last=(base+steps)*4
+        assert(data[last+1]>-32,'second sideburn from ear rim '+label)
+        if(data[last+1]<-20)assert(Math.abs(data[last])<75,'split sideburn '+label)
+      }
       for(let q=Math.ceil(steps*.74);q<=steps;q++){
         const n=(base+q)*4
         if(Math.abs(data[n+1]+move.y-top.y)>4||Math.abs(data[n+2]+move.z-top.z)>6)continue

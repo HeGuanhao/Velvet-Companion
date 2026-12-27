@@ -36,7 +36,9 @@ export function facePanel(c,part,{btn,chosen,colors,irisOptions,title}){
     const kits=makeupPresets.map(([name],i)=>btn('makeup:'+i,name,'套用'+name)).join('')
     html+=title('妆容预设')+'<div class="palettes kits">'+kits+'</div>'
     for(const [key,label,palette] of cosmetics){
-      html+=title(label)+colors(key+'Color',palette,c[key+'Color'])+
+      const heading=key==='shadow'?'<h2 class="heading">'+label+
+        btn('view:eyes','眼部特写')+'</h2>':title(label)
+      html+=heading+colors(key+'Color',palette,c[key+'Color'])+
         ratio(key+'Amount',label+'浓度',c[key+'Amount'])
     }
   }

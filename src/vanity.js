@@ -9,24 +9,28 @@ export const browTints=['#1c1719','#382723','#53372c','#68493e','#795b46','#a177
 export const cosmetics=[
   ['lip','唇色',['#a83f4f','#c25857','#ab5c57','#ae3c41','#90354b','#bc5a75','#8d3c37','#c7786d']],
   ['blush','腮红',['#e18686','#ed997a','#dc7f87','#e59a9b','#bf6572','#edabb2','#b77567','#c98392']],
-  ['shadow','眼影',['#865047','#a46d61','#884b64','#a76d72','#6e4647','#714d62','#a37d5a','#545165']]
+  ['shadow','上眼影',['#865047','#a46d61','#884b64','#a76d72','#6e4647','#714d62','#a37d5a','#545165']],
+  ['lowerShadow','下眼影',['#996854','#af7374','#cf8d7c','#995370','#86596a','#88514c','#b28b68','#756478']]
 ]
 export const hairModes=['混色','挑染','渐变']
+// One strength and tint per zone. A colourless preset clears the
+// strengths but keeps the current swatches for the next manual edit.
 export const makeupPresets=[
-  ['裸妆',0,0,0],
-  ['玫瑰茶',.68,.37,.49,'#ac4958','#dc7f87','#865047'],
-  ['杏桃',.51,.34,.36,'#c7786d','#ed997a','#a37d5a'],
-  ['冷莓',.69,.32,.57,'#90354b','#c98392','#714d62'],
-  ['暖棕',.36,.19,.34,'#ab5c57','#b77567','#6e4647']
+  ['裸妆',{}],
+  ['玫瑰茶',{lip:[.68,'#ac4958'],blush:[.37,'#dc7f87'],shadow:[.49,'#865047'],lowerShadow:[.26,'#af7374']}],
+  ['杏桃',{lip:[.51,'#c7786d'],blush:[.34,'#ed997a'],shadow:[.36,'#a37d5a'],lowerShadow:[.21,'#cf8d7c']}],
+  ['冷莓',{lip:[.69,'#90354b'],blush:[.32,'#c98392'],shadow:[.57,'#714d62'],lowerShadow:[.32,'#995370']}],
+  ['暖棕',{lip:[.36,'#ab5c57'],blush:[.19,'#b77567'],shadow:[.34,'#6e4647'],lowerShadow:[.18,'#996854']}]
 ]
 export const clampRatio=value=>Number.isFinite(value)?MathUtils.clamp(value,0,1):0
 export function applyMakeup(look,index){
   const kit=makeupPresets[index]
   if(!kit)return
-  cosmetics.forEach(([key],i)=>{
-    look[key+'Amount']=kit[i+1]
-    if(kit[i+4])look[key+'Color']=kit[i+4]
-  })
+  for(const [key] of cosmetics){
+    const [amount=0,color]=kit[1][key]||[]
+    look[key+'Amount']=amount
+    if(color)look[key+'Color']=color
+  }
 }
 export function hairTint(look){
   const weight=clampRatio(look.hairMix)

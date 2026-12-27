@@ -261,28 +261,123 @@ const previousSegments=[
   {short04:415968,flow_mid:574944,flow_crop:605664,flow_37:556608,flow_back:479136,
     culturalibre_hair_02:159456,short01:159456,short02:129888,short03:152064,ponytail01:96192}
 ]
+// Both versions share a curved over-ear layer. Only the middle part
+// opens all the way down to the brow. Read the final packed paths.
+function checkCurtains(style,{data,width,height},steps,part){
+  const lobes=[0,0],sides=[0,0],fines=[0,0],arches=[0,0]
+  const thin=[0,0],tips=[0,0]
+  for(let row=0;row<height;row+=3)for(let col=0;col<width;col+=steps+2){
+    const first=4*(row*width+col),tip=first+4*steps
+    if(!data[tip+3]||data[tip+1]>3)continue
+    const side=+(data[tip]>0),x=i=>Math.abs(data[i]),z=i=>data[i+2]
+    function nearest(target){
+      let hit=first
+      for(let i=first+4;i<=tip;i+=4)
+        if(Math.abs(data[i+1]-target)<Math.abs(data[hit+1]-target))hit=i
+      return hit
+    }
+    const top=nearest(67),peak=nearest(38),brow=nearest(10)
+    if(z(peak)<-77&&z(peak)>-135&&x(peak)>86&&x(brow)>72&&x(top)>70&&
+      x(peak)>x(brow)+3&&z(brow)>z(peak)+6&&z(top)>z(peak)+2)arches[side]++
+    if(z(tip)<-70)continue
+    if(x(tip)<44&&z(tip)>2&&z(peak)>5){
+      tips[side]++
+      if(data[tip+3]<.32&&data[peak+3]<1.15&&z(brow)>3&&z(tip)<z(peak)-4)thin[side]++
+    }
+    if(x(tip)<54&&z(tip)>3&&z(peak)>6){
+      if(x(peak)<11&&data[peak+3]<.3&&x(tip)<x(peak)&&x(peak)>x(top))fines[side]++
+      if(x(peak)>x(top)+2&&x(peak)>x(brow)+2&&x(tip)<x(brow))lobes[side]++
+    }else if(z(tip)<1&&x(tip)>48&&x(peak)>64){
+      if(x(peak)>x(brow)+1&&z(brow)>z(peak)+3)sides[side]++
+      assert(x(tip)<82,style+' tip flaring out')
+    }
+  }
+  assert(arches.every(n=>n>=48),style+' missing forward turn over ear')
+  assert(sides.every(n=>n>=180),style+' temple ends should turn forward')
+  if(style==='flow_crop'){
+    assert(part.every(y=>y<21),'flow_crop gap above the brow')
+    assert(tips.every((n,k)=>n>=28&&n<=95&&thin[k]>.72*n),'flow_crop fringe too thick or sparse')
+    return
+  }
+  assert(fines.every(n=>n>0&&n<9),'flow_mid missing or overly thick part wisps')
+  assert(lobes.every(n=>n>=85),'flow_mid C curve or brow length')
+  // The intentional opening narrows towards the root. Keep its edges
+  // clear of back-facing tufts and reject a high or off-centre part.
+  for(const sign of [-1,1]){
+    const [centre,inner,outer]=[0,1,2].map(d=>part[10+sign*d])
+    assert(centre>=55&&centre<=72&&inner<centre&&outer<inner&&outer>=32&&outer<=55,
+      'flow_mid uneven part or stray hair in opening')
+  }
+  assert(part.every((y,k)=>Math.abs(k-10)<3||y<=45),'flow_mid lifted brow fringe')
+}
+
 // Check the final texture, in eye-relative millimetres, so an accidental
 // change to packing or curve sampling cannot quietly trim one side.
 function checkHairline(style,male,{data,width,height},steps){
   const temples=[new Set(),new Set()],nape=new Set(),extent=[0,0,0,0,0]
   const short=male&&style!=='ponytail01'
+  const curtain=male&&(style==='flow_mid'||style==='flow_crop')
+  const ridge=new Float32Array(17),roots=new Uint16Array(10)
   const slope=[new Float32Array(12),new Float32Array(12)]
+  const brow=[new Set(),new Set()],bridge=[new Set(),new Set()]
+  const forelock=new Float32Array(17).fill(Infinity),bank=new Float32Array(8)
+  let knot=0,tail=0
   // Lowest visible guides across the hairline. Limit the width to the
   // forehead so a single fringe by the temple cannot fill in the part.
   const part=new Float32Array(21).fill(Infinity)
+  const wisps=[new Set(),new Set()],corners=[new Set(),new Set()]
+  let core=0,loose=0
   for(let row=0;row<height;row+=3){
     for(let col=0;col<width;col+=steps+2){
       const id=row*width+col
       for(let l=0;l<=steps;l++){
         const j=(id+l)*4,x=data[j],y=data[j+1],z=data[j+2]
         if(!data[j+3])continue
+        if(male){
+          const side=+(x>0),ax=Math.abs(x),r=data[j+3]
+          if(ax>10&&ax<42&&z>2&&y>-9&&y<12&&r>.3)brow[side].add(id)
+          if(ax>64&&ax<79&&z< -32&&z> -65&&y<1&&y> -11)bridge[side].add(id)
+          if(style==='flow_37'){
+            // Sample the narrower side of the part front to back. Only
+            // the substantial guides count towards the silhouette.
+            if(x>=29&&x<54&&z< -17&&z> -129&&r>1.1){
+              const k=Math.floor((-z-17)/14)
+              bank[k]=Math.max(bank[k],y)
+            }
+            if(x>=-30&&x<38&&z>1&&r>.5&&y>24){
+              const k=Math.floor((x+30)/4)
+              forelock[k]=Math.min(forelock[k],y)
+            }
+          }
+          if(style==='ponytail01'&&ax<18&&z< -230){
+            knot++
+            tail=Math.max(tail,-y)
+          }
+        }
+        if(male&&(style==='short04'||curtain)){
+          if(style==='flow_crop'&&z<-24&&z>-50&&Math.abs(x)<25&&data[j+3]>.83){
+            const k=8+Math.round(x/3)
+            ridge[k]=Math.max(ridge[k],y)
+          }
+          // Count short roots seated behind the fringe separately. The
+          // brow-length guides alone can hide a receding hairline.
+          if(style==='flow_crop'&&l===steps&&Math.abs(x)<40&&y>34&&y<53&&z>-5&&z<11)
+            roots[Math.floor((x+40)/8)]++
+          const ax=Math.abs(x),r=data[j+3]
+          if(ax>10&&ax<51&&y>10&&y<17&&z>4&&r<.48)wisps[+(x>0)].add(id)
+          if(ax>60&&ax<82&&z< -20&&z> -61&&Math.abs(y)<8)corners[+(x>0)].add(id)
+          if(r>1.75)core=Math.max(core,y)
+          if(r<.6)loose=Math.max(loose,y)
+        }
         if(short&&z< -111&&y< -10){
           const side=slope[+(x>0)]
           const a=Math.atan2((-z-111)/57,Math.abs(x)/67)
           const k=Math.min(11,Math.floor(24*a/Math.PI))
           side[k]=Math.max(side[k],-y)
         }
-        if(Math.abs(x)<31.5&&z>1&&y>10){
+        // A few separate fine hairs soften the centre without filling
+        // it. Measure the main curtain and test the wisps separately.
+        if(Math.abs(x)<31.5&&z>1&&y>10&&(style!=='flow_mid'||data[j+3]>.3)){
           const k=Math.floor((x+31.5)/3)
           part[k]=Math.min(part[k],y)
         }
@@ -295,6 +390,52 @@ function checkHairline(style,male,{data,width,height},steps){
       }
     }
   }
+  if(male){
+    if(style==='short04'||style==='flow_37')
+      assert(bridge.every(a=>a.size>=135),'gap between fringe and sideburn on '+style)
+    if(style==='flow_37'){
+      assert(bank.every((y,k)=>y>115&&(!k||Math.abs(y-bank[k-1])<8)),
+        'dip in the narrow bank of the 7/3 part')
+      assert(Math.min(bank[3],bank[4])>=Math.max(bank[0],bank[7])+3,'flat 7/3 crown')
+      // The parted fringe leaves two arcs and one lower central point.
+      // Measure away from the long side, which can cover the left corner.
+      const peak=Math.min(...forelock.slice(6,9))
+      const left=Math.max(...forelock.slice(0,6)),right=Math.max(...forelock.slice(10,15))
+      assert(peak>=35&&peak<=44&&forelock[7]<peak+3,'off-centre or missing widow’s peak')
+      assert(Math.min(left,right)>peak+5&&Math.max(left,right)<56&&Math.abs(left-right)<5,
+        '7/3 arches should rise evenly on both sides of the peak')
+      assert(forelock.slice(1,16).every(y=>y>=32&&y<=56)&&right>forelock[16]+6,
+        '7/3 exposed corner should arc down into the temple')
+    }
+    if(style==='flow_37'||style==='short03')
+      assert(brow[0].size>=60&&brow[1].size<20,'wrong fringe direction on '+style)
+    if(style==='short02')assert(brow.every(a=>a.size>50),'sparse layered fringe')
+    if(['flow_back','culturalibre_hair_02','short01'].includes(style))
+      assert(brow.every(a=>a.size<10),'loose bangs on brushed cut '+style)
+    if(style==='ponytail01')
+      assert(knot>100&&tail>65&&tail<125,'missing or overlong low knot')
+  }
+  if(style==='short04'&&male){
+    assert(wisps.every(a=>a.size>=65),'short04 fringe above brows')
+    assert(corners.every(a=>a.size>=120),'short04 missing temple transition')
+    assert(core<129&&loose>core&&loose<139,'short04 crown profile')
+  }
+  if(curtain){
+    checkCurtains(style,{data,width,height},steps,part)
+    assert(wisps.every(a=>a.size>=42),style+' missing fine brow ends')
+    assert(corners.every(a=>a.size>=240),style+' sparse temple')
+    if(style==='flow_crop'){
+      // The crown is divided a few millimetres to one side, with a
+      // continuous layer at the roots rather than an empty slot.
+      assert(roots.every(n=>n>=2),'flow_crop raised hairline under the long bangs')
+      const low=Math.min(...ridge)
+      assert(low>95&&ridge.indexOf(low)>8&&low+5<Math.min(ridge[3],ridge[16]),
+        'flow_crop missing off-centre part')
+    }
+  }
+  if(male&&(style==='short04'||curtain))
+    assert(slope.every(side=>side[11]>104&&Math.abs(side[11]-side[9])<4),
+      'short or pointed neckline on '+style)
   assert(temples.every(a=>a.size>=12),'thin temple on '+style)
   assert(nape.size>=120,'exposed rear on '+style)
   // A straight horizontal strip at -80mm would square off a barbered
@@ -312,7 +453,7 @@ function checkHairline(style,male,{data,width,height},steps){
   }else if(style!=='ponytail01')assert(extent.every(n=>n>0),'missing nape sections on '+style)
   // Cover the complete window on parted styles. A high sharp notch
   // in even one 3mm section showed up as a triangle of exposed scalp.
-  const limit=male?{short04:40,flow_mid:45,flow_37:65,short03:56}[style]:69
+  const limit=male?{short04:40,flow_37:65,short03:56}[style]:69
   if(limit)assert(part.every(y=>y<=limit),'raised part on '+style+' '+Math.max(...part))
 }
 function checkCurveSampler(){
@@ -326,6 +467,32 @@ function checkCurveSampler(){
   assert(result.every((v,i)=>v.distanceTo(reference[i])<.15))
   assert(sample([points[0],points[0],points[1]]).every(v=>Number.isFinite(v.length())))
 }
+// Each wisp crossing the seam has its own route. A front/back sign
+// would pull it off the shoulder again as soon as a top was changed.
+function checkShoulderTips(style,paths,uniforms){
+  const {data,width,height}=paths,steps=uniforms.segments.value
+  const ridge=uniforms.shoulderRidge.value
+  const zones=[[],[]]
+  for(let column=0;column<width/(steps+2);column++){
+    for(let row=0;row<height/3;row++){
+      const start=row*3*width+column*(steps+2)
+      if(!data[4*start+3]||data[4*(start+width)+3]!==0)continue
+      const tip=(start+steps)*4
+      assert(data[tip+1]<-116,style+' floating shoulder tip')
+      zones[+(data[tip]>0)].push(data[tip+2])
+    }
+  }
+  if(!['long01','culturalibre_hair_01','flow_half'].includes(style)){
+    assert(zones.every(z=>!z.length),style+' unexpected shoulder tip')
+    return
+  }
+  assert(ridge.every(y=>y< -80&&y> -205),style+' shoulder profile')
+  for(const z of zones){
+    assert(z.length>=10,style+' missing shoulder guides')
+    assert(Math.max(...z)-Math.min(...z)>40,style+' narrow shoulder guides')
+  }
+}
+
 export async function checkGroom(actor,i){
   checkCurveSampler()
   const signatures=new Set()
@@ -361,6 +528,7 @@ export async function checkGroom(actor,i){
     const u=material.uniforms,paths=u.paths.value.image
     assert(paths.height<=2048&&paths.width<=2048)
     checkHairline(style,i,paths,u.segments.value)
+    if(!i)checkShoulderTips(style,paths,u)
     checkEarContours(actor)
     const body=actor.root.getObjectByName('body').material.userData
     assert(body.hairDensity.value.image.data.some(x=>x>0))

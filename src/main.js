@@ -12,7 +12,7 @@ import { file } from './assets.js'
 import { shapes } from './fit.js'
 import { poses,gestures } from './poses.js'
 import { presets, names } from './looks.js'
-import { hair, tops, bottoms, shoes, eyePalette, eyeTone, paints } from './catalog.js'
+import { hair, tops, bottoms, shoes, eyePalette, eyeTone, paints, bodySliders, bodyMinimum } from './catalog.js'
 import {faceChoice,sculptFace} from './faces.js'
 import {applyMakeup,tintFields,retouch,hairTint} from './vanity.js'
 import {facePanel,hairPanel,resetPanel} from './vanity-panel.js'
@@ -206,9 +206,12 @@ function options(){
   }else if(tab===6){
     const idx=shapes.findIndex(s=>s.build===c.build&&s.waist===c.waistFit)
     html=title('体型预设')+sub(shapes.filter(available).map(s=>s.name),idx,'shape')+title('体态微调')
-    html+='<div class="sliders">'+[['build','胖瘦',c.build],['waistFit','腰围',c.waistFit],...(active?[['taper','倒三角',c.taper??.76]]:[]),['earSize','耳朵大小',c.detail.earSize]].map(([key,name,val])=>
-      '<label><span>'+name+'</span><input aria-label="'+name+'" type="range" '+(key==='earSize'?'data-detail="earSize"':'data-build="'+key+'"')+' min="'+(key==='taper'?0:-100)+'" max="100" value="'+Math.round(val*100)+'"><output>'+Math.round(val*100)+'</output></label>').join('')+'</div>'
-    html+=btn('inspect',icon(ScanFace)+'查看耳饰与面部')
+    html+='<div class="sliders">'+bodySliders.filter(([key])=>key in c).map(([key,name])=>{
+      const value=Math.round(100*c[key])
+      return '<label><span>'+name+'</span><input aria-label="'+name+'" type="range" data-build="'+key+
+        '" min="'+100*bodyMinimum[key]+'" max="100" value="'+value+'"><output>'+value+'</output></label>'
+    }).join('')+'</div>'
+    html+=btn('resetBody',icon(RotateCcw)+'还原体型','仅还原体型，保留五官与穿搭')
   }else if(tab===7){
     html=title('定格姿势')+'<div class="posegrid">'+poses.filter(available).map(q=>btn('pose:'+q.id,q.name,'',chosen(q.id===c.pose))).join('')+'</div>'
     html+=title('互动动作')+'<div class="posegrid">'+gestures.map(q=>btn('gesture:'+q.id,icon(Play)+q.name)).join('')+'</div>'
@@ -396,7 +399,13 @@ document.addEventListener('click',async e=>{
     update(active)
     return options()
   }
-  if(action==='inspect'){view=view==='face'?'full':'face';return controls()}
+  if(action==='resetBody'){
+    checkpoint()
+    const base=presets[active]
+    for(const [key] of bodySliders)if(key in base)c[key]=base[key]
+    update(active)
+    return options()
+  }
   if(action==='gesture'||action==='react')return react(s)
   if(action==='pose'){
     if(!poses.some(p=>p.id===s&&available(p)))return
@@ -562,7 +571,11 @@ document.addEventListener('input',e=>{
     looks[active][el.dataset.build]=Number(el.value)/100
     el.nextElementSibling.value=el.value
     if(el.dataset.build==='volume')return styleHair(true)
-    for(const b of document.querySelectorAll('[data-do^="shape:"]'))b.setAttribute('aria-pressed','false')
+    if(el.dataset.build==='build'||el.dataset.build==='waistFit'){
+      const c=looks[active]
+      const idx=shapes.findIndex(s=>s.build===c.build&&s.waist===c.waistFit)
+      for(const b of document.querySelectorAll('[data-do^="shape:"]'))b.setAttribute('aria-pressed',String(b.dataset.do==='shape:'+idx))
+    }
   }else looks[active][el.dataset.field]=el.value
   cancelAnimationFrame(clock)
   const i=active

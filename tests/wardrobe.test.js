@@ -105,6 +105,25 @@ test('色号、穿搭取色和局部还原保留其他分区，配色预览与�
   assert.equal(currentColors(look,'top_suit').tie,'#7c4523')
   assert.equal(currentColors(look,'top_suit').lapel,look.topColor)
 })
+test('体态能分别保留负值，两位角色独立保存，旧存档保留耳朵与原有体型',()=>{
+  const old=presets.map(({chestFit,thighFit,calfFit,...c})=>({
+    ...c,build:-.42,waistFit:.19,detail:{...c.detail,earSize:-.16}
+  }))
+  const {looks}=restoreProfile({looks:old})
+  for(const c of looks){
+    assert.deepEqual([c.build,c.waistFit,c.chestFit,c.thighFit,c.calfFit],[-.42,.19,0,0,0])
+    assert.equal(c.detail.earSize,-.16)
+  }
+  const a={chestFit:-.51,thighFit:.23,calfFit:-.74}
+  const b={chestFit:.4,thighFit:-.29,calfFit:.33}
+  Object.assign(looks[0],a)
+  Object.assign(looks[1],b)
+  const saved=restoreProfile(JSON.parse(JSON.stringify({looks}))).looks
+  for(const [i,row] of [a,b].entries())for(const [key,value] of Object.entries(row))assert.equal(saved[i][key],value)
+  Object.assign(looks[1],{thighFit:3,calfFit:Infinity,chestFit:-8,taper:-1})
+  const c=restoreProfile({looks}).looks[1]
+  assert.deepEqual([c.chestFit,c.thighFit,c.calfFit,c.taper],[-1,1,0,0])
+})
 test('五官预设只写可编辑的五官，不改变耳朵、妆容、发型、衣服和身材',()=>{
   for(const [i,set] of faces.entries()){
     const person=structuredClone(presets[i])
@@ -132,6 +151,39 @@ test('五官预设只写可编辑的五官，不改变耳朵、妆容、发型�
     assert.deepEqual(person,reference)
     person.detail.jaw=.69
     assert.equal(faceChoice(person),-1)
+  }
+})
+test('上下眼影独立存储，新下颌线尊重原有脸型和旧存档',()=>{
+  for(const [i,look] of presets.entries()){
+    const legacy=structuredClone(look)
+    delete legacy.lowerShadowAmount
+    delete legacy.lowerShadowColor
+    delete legacy.detail.jawLine
+    legacy.shadowColor='#89586b'
+    legacy.shadowAmount=.37
+    const saved=structuredClone(presets)
+    saved[i]=legacy
+    const old=restoreProfile({looks:saved}).looks[i]
+    assert.equal(old.lowerShadowAmount,0)
+    assert.equal(old.detail.jawLine,0)
+    assert.equal(old.shadowAmount,.37)
+    assert.equal(old.shadowColor,'#89586b')
+    assert(restoreProfile(null).looks[i].lowerShadowAmount>0)
+    legacy.lowerShadowAmount=.58
+    legacy.lowerShadowColor='#85475c'
+    legacy.detail.jawLine=-.24
+    const data=restoreProfile({looks:saved})
+    assert.deepEqual(restoreProfile(data),data)
+    const next=data.looks[i]
+    assert.equal(next.lowerShadowColor,'#85475c')
+    assert.equal(next.lowerShadowAmount,.58)
+    assert.equal(next.shadowAmount,.37)
+    assert.equal(next.detail.jawLine,-.24)
+    legacy.lowerShadowAmount=-2
+    legacy.detail.jawLine=2
+    const limited=restoreProfile({looks:saved}).looks[i]
+    assert.equal(limited.detail.jawLine,1)
+    assert.equal(limited.lowerShadowAmount,0)
   }
 })
 test('旧存档保留已穿、收藏、已购套装，迁移后不能靠试穿获得新款',()=>{

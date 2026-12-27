@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {tops} from '../src/catalog.js'
 import {garments} from '../src/garments.js'
 import {presets} from '../src/looks.js'
+import {poses} from '../src/poses.js'
 
 // Orthographic depth pass in mesh coordinates. Sample actual posed faces,
 // including long triangles and stitched UV islands. Exclude intentionally
@@ -77,6 +78,66 @@ function neckline(g){
   return x=>Math.min(Math.abs(x)<.049?tip:Infinity,height[Math.round(x*1000)+60]||Infinity)
 }
 
+// Looking straight up a sleeve shows skin by design. Instead cast from
+// both sides perpendicular to the posed upper arm. Keep the test strip
+// inside the sewn cuff but wide enough to see unmasked skin underneath.
+function sleeveWindow(actor,g,side){
+  const start=actor.rest[side+'Arm'].point
+  const axis=actor.rest[side+'ForeArm'].point.clone().sub(start).normalize()
+  const p=g.attributes.position,point=new T.Vector3()
+  const cuff=g.userData.openings.find(o=>!o.neck&&!o.hem&&p.getX(o.row[0])*start.x>0)
+  assert(cuff,'missing cuff on '+side)
+  const end=Math.min(...cuff.row.map(i=>point.fromBufferAttribute(p,i).sub(start).dot(axis)))
+  return (body,i)=>{
+    if(body.getX(i)*start.x<=0)return false
+    point.fromBufferAttribute(body,i).sub(start)
+    const h=point.dot(axis)
+    return h>.034&&h<end-.008&&point.addScaledVector(axis,-h).length()<.059
+  }
+}
+
+async function checkSleeves(a,skin,cover){
+  const sides=['Left','Right']
+  const arm=new T.Vector3(),elbow=new T.Vector3()
+  let sampled=0,views=0
+  for(const gender of [0,1])for(const [top] of tops[gender]){
+    if(!garments[top].shortSleeve)continue
+    const look=presets[gender]
+    for(const build of [-1,0,1]){
+      await a.dress({...look,build,waistFit:build,clothes:[top,...look.clothes.slice(1)]})
+      const {g,mesh}=a.fabric[0]
+      const windows=sides.map(side=>sleeveWindow(a,g,side))
+      const before=sampled
+      for(const {id} of poses){
+        a.config.pose=id
+        a.pose(.32)
+        a.root.updateMatrixWorld(true)
+        const layers=[mesh,a.edging].filter(Boolean).map(m=>bake(m))
+        for(const [j,side] of sides.entries()){
+          const body=bake(a.root.getObjectByName('body'),windows[j])
+          a.bones[side+'Arm'].getWorldPosition(arm)
+          a.bones[side+'ForeArm'].getWorldPosition(elbow).sub(arm)
+          const yaw=Math.atan2(elbow.z,elbow.x)
+          for(const angle of [yaw,yaw+Math.PI]){
+            skin.fill(-Infinity)
+            cover.fill(-Infinity)
+            depth(body,angle,skin)
+            for(const layer of layers)depth(layer,angle,cover)
+            for(let k=0;k<skin.length;k++){
+              if(skin[k]===-Infinity)continue
+              if(skin[k]>cover[k]+.0003)assert.fail([top,build,id,side,'exposed sleeve',k].join('/'))
+              sampled++
+            }
+            views++
+          }
+        }
+      }
+      assert(sampled>before,top+' missing skin just inside cuff')
+    }
+  }
+  console.log('Short sleeves',views,'views,',sampled,'samples')
+}
+
 export async function checkVisibility(a){
   let views=0,rays=0,leaks=0
   const torso=new Float32Array(n*n),cover=new Float32Array(n*n)
@@ -136,4 +197,5 @@ export async function checkVisibility(a){
   }
   assert(rays>100000&&views>0)
   console.log('Torso depth checks',views,'views,',rays,'samples,',leaks,'uncovered')
+  await checkSleeves(a,torso,cover)
 }

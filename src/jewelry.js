@@ -159,8 +159,10 @@ function drapeChains(actor,pendant){
     }
     const [x,y,z]=points[30]
     const side=m?65:54
-    const centerBack=[0,-height+6,m?-179:-155]
-    const arc=s=>[[s*side*.54,-height+7,m?-175:-151],
+    // The necklace drops inside a raised stand at the back of the neck.
+    const inward=actor.config.clothes[0]==='top_varsity'||actor.config.clothes[0]==='top_apex'?10:0
+    const centerBack=[0,-height+6,m?-179+inward:-155]
+    const arc=s=>[[s*side*.54,-height+7,m?-175+inward:-151],
       [s*side*.89,-height+7,m?-162:-143],
       [s*side,-height+6,m?-133:-122],
       [s*(width+(side-width)*.51),-height+4,(points[s<0?0:60][2]-(m?133:122))*.5]]
@@ -243,7 +245,7 @@ export function adorn(actor){
     pivot.rotation.set(0,sign*(yaw-(upper?1.12:.82)),0)
     mount.vertex=j
   }
-  const key=[actor.config.clothes[0],actor.config.chainStyle,actor.config.build,actor.config.waistFit,actor.config.taper,
+  const key=[actor.config.clothes[0],actor.config.chainStyle,actor.config.build,actor.config.waistFit,actor.config.taper,actor.config.chestFit,
     actor.config.detail.neckWidth,actor.config.detail.neckLength,actor.eyeY,origin].join('/')
   if(actor.jewelry.fit!==key){
     drapeChains(actor,pendant)

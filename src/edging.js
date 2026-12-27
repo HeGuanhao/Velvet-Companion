@@ -186,7 +186,7 @@ function bindDetail(a,mesh,key,build){
     const id=pos.length/3
     pos.push(pt.x,pt.y,pt.z)
     info.push(shade,kind,u,t)
-    if(pt.y<a.rest.Hips.point.y+.37){
+    if(pt.y<a.rest.Hips.point.y+.37||cut.collar){
       const dx=pt.clone()
       for(const [i,f] of source)dx.addScaledVector(sample.fromBufferAttribute(p,i),-f)
       ties.push({id,source,dx})
@@ -246,6 +246,9 @@ function finishTop(a,mesh,cut,vertex,indices,pos){
       const index=i*2+(neck?0:1)
       dist.array[index]=Math.min(nearest,dist.array[index])
     }
+    // The shirt block has an internal overlap at the forearm. Its raw
+    // edge is hidden by the knitted band, not an exposed shirt cuff.
+    if(!neck&&cut.finish==='cardigan')continue
     if(!cut.sleeveless)turnback(row,pts,neck,cut,vertex,indices)
     const sides=7,start=pos.length/3
     const radius=cut.edge==='bias'?.00167:cut.edge==='rib'?.0029:cut.edge?neck?.0024:.0019:.00115

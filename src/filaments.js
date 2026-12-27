@@ -18,6 +18,7 @@ uniform float gathered;
 uniform vec3 headFit;
 uniform vec2 garment[24];
 uniform vec2 outerEdge[24];
+uniform float shoulderRidge[9];
 uniform float segments;
 uniform float lod;
 uniform float pixelMM;
@@ -32,7 +33,9 @@ varying vec4 hair;
 varying vec4 sampleAt;
 float hash(float n){ return fract(sin(n*13.113+1.23)*671.514); }
 void main(){
-  float seed=growth.w;
+  // Negative seeds identify a fabric hair tie. Leave the ordinary
+  // colour and highlight randomness on the other fibres untouched.
+  float seed=abs(growth.w);
   float along=position.y/segments;
   float key=along*growth.y;
   float q=key*segments;
@@ -69,7 +72,15 @@ void main(){
   float tip=drape.x*smoothstep(.112,.42,-p.y*.001);
   p.x+=tip*(1.+.73*gathered)*(4.1*sin(drape.y*1.51+p.y*.013)+2.5*sin(drape.y*.77+p.z*.01));
   p.z+=tip*(1.9*cos(drape.y*1.17+p.x*.015));
-  if(drape.x>.5&&p.y < -99.){
+  // A third route ends on the shoulder seam. Sliding these short tips
+  // forward or back would reopen a triangular gap below the ear.
+  if(normalAt.w==0.){
+    float row=clamp((abs(p.x)-64.)/12.,0.,7.9999);
+    int k=int(row);
+    float ridge=mix(shoulderRidge[k],shoulderRidge[k+1],fract(row));
+    float gap=ridge+5.-p.y;
+    p.y+=.5*(gap+sqrt(gap*gap+32.))*smoothstep(74.,136.,-p.y);
+  }else if(drape.x>.5&&p.y < -99.){
     // Route the whole lock to the same side of the collar. Choosing the
     // nearer side independently per vertex can stretch one segment across
     // the neck when the model turns.
@@ -121,10 +132,10 @@ void main(){
   vec3 shape=normalize(vec3(p.x,clamp(p.y-3.,-42.,120.),p.z+93.));
   vec3 outward=mat3(viewMatrix*joint)*shape;
   float envelope=.72+.39*smoothstep(-.72,.91,dot(outward,vec3(-.44,.68,.58)));
-  float skylight=abs(normalAt.w);
+  float skylight=normalAt.w==0.?.74:abs(normalAt.w);
   hair=vec4(dir.w*growth.z*envelope*(.31+.73*skylight),along,position.x,seed);
   gl_Position=projectionMatrix*mv;
-  sampleAt=vec4(position.x*fibre.w,hash(fibre.x*.173)*.81+hash(seed)*.19,key,fibre.w);
+  sampleAt=vec4(position.x*fibre.w,hash(fibre.x*.173)*.81+hash(seed)*.19,min(0.,growth.w),fibre.w);
 }`
 
 const fragmentShader=`
@@ -144,7 +155,7 @@ void main(){
   float ratio=blend;
   if(mixMode>1.5)ratio=smoothstep(.8,1.16,hair.y*.8+blend*1.16);
   else if(mixMode>.5)ratio=smoothstep(-.064,.064,blend*1.13-.065-sampleAt.y);
-  vec3 colour=mix(baseTint,accentTint,ratio);
+  vec3 colour=sampleAt.z<0.?vec3(.059,.049,.057):mix(baseTint,accentTint,ratio);
   float single=1.-smoothstep(.15,.68,sampleAt.w);
   float edge=abs(hair.z);
   float cover=1.-smoothstep(.26+.37*noise.b,1.04,edge);
@@ -185,7 +196,8 @@ void main(){
 // Fit long ends to the dressed torso once per outfit, in the same space as
 // the guides. Each 20 mm row encloses a strip around both shoulder blades.
 // The shader interpolates the rows smoothly; no per-garment depth offsets.
-function shoulderProfile(actor,origin,profile,outer){
+function shoulderProfile(actor,origin,profile,outer,ridge){
+  if(ridge)ridge.fill(-198)
   for(const slot of [profile,outer])for(const p of slot)p.set(-136,-84)
   const point=new T.Vector3()
   for(const mesh of actor.root.children){
@@ -195,6 +207,12 @@ function shoulderProfile(actor,origin,profile,outer){
       point.fromBufferAttribute(a,i).sub(origin).multiplyScalar(1000)
       const x=Math.abs(point.x)
       if(x<24||x>183)continue
+      // Sample the highest seam at each distance from the neck. Share the
+      // rest-pose profile between the two sides to prevent a one-sided step.
+      if(ridge&&point.y< -88&&point.y> -198&&point.z< -38&&point.z> -198){
+        const k=Math.round((x-64)/12)
+        if(k>=0&&k<ridge.length)ridge[k]=Math.max(ridge[k],point.y)
+      }
       const k=Math.round((-point.y-100)/20)
       if(k<0||k>=profile.length)continue
       // Overlap the two rails across the clavicle. One shared bounding
@@ -210,6 +228,10 @@ function shoulderProfile(actor,origin,profile,outer){
         outer[k].y=Math.max(outer[k].y,point.z+5)
       }
     }
+  }
+  if(ridge){
+    const seam=ridge.slice()
+    for(let k=1;k<ridge.length-1;k++)ridge[k]=Math.max(ridge[k],.5*(seam[k-1]+seam[k+1]))
   }
   profile[0].y=profile[1].y
   for(let k=0;k<outer.length;k++){
@@ -250,7 +272,7 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
   for(const [id,{points,radius,tone}] of guides.entries()){
     const offset=(id%512)*3*width+Math.floor(id/512)*stride
     const centre=sample(points)
-    const side=points.at(-1).z<-93?-1:1
+    const side=guides[id].shoulder?0:points.at(-1).z<-93?-1:1
     for(let i=0;i<=steps;i++){
       const p=centre[i]
       tangent.subVectors(centre[Math.min(i+1,steps)],centre[Math.max(i-1,0)]).normalize()
@@ -283,7 +305,7 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
       const {radius,finish}=guides[id]
       const rand=id<baseGuides.length?baseRand:rimRand
       const base=layer<3,inner=layer>=3&&layer<7
-      const loose=finish==='loose',edge=finish==='temple'||finish==='ribbon'||finish==='neck'
+      const loose=finish==='loose',edge=finish==='temple'||finish==='ribbon'||finish==='neck'||finish==='fringe'
       const phi=rand()*2*Math.PI,reach=(base?.49:inner?.86:1.16)*Math.sqrt(rand())
       const width=loose?.062+rand()*.083:finish==='baby'?.046+rand()*.061:
         base?Math.min(2.71,radius*(.253+rand()*.264))*(edge?.86:1):
@@ -297,15 +319,16 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
       settings[cursor]=id
       settings[cursor+1]=phi
       settings[cursor+2]=reach
-      settings[cursor+3]=width
+      settings[cursor+3]=finish==='fringe'?width*(base?.87:.57):width
       profile[cursor]=bow
       // A proportional trim removes the entire bend from a long lock.
       // Keep its core close to the curved tip and stagger outer fibres.
       const long=guides[id].points.at(-1).y < -155
-      const trim=finish==='neck'?.17:id>=baseGuides.length?.55:long?(base?.28:inner?.42:.52):1
+      const trim=finish==='neck'?.17:finish==='fringe'?.25:id>=baseGuides.length?.55:long?(base?.28:inner?.42:.52):1
       profile[cursor+1]=1-(1-length)*trim
       profile[cursor+2]=value
-      profile[cursor+3]=rand()*95
+      const seed=rand()*95
+      profile[cursor+3]=guides[id].tie?-(1+seed):seed
       cursor+=4
     }
     if(levels.includes(layer+1))counts.push(cursor/4)
@@ -333,12 +356,14 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
   geo.setDrawRange(...ranges[2])
   const paths=new T.DataTexture(path,width,height,T.RGBAFormat,T.FloatType)
   paths.needsUpdate=true
+  const ridge=guides.some(g=>g.shoulder)?new Float32Array(9):null
   const uniforms={
     paths:{value:paths}, grain:{value:fibreMap()}, segments:{value:steps},
     head:{value:new T.Matrix4()},shoulders:{value:new T.Matrix4()},origin:{value:new T.Vector3()},
     headFit:{value:new T.Vector3(1,1,0)},
     ...earUniforms(),
     drape:{value:new T.Vector2()},gathered:{value:0},garment:{value:Array.from({length:24},()=>new T.Vector2())},
+    shoulderRidge:{value:ridge||new Float32Array(9)},
     outerEdge:{value:Array.from({length:24},()=>new T.Vector2())},
     baseTint:{value:new T.Color()},accentTint:{value:new T.Color()},blend:{value:0},mixMode:{value:0},
     lod:{value:1},pixelMM:{value:1},volume:{value:0},
@@ -388,7 +413,7 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
     fitEars(actor,positions,uniforms,cover)
     uniforms.drape.value.set(loose?1:0,0)
     uniforms.gathered.value=['flow_tail','ponytail01'].includes(actor.config.hair)?1:0
-    if(loose)shoulderProfile(actor,uniforms.origin.value,uniforms.garment.value,uniforms.outerEdge.value)
+    if(loose)shoulderProfile(actor,uniforms.origin.value,uniforms.garment.value,uniforms.outerEdge.value,ridge)
     mesh.setTint(actor.config)
     mesh.setVolume(actor)
     const cp=new T.Vector3(),data=actor.root.getObjectByName('body').material.userData

@@ -122,12 +122,63 @@ function blendNape(c,s,male,offset,swept){
   }
 }
 
+// The outer temple follows a single C from the crown, around the
+// head and forward at the tip. Seats along the helix move with the ear.
+function archCurtain(c,s,offset,inset=0){
+  const {rand:r,jitter:j,lock}=c
+  for(let k=0;k<8;k++){
+    const phase=Math.sin(2.5*k+s)
+    for(let i=0;i<9;i++){
+      const h=(i+r())/9-.5
+      const f=(k+.5+h)/8
+      const slot=11-8.5*f
+      const n=Math.floor(slot),a=arch[n],b=arch[n+1]
+      const crest=mix(a[1],b[1],slot-n)
+      const d=-135+56*f+phase*.88+j(.84)
+      const w=87.5+3.55*Math.sin(1.95*f)+phase*.68+j(.57)-inset
+      const tip=crest-13+j(2.4)
+      const points=[[32,112,d+37],[51,111,d+30],[65,99,d+23],
+        [78,81,d+12],[w-4.4,64,d+5],[w,43,d],[w-1,28,d+.4],
+        [w-4,17,d+5],[82-inset*.8,8,d+12],[78-inset*.3,tip*.43,d+20],[75,tip,d+26]]
+      const fine=i%3===0
+      const line=mirror(points.map(([x,y,z])=>[x+j(.69),y+j(1.26),z+j(.71)]),s)
+      lock(line,fine?.79:2.31+j(.43),phase*.04,'fringe')
+      c.guides.at(-1).anchor=offset+slot
+    }
+  }
+}
+
+// The short rows in front of the ear used to descend as far as the
+// sideburn, leaving two separate points in a front view. Graduate the
+// rim into the one longer point, keeping the moving ear anchors intact.
+function taperSideburns(main,rim){
+  for(const {anchor,points} of main){
+    if(anchor!==1&&anchor!==2)continue
+    for(const p of points){
+      const t=Math.max(0,Math.min(1,(6-p.y)/32))
+      const taper=t*t*(3-2*t)
+      const bridge=Math.max(0,Math.min(1,(-p.z-73)/7))
+      p.x+=Math.sign(p.x)*(2.52*taper+2.28*bridge*Math.sin(Math.PI*t))
+      p.z=mix(p.z,-76.6,.46*taper)
+    }
+  }
+  for(const {anchor,end,points} of rim){
+    const slot=(anchor-temples.length-1)%arch.length
+    if(end||slot<0||slot>3.1)continue
+    for(const p of points){
+      const f=Math.max(0,Math.min(1,(9-p.y)/26))*(1-(slot/3.1)**2)
+      p.x=mix(p.x,Math.sign(p.x)*72.42,f)
+      p.y+=Math.max(0,-p.y-12)*.42*f
+    }
+  }
+}
+
 // A separate random stream keeps the existing part, curls and flyaways
 // unchanged when the number of small ear sections changes.
 export function earLayers(style,male,cut,main){
   const c=makeComb('rim-'+style,male)
   const swept=male?['slick','retro','tie'].includes(cut.fringe):!!cut.up
-  const forward=['natural','crop','choppy'].includes(cut.fringe)
+  const forward=['natural','choppy'].includes(cut.fringe)
   const sweep=swept||!male?18:forward?-12:5
   const cover=[]
   for(const s of [-1,1]){
@@ -147,10 +198,14 @@ export function earLayers(style,male,cut,main){
       p.x-=Math.sign(p.x)*t*t*(3-2*t)*over
     }
   }
-  if(!male)for(const guide of main){
+  if(male)taperSideburns(main,c.guides)
+  else for(const guide of main){
     const route=routeLock(guide,cover)
     if(route)guide.anchor=route
   }
+  if(male&&['centre','wavy','sidePart','perm'].includes(cut.fringe))for(const s of [-1,1])
+    archCurtain(c,s,temples.length+1+(s>0?arch.length:0),cut.fringe==='centre'?0:3.1)
+  if(male)cut.shape?.rim?.(c.guides,main,cut)
   return {guides:c.guides,rand:c.rand,cover}
 }
 

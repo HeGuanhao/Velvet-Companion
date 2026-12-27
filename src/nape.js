@@ -10,7 +10,8 @@ function edgeDepth(cut,a){
   const u=Math.max(0,Math.min(1,a/1.24))
   const slope=.68*Math.sin(1.24*u)/Math.sin(1.24)+.32*(1-Math.cos(1.24*u))/(1-Math.cos(1.24))
   const keep=1-smooth(a/.68)
-  const lift=['slick','natural','retro'].includes(cut.fringe)?-1:cut.fringe==='crop'?4:1.7
+  const long=['centre','wavy','sidePart'].includes(cut.fringe)
+  const lift=long?5.2:['slick','natural','retro'].includes(cut.fringe)?-1:1.7
   return 23+lift*keep+(cut.nape-34)*slope+1.6*smooth((a-1.1)/.47)
 }
 
@@ -50,6 +51,75 @@ function gather(c,guides){
   }
 }
 
+// Open the outer layer around the occipital ridge. Keep the close-set
+// roots at the nape, and let the longer sections start further forward
+// on the crown. The angle is measured from the back of the head.
+function sweepLayers(c,guides){
+  for(const g of guides){
+    if(g.anchor||g.points.at(-1).z> -103)continue
+    for(const p of g.points){
+      const q=smooth((-p.z-105)/55)*smooth((p.y+61)/65)
+      const trim=q*Math.exp(-(((p.y-49)/44)**2))
+      p.z+=7.5*trim
+      p.x*=1-.036*trim
+    }
+    if(g.finish!=='lining'&&g.points.at(-1).z< -133)g.radius*=.84
+  }
+  const {rand:r,jitter:j,lock,stray}=c
+  for(const s of [-1,1])for(let k=0;k<43;k++){
+    const t=(k+.4+j(.21))/43
+    const a=1.5*t,side=Math.sin(a)
+    const phase=2.6*k+.8*s
+    const lift=2.36*Math.sin(phase)+j(1.61)
+    const turn=.413*side+j(.067)
+    const end=-44+27*t+j(8)
+    for(let i=0;i<5;i++){
+      const angle=a+(i-2)*.0084+j(.003)
+      const fly=i===4
+      const h=lift+(fly?2.37:0)+j(1.26)
+      const line=[]
+      function section(y,back,flank,lean,loft){
+        const b=angle+lean*turn
+        const radius=back+(flank-back)*side*side+loft*h*.01
+        line.push([80*radius*Math.sin(b)+j(.35),y+j(.96),
+          -104-109*radius*Math.cos(b)+j(.42)])
+      }
+      section(94,.16,.36,.9,0)
+      section(121,.35,.57,1.13,.29)
+      section(116,.55,.78,1,.58)
+      section(101,.727,.923,.75,.86)
+      section(82,.904,1.043,.49,1)
+      section(62,1.003,1.101,.23,1)
+      section(42,1.021,1.105,.05,1)
+      section(22,1.007,1.068,0,.86)
+      section(3,.961,1.019,-.015,.58)
+      section(end*.47,.87,.982,.035,.25)
+      section(end+j(3),.782,.91,.09,0)
+      const path=mirror(line,s)
+      lock(path,fly?.61:1.67+j(.54),.026+.08*Math.sin(phase),fly?'loose':'ribbon')
+      if(i===3)stray(path,2.2+r()*3.27,.081)
+      if(fly){
+        // Vary the peak and length of each fine arc. Both ends stay
+        // inside the main layer, so the fine hairs never float free.
+        const fan=1+Math.floor(4*r())
+        const height=.23+.4*r(),loft=1.08+r()*3.1
+        const sway=j(3.2)
+        for(let n=0;n<fan;n++){
+          const slip=j(1.25)
+          const wisp=path.map(([x,y,z],m)=>{
+            const u=m/(path.length-1)
+            const pull=Math.exp(-(((u-height)/.155)**2))*loft-1.4
+            const scatter=(sway*Math.sin(u*5)+slip)*Math.sin(u*Math.PI)
+            return [x+s*(side*pull+.8*scatter)+j(.49),
+              y+pull*(1-u)*.74+j(.52),z-(1-.55*side)*pull+.8*scatter+j(.51)]
+          })
+          lock(wisp,.31+r()*.43,.085,'loose')
+        }
+      }
+    }
+  }
+}
+
 // Two short layers turn with the neck. Close-set, fine ends under the
 // longer locks stop the clumps above them imprinting scallops at the edge.
 export function finishNape(style,cut,guides,edge){
@@ -63,6 +133,7 @@ export function finishNape(style,cut,guides,edge){
   grade(cut,edge)
   const {rand,jitter:j,lock}=c
   const neat=['slick','retro','natural'].includes(cut.fringe)
+  const long=['centre','wavy','sidePart'].includes(cut.fringe)
   for(const s of [-1,1])for(let layer=0;layer<2;layer++){
     const count=layer?92:157
     for(let i=0;i<count;i++){
@@ -81,9 +152,25 @@ export function finishNape(style,cut,guides,edge){
       sample(-d*.31,74.5+h,79+h,.58)
       sample(-d*.62,70.5+h+3.2*side,67+h,.34)
       sample(-d*.82,66.8+h+6.2*side,58+h,.14)
-      sample(-d,63.7-7*u+7.8*side,53+.44*layer,0)
+      // Tuck long points against the neck below the occipital bone.
+      const tuck=long?4.6*smooth((d-90)/18):0
+      sample(-d,63.7-7*u+7.8*side,53+.44*layer-tuck,0)
       lock(mirror(p,s),layer?1.04+rand()*.44:1.77+rand()*.43,layer?-.083:-.155,'neck')
     }
   }
+  // Overlap the first millimetres of the neckline with the moving
+  // ear. The lower ends run tangent to the perimeter on either side.
+  if(long)for(const s of [-1,1])for(let i=0;i<64;i++){
+    const f=(i+rand())/64
+    const span=-6+30*f
+    const depth=28+span*1.16+j(1.15)
+    const z=-111-span
+    const w=72.8-4.4*f*f+j(.9)
+    lock(mirror([[w-6,28,z+5],[w+3,13,z+3],[w+2,-3,z+2],
+      [w+1,-depth*.62,z+1],[w,-depth*.84,z+.35],[w-1,-depth,z]],s),
+      1.11+rand()*.61,-.15,'neck')
+    c.guides.at(-1).anchor=s>0?4:3
+  }
+  if(cut.fringe==='centre'||cut.fringe==='sidePart')sweepLayers(c,guides)
   edge.push(...c.guides)
 }

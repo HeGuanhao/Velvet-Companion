@@ -28,11 +28,12 @@ function makeup(material, {male,config,eyeY,eyes}) {
     s.uniforms.lipTint={value:material.userData.lip}
     s.uniforms.blushTint={value:material.userData.blush}
     s.uniforms.shadowTint={value:material.userData.shadow}
+    s.uniforms.lowerShadowTint={value:material.userData.lowerShadow}
     s.vertexShader='uniform vec3 scalp; varying vec3 scalpPoint;\n'+s.vertexShader
       .replace('#include <begin_vertex>','#include <begin_vertex>\n scalpPoint=(position-scalp)*1000.;')
     const common=densityShader+`
       varying vec3 scalpPoint;
-      uniform vec4 roots,lipTint,blushTint,shadowTint;
+      uniform vec4 roots,lipTint,blushTint,shadowTint,lowerShadowTint;
       float patchAt(vec2 p,vec2 c,vec2 width){
         vec2 v=(p-c)/width;
         return exp(-dot(v,v));
@@ -100,19 +101,34 @@ function makeup(material, {male,config,eyeY,eyes}) {
       float socket=patchAt(p,vec2(75.,1712.),vec2(46.,23.));
       vec3 baseSkin=texture2D(map,vec2(1752.,1058.4+sign(px.y-1058.4)*83.)/2048.).rgb*diffuse;
       col=mix(col,baseSkin*(.78+.38*natural),socket*${male?'.206':'.493'});
-      float eyePowder=clamp(.74*lid+.36*wing+.46*crease,0.,1.);
+      // Clip the upper veil at the lash margin. The lower colour follows
+      // the UV arc independently, strongest at the outer third, with an
+      // unpainted tear duct and a much softer edge towards the cheek.
+      float eyeU=clamp((x-73.)/30.,-1.,1.);
+      float margin=1718.4-3.15*eyeU;
+      float above=1.-smoothstep(margin-3.8,margin+.18,y);
+      float eyePowder=clamp(.74*lid+.36*wing+.46*crease,0.,1.)*above;
       vec3 powder=shadowTint.rgb*(.58+1.08*natural);
       col=mix(col,powder,eyePowder*shadowTint.a);
+      float lowerArc=1727.7-8.9*eyeU*eyeU-2.35*eyeU;
+      float below=smoothstep(margin+.18,margin+3.6,y)*smoothstep(43.,59.,x)
+                 *(1.-smoothstep(98.,113.,x));
+      float tail=patchAt(p,vec2(94.,lowerArc),vec2(16.,6.1));
+      float wash=patchAt(p,vec2(78.,lowerArc+2.),vec2(28.,6.2));
+      float rim=patchAt(p,vec2(75.,lowerArc-.65),vec2(27.,2.25));
+      float kohl=clamp(.49*tail+.48*wash+.28*rim,0.,.92)*below;
+      vec3 lowerPowder=lowerShadowTint.rgb*(.67+1.24*natural);
+      col=mix(col,lowerPowder,kohl*lowerShadowTint.a);
       // The inset line ends at the canthus. Only pigment continues onto
       // the movable outer eyelid. Follow UVs during squints and blinks.
       float corner=patchAt(p,vec2(99.,1712.-.28*(x-93.)),vec2(12.,2.9));
       float waterline=patchAt(p,vec2(78.,1709.+.004*(x-76.)*(x-76.)),vec2(29.,2.45));
       float softEdge=patchAt(p,vec2(71.,1729.),vec2(24.,3.1));
       float inner=patchAt(p,vec2(51.,1722.),vec2(7.,3.7));
-      col*=1.-(crease*.127+wing*.23)*(.32+shadowTint.a);
-      col*=1.-(.18*waterline+.32*corner)*(.45+shadowTint.a);
+      col*=1.-(crease*.127+wing*.23)*(.32+above*shadowTint.a);
+      col*=1.-(.18*waterline+.32*corner)*(.45+above*shadowTint.a);
       col+=vec3(.083,.059,.047)*tear+vec3(.036,.031,.028)*brow;
-      col+=(softEdge*.055+inner*.073)*vec3(1.,.76,.64)*(.59+shadowTint.a);
+      col+=(softEdge*.055+inner*.073)*vec3(1.,.76,.64)*(.59+.36*lowerShadowTint.a);
       float detail=1.-smoothstep(.62,2.8,length(fwidth(px)));
       float grain=pigment(px*1.98)+.42*pigment(px*.65);
       float pore=grain*detail;

@@ -54,7 +54,7 @@ async function capture(){
   for(const i of [1,0]){
     const a=actors[i]
     renderer.setClearColor(i?'#e5dfd9':'#ecded6',1)
-    for(const [id,title] of hair[i]){
+    for(const [index,[id,title]] of hair[i].entries()){
       state.textContent=names[i]+' · '+title+'　'+(shots.length+1)+' / '+hair.flat().length
       const [, ,detail='',source='']=lines.find(row=>row.startsWith('| '+title+' |'))?.split('|')||[]
       const url=source.match(/\((https:\/\/[^\s)]+)\)/)?.[1]||''
@@ -66,7 +66,9 @@ async function capture(){
         await a.dress({...base,detail:{...base.detail,earSize}})
         for(const n of [2,6])ears[n].push(await shot(i,n,title,close,earSize+1))
       }
-      shots.push({title,name:names[i],i,detail:detail.trim(),url,frames,ears,close})
+      const number=String(index+1).padStart(2,'0')
+      const ref=source.match(/\[(\d{2}[A-Z]) · /)?.[1]||''
+      shots.push({title,name:names[i],i,number,ref,detail:detail.trim(),url,frames,ears,close})
     }
   }
   const data=JSON.stringify({shots,version,names}).replaceAll('<','\\u003c')

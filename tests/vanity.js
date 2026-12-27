@@ -4,6 +4,36 @@ import {brows,applyMakeup,hairTint,retouch} from '../src/vanity.js'
 import {faces,sculptFace} from '../src/faces.js'
 import {presets} from '../src/looks.js'
 
+async function checkJaw(actor,c){
+  const base=structuredClone(c)
+  base.detail.jawLine=0
+  await actor.dress(base)
+  const detail=actor.detailMesh.geometry
+  const {position,normal}=detail.attributes
+  const rest=position.clone(),before=normal.clone()
+  const a=new Vector3(),b=new Vector3(),n=new Vector3(),m=new Vector3()
+  for(const jawLine of [1,-1]){
+    await actor.dress({...c,detail:{...c.detail,jawLine}})
+    assert.equal(actor.detailMesh.geometry,detail)
+    const changes=[0,0]
+    for(let i=0;i<rest.count;i++){
+      a.fromBufferAttribute(rest,i)
+      b.fromBufferAttribute(position,i)
+      const shift=a.distanceTo(b)
+      if(!shift)continue
+      assert(shift<.006,'excessive jaw displacement')
+      assert(a.y<actor.eyeY-.042&&a.y>=actor.eyeY-.121,'jaw affected eyes or neck')
+      n.fromBufferAttribute(normal,i)
+      m.fromBufferAttribute(before,i)
+      assert(Math.abs(n.length()-1)<1e-5&&m.dot(n)>.72,'invalid jaw normal')
+      if(shift>.0005)changes[+(a.x>0)]++
+    }
+    assert(changes.every(n=>n>20),'no visible change on one side of the jaw')
+  }
+  await actor.dress(base)
+  assert(position.array.every((v,i)=>v===rest.array[i]),'jaw deformation accumulated')
+}
+
 export async function checkVanity(actor,gender){
   const c=structuredClone(presets[gender])
   const down=new Vector3(0,-1,0),world=new Quaternion(),point=new Vector3()
@@ -28,6 +58,7 @@ export async function checkVanity(actor,gender){
     assert(actor.detailMesh.mesh.morphTargetInfluences.every(Number.isFinite),name+' wink')
     actor.reaction=null
   }
+  await checkJaw(actor,c)
   const sampled={}
   for(const earStyle of ['signature','stud','drop']){
     for(const angle of [-1,1]){
@@ -73,11 +104,20 @@ export async function checkVanity(actor,gender){
     assert.equal(skin.lip.w,look.lipAmount)
     assert.equal(skin.blush.w,look.blushAmount)
     assert.equal(skin.shadow.w,look.shadowAmount)
+    assert.equal(skin.lowerShadow.w,.21)
+    const upper=skin.shadow.clone(),lower=skin.lowerShadow.clone()
+    retouch(actor,{...look,lowerShadowAmount:.85,lowerShadowColor:'#713054'})
+    assert(skin.shadow.equals(upper))
+    assert.equal(skin.lowerShadow.w,.85)
+    assert.notEqual(skin.lowerShadow.y,lower.y)
+    retouch(actor,{...look,shadowAmount:0})
+    assert.equal(skin.shadow.w,0)
+    assert(skin.lowerShadow.equals(lower))
     assert.equal(actor.hair.material.uniforms.blend.value,.6)
     assert.equal(actor.hair.material.uniforms.mixMode.value,2)
     applyMakeup(look,0)
     retouch(actor,look)
-    assert.equal(skin.shadow.w+skin.blush.w+skin.lip.w,0)
+    assert.equal(skin.shadow.w+skin.lowerShadow.w+skin.blush.w+skin.lip.w,0)
   }
   for(const mode of [0,1,2]){
     const plain=hairTint({...c,hairMode:mode,hairMix:0})

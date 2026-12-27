@@ -5,7 +5,8 @@ import {presets} from '../src/looks.js'
 import {clearance} from '../src/contacts.js'
 import {Surface} from '../src/surface.js'
 import {clearanceProfile} from '../src/clearance.js'
-import {Vector3} from 'three'
+import {Vector3,Quaternion} from 'three'
+import {poses} from '../src/poses.js'
 
 const ranges={}
 let examined=0,adjusted=0,largest=0
@@ -72,4 +73,76 @@ export async function checkNewCut(pkg){
   }finally{
     for(const [,spec] of specs)delete garments[spec.id]
   }
+}
+
+// Inspect the complete rear band in the chest's moving frame. This catches
+// both gaps between the facing and the shell and skin poking through them.
+function checkNape(actor,label){
+  const neck=actor.rest.Neck.point,spine=actor.bones.Spine2,rest=actor.rest.Spine2
+  const rot=spine.getWorldQuaternion(new Quaternion()).multiply(rest.w.clone().invert())
+  const center=neck.clone().sub(rest.point).applyQuaternion(rot).add(spine.getWorldPosition(new Vector3()))
+  const rear=new Vector3(0,0,-1).applyQuaternion(rot)
+  const zone=p=>p.y>neck.y-.145&&Math.abs(p.x)<.177&&p.z<.07
+  const scan=()=>new Surface(center,rear,.18,181)
+  const body=scan().add(actor.root.getObjectByName('body'),zone)
+  const cloth=scan().add(actor.fabric[0].mesh,zone).add(actor.edging,zone)
+  let samples=0
+  for(let y=-2;y<=76;y++)for(let x=-80;x<=80;x++){
+    const k=(y+90)*181+x+90
+    if(!Number.isFinite(body.depth[k]))continue
+    if(!Number.isFinite(cloth.depth[k])&&y<=12&&Math.abs(x)>=45)continue
+    assert(cloth.depth[k]>=body.depth[k],label+' exposed nape at '+x+'/'+y)
+    samples++
+  }
+  return samples
+}
+
+// An insert is mirrored in the local frame of each sleeve. Compare
+// paired vertices in the original pattern, before the pose turns an arm.
+function checkPanel(mesh,cut){
+  const {sleevePanel:a,clothOrigin:p}=mesh.geometry.attributes
+  assert(a.array.every(Number.isFinite))
+  const left=[],right=[]
+  for(const i of new Set(mesh.geometry.index.array)){
+    if(Math.abs(p.getX(i))<.21||Math.abs(a.getX(i)+.09)>.108)continue
+    const side=p.getX(i)<0?right:left
+    side.push(i)
+  }
+  assert(left.length>50&&right.length>50,cut+' missing forearm')
+  if(cut!=='top_apex')return
+  const u=new Vector3(),v=new Vector3()
+  let pairs=0
+  for(const i of left){
+    u.fromBufferAttribute(p,i)
+    u.x*=-1
+    const j=right.find(q=>v.fromBufferAttribute(p,q).distanceToSquared(u)<.0005**2)
+    if(j==null)continue
+    const delta=u.fromBufferAttribute(a,i).distanceTo(v.fromBufferAttribute(a,j))
+    assert(delta<.005,'asymmetric racing insert')
+    pairs++
+  }
+  assert(pairs>100,'insufficient mirrored arm samples')
+}
+
+export async function checkTrims(actor){
+  let samples=0
+  for(const build of [-1,0,1]){
+    const look=structuredClone(presets[1])
+    look.clothes[0]='top_varsity'
+    await actor.dress({...look,build,chestFit:build,taper:(build+1)/2})
+    for(const {id} of poses){
+      actor.config.pose=id
+      actor.pose(.32)
+      actor.root.updateMatrixWorld(true)
+      samples+=checkNape(actor,build+'/'+id)
+    }
+  }
+  assert(samples>10000,'missing collar depth samples')
+  for(const cut of Object.values(garments).filter(c=>c.sleevePanel)){
+    const look=structuredClone(presets[cut.gender])
+    look.clothes[0]=cut.id
+    await actor.dress(look)
+    checkPanel(actor.fabric[0].mesh,cut.id)
+  }
+  console.log('Stand collar',samples,'depth samples')
 }

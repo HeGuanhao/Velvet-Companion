@@ -38,7 +38,11 @@ export function turnback(row,pts,neck,cut,vertex,indices){
     for(const [k,[u,v,shade]] of course.entries()){
       const q=pt.clone().addScaledVector(dir,radius*v)
       if(neck){
-        q.y+=u*(high+.46*(centre.y-pt.y))
+        // Lower both lips and the inside return of the roll at the
+        // placket, fading to zero at the seam sewn to the sweater.
+        const notch=cut.notch&&pt.z>centre.z?
+          cut.notch[1]*Math.max(0,1-Math.abs(pt.x)/cut.notch[0]):0
+        q.y+=u*(high+.46*(centre.y-pt.y))-notch*u*u
         q.addScaledVector(dir,u*(cut.finish==='varsity'?.002:.004))
       }else q.addScaledVector(axis,u*(cut.edge?.011:.009))
       const kind=cut.lapel||cut.finish==='cardigan'?3:0
@@ -211,7 +215,7 @@ export function notions(a,cut,project,vertex,indices){
   }
   if(name==='varsity'||name==='boucle'||name==='cardigan'){
     const sport=name==='varsity',knit=name==='cardigan'
-    const start=sport?1497:knit?1242:1276,end=sport?943:knit?954:1000
+    const start=sport?neck-36:knit?1242:1276,end=sport?958:knit?954:1000
     const width=sport?15:knit?18:12
     band(0,-width,width,start,end,2.7)
     if(knit){
@@ -223,7 +227,7 @@ export function notions(a,cut,project,vertex,indices){
       },2.7,3)
       for(const y of [1378,1316])stud(0,y,5,3.97,5)
     }
-    for(let y=sport?1008:knit?974:1048;y<start;y+=sport?80:knit?77:62)
+    for(let y=sport?start-13-6*76:knit?974:1048;y<start;y+=sport?76:knit?77:62)
       stud(0,y,knit?8.6:7.5,5.5,sport?4:5,!knit)
     for(const side of [-1,1]){
       if(sport)panel(6,6,22,(s,t)=>[(107+t*59+(s-.5)*21)*side*xScale,1171-t*137,2.9+roll(s,1.3),.81+roll(s,.16)])

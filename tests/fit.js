@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises'
 import * as T from 'three'
 import {presets} from '../src/looks.js'
 import {Actor} from '../src/actors.js'
-import {checkNewCut,checkContact,contactReport} from './cloth.js'
+import {checkNewCut,checkContact,contactReport,checkTrims} from './cloth.js'
 import {checkCoverage} from './coverage.js'
 import {checkVisibility} from './visibility.js'
 import {checkVanity} from './vanity.js'
@@ -18,7 +18,10 @@ import {shapes} from '../src/fit.js'
 import {garments} from '../src/garments.js'
 import {poses,gestures} from '../src/poses.js'
 import {checkDetails,checkGroom,checkSoles,checkStyles,checkWardrobe,checkSeat} from './details.js'
+import {checkProportions} from './proportions.js'
+await checkProportions(new Actor(pkg))
 await checkNewCut(pkg)
+await checkTrims(new Actor(pkg))
 await checkCoverage(new Actor(pkg))
 await checkVisibility(new Actor(pkg))
 await checkMotion(new Actor(pkg))

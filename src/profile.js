@@ -1,5 +1,5 @@
 import {presets} from './looks.js'
-import {eyePalette,sliders} from './catalog.js'
+import {eyePalette,sliders,bodyMinimum} from './catalog.js'
 import {poses} from './poses.js'
 import {createGame,transact,restoreGame,canPattern} from './game.js'
 import {findPiece,pending} from './wardrobe.js'
@@ -15,9 +15,13 @@ export function normalizeLook(data,i){
   if(!data||data.gender!==i)return c
   // Pre-mix versions used one uniform colour. Keep the user's original shade.
   if(!Number.isFinite(data.hairMix))c.hairMix=0
+  // Legacy eye makeup had a single (upper) pigment. Do not add another
+  // layer on upgrade, especially to a saved bare-face look.
+  if(data.lowerShadowAmount==null)c.lowerShadowAmount=0
+  if(data.detail?.jawLine==null)c.detail.jawLine=0
   for(const [key,value] of Object.entries(c)){
     if(typeof value==='number'&&Number.isFinite(data[key])&&key!=='gender')
-      c[key]=key==='hairMode'?range(Math.round(data[key]),0,2):range(data[key],key==='build'||key==='waistFit'?-1:0,1)
+      c[key]=key==='hairMode'?range(Math.round(data[key]),0,2):range(data[key],bodyMinimum[key]??0,1)
     if(typeof value==='string'&&value.startsWith('#')&&typeof data[key]==='string')
       c[key]=paint(data[key],value)
   }
