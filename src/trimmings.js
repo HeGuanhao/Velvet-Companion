@@ -44,7 +44,7 @@ function stand(row,pts,cut,vertex,indices){
       const [u,r,light]=course[m]
       const q=foot.clone().lerp(pt,smoothstep(u,0,.34)).addScaledVector(dir,(r+.0017*u)*(.08+.92*wrap))
       q.z+=nape*smoothstep(u,0,.61)
-      q.y+=u*rise-notch*u*u
+      q.y+=u*(cut.collar<.012?cut.collar:rise)-notch*u*u
       const i=vertex(q,source,light,17,dist[j]/dist[n],u)
       if(j&&m)indices.push(i-span-1,i-1,i-span,i-span,i-1,i)
     }
@@ -135,6 +135,56 @@ export function ribHem(ids,pts,height,vertex,indices,zipped=false,waist=false){
     point.z+=lerp(.0035,-.0009,u)+(!i||i===3?-.0031:.00056*wave)
     const id=vertex(point,bind,stop?.7:.85+.13*wave,7,i/3,u)
     if(j&&i)indices.push(id-5,id-1,id-4,id-4,id-1,id)
+  }
+}
+
+// Keep the knot and its two folded wings bound to the same shirt stud so
+// looking sideways can't stretch the bow or split it at the centre seam.
+function dressBow(neck,project,vertex,indices){
+  const h=neck-.047
+  const pin=project(0,h,true)
+  if(!pin)return
+  let depth=pin.z
+  for(const x of [-.027,-.015,.015,.027])
+    depth=Math.max(depth,project(x,h,true)?.z??depth)
+  const add=(x,y,z,shade,s,t)=>vertex(vec(x*.001,h+y*.001,depth+z*.001),pin.source,shade,38,s,t)
+  const rounded=v=>Math.sign(v)*Math.abs(v)**.54
+  // Close the leaf around a horizontal loop. An inset at the base of
+  // each wing gives the pinched silk a fold that fades toward the tip.
+  for(const side of [-1,1]){
+    const rows=22,n=40
+    for(let j=0;j<=rows;j++){
+      const t=j/rows,r=2*t-1
+      for(let i=0;i<=n;i++){
+        const a=i*tau/n,u=(1-rounded(Math.cos(a)))*.5
+        const x=side*(6+u*(48-1.8*r*r)+.68*r)
+        const height=6.3+12.2*(1-(1-u)**1.74)+.86*side*(u-.26)
+        const y=height*r+0.84*u*side+.65*Math.sin(4*u)
+        const dip=Math.exp(-((r-.09*side)**2)/.063)
+        const bend=3.4+3.6*Math.sin(Math.PI*u)-3*u*u
+        const shade=.78+.135*u+.08*Math.sin(a)-.28*dip*(1-u)
+        const z=3.85+bend+3.45*rounded(Math.sin(a))-4.7*(1-u)*dip-.65*r*r
+        const id=add(x,y,z,shade,u,t)
+        if(j&&i){
+          const b=id-n-1
+          if(side>0)indices.push(b-1,b,id,b-1,id,id-1)
+          else indices.push(b-1,id,b,b-1,id-1,id)
+        }
+      }
+    }
+  }
+  // The centre band wraps front to back around both wing roots.
+  const n=32
+  for(let k=0;k<=14;k++)for(let i=0;i<=n;i++){
+    const a=i*tau/n,r=k/7-1
+    const x=10.1*rounded(Math.cos(a))*(1+.107*r*r)
+    const y=r*(8.85-.82*Math.cos(a)**2)+.079*x
+    const z=4.5+10.2*rounded(Math.sin(a))-.62*r*r
+    const id=add(x,y,z,.93-.092*r*r,i/n,k/14)
+    if(i&&k){
+      const b=id-n-1
+      indices.push(b-1,id,b,b-1,id-1,id)
+    }
   }
 }
 
@@ -236,6 +286,7 @@ export function notions(a,cut,project,vertex,indices){
     }
     return Math.min(fallback,Math.max(...heights)*1000+1.7)
   }
+  if(name==='top_tux')dressBow(a.rest.Neck.point.y,project,vertex,indices)
   tailoring(name,neck,xScale,{panel,stud})
   seoulDetails(cut,neck,xScale,{panel,stud,band,hemAt})
   if(name==='polo'||name==='resort'){

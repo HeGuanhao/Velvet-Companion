@@ -1,14 +1,36 @@
 import {test} from 'node:test'
+import {Bone,BufferGeometry,Float32BufferAttribute,MeshStandardMaterial,Skeleton,SkinnedMesh,Uint16BufferAttribute} from 'three'
+import {clothLOD,releaseCloth} from '../src/clothLOD.js'
 import assert from 'node:assert/strict'
 import {createGame,transact,products,restoreGame} from '../src/game.js'
 import {wardrobe,findPiece,owns,pending,filterItems,garmentTags,totalPrice} from '../src/wardrobe.js'
 import {presets} from '../src/looks.js'
-import {faces,faceChoice,sculptFace} from '../src/faces.js'
-import {restoreProfile} from '../src/profile.js'
+import {faces,faceChoice,sculptFace,studioPortrait} from '../src/faces.js'
+import {restoreProfile,normalizeLook} from '../src/profile.js'
+import {beards,complexions} from '../src/vanity.js'
 import {garments} from '../src/garments.js'
 import {selectGarment,matchGarment,dye,hexDye,currentColors,palettes,paletteColors,resetDye,outfitSamples} from '../src/dyes.js'
 import {readdir} from 'node:fs/promises'
 import {thumbnailKeys,verifyThumbnails} from '../tools/thumbnail-keys.js'
+
+test('眉眼、胡须与肤质可独立保存，升级不添加胡须或给另一位角色串色',()=>{
+  assert.equal(normalizeLook({gender:1},1).beard,'none')
+  assert.equal(normalizeLook({gender:0,beard:'short'},0).beard,undefined)
+  const bad=normalizeLook({gender:1,beard:'unknown',complexion:'invalid',muscleTone:-5,stubble:2},1)
+  assert.equal(bad.beard,'none')
+  assert.equal(bad.complexion,presets[1].complexion)
+  assert.equal(bad.muscleTone,-1)
+  assert.equal(bad.stubble,1)
+  for(const [beard] of beards)for(const [complexion] of complexions){
+    const patch={beard,complexion,skinTexture:.32,muscleTone:-.81,stubble:.61,beardColor:'#564324',
+      eyes:'#775c53',eyebrowDensity:.87,eyebrowColor:'#674631',eyebrows:'eyebrow003'}
+    const look={...presets[1],...patch,detail:{orbitDepth:-.83,sculpt:.96,browAngle:.18}}
+    const {looks}=restoreProfile({looks:[presets[0],look]})
+    for(const [k,v] of Object.entries(patch))assert.equal(looks[1][k],v,k)
+    for(const [k,v] of Object.entries(look.detail))assert.equal(looks[1].detail[k],v,k)
+    assert.equal(looks[0].complexion,presets[0].complexion)
+  }
+})
 
 test('首尔穿搭按图试穿可以拆开解锁，已有下装和配色不重复收费',()=>{
   for(const gender of [0,1]){
@@ -262,4 +284,99 @@ test('损坏的数据不进入材质、商品列表或姿势选择',()=>{
   assert.deepEqual(p.looks[0].dyes,{})
   assert.deepEqual(p.game.owned,[])
   assert.deepEqual(restoreGame(null),createGame())
+})
+
+test('试用定妆只改当前五官、妆容和肤质，保留耳型、发色、身材、姿势与穿搭',()=>{
+  for(const [index,base] of presets.entries()){
+    const c=structuredClone(base)
+    Object.assign(c,{hairColor:'#502a24',height:.62,waistFit:-.4,pose:'sit',necklace:true,
+      eyes:'#8283a4',eyebrowDensity:.125,eyebrows:'eyebrow003',skinTexture:.2,
+      complexion:'weathered',lipAmount:0,lowerShadowColor:'#004411'})
+    if(index)Object.assign(c,{beard:'goatee',stubble:.29})
+    c.detail.earAngle=.48
+    c.detail.earSize=.17
+    c.detail.orbitDepth=-.43
+    c.detail.eyeHeight=.34
+    sculptFace(c,2)
+    assert.equal(c.lipAmount,0)
+    studioPortrait(c)
+    assert.equal(faceChoice(c),0)
+    assert.equal(c.detail.earAngle,.48)
+    assert.equal(c.detail.earSize,.17)
+    assert.equal(c.detail.eyeHeight,undefined)
+    assert.equal(c.detail.orbitDepth,base.detail.orbitDepth)
+    assert.deepEqual(c.clothes,base.clothes)
+    assert.equal(c.waistFit,-.4)
+    assert.equal(c.height,.62)
+    assert.equal(c.pose,'sit')
+    assert.equal(c.hairColor,'#502a24')
+    assert.equal(c.necklace,true)
+    for(const key of ['eyes','eyebrowDensity','eyebrows','skinTexture','complexion','lipAmount',
+        'lowerShadowColor','beard','stubble'])assert.equal(c[key],base[key],key)
+    assert.equal(normalizeLook(c,index).eyebrows,base.eyebrows)
+    const snapshot=structuredClone(c)
+    studioPortrait(c)
+    assert.deepEqual(c,snapshot)
+  }
+})
+
+test('近景和远景沿用同一片皮面的受光，保留折边、缝线和原有的骨骼权重',()=>{
+  const panel=roughness=>{
+    const g=new BufferGeometry()
+    // The first two triangles make a gentle roll. The last one forms a sharp cuff.
+    g.setAttribute('position',new Float32BufferAttribute([0,0,0,1,0,0,0,1,0,1,1,.2,1,0,-1],3))
+    g.setAttribute('uv',new Float32BufferAttribute([0,0,1,0,0,1,1,1,.8,0],2))
+    g.setAttribute('normal',new Float32BufferAttribute([0,0,1,0,0,1,0,0,1,.28,0,.96,0,1,0],3))
+    g.setIndex([0,1,2,1,3,2,0,4,1])
+    g.setAttribute('skinIndex',new Uint16BufferAttribute(new Array(20).fill(0),4))
+    g.setAttribute('skinWeight',new Float32BufferAttribute(Array(5).fill([1,0,0,0]).flat(),4))
+    const mesh=new SkinnedMesh(g,new MeshStandardMaterial({roughness}))
+    const joint=new Bone()
+    mesh.add(joint)
+    mesh.bind(new Skeleton([joint]))
+    return {mesh,g}
+  }
+  const leather=panel(.59),canvas=panel(.8)
+  const actor={fabric:[leather]},g=leather.g
+  const base=g.attributes.position.array.slice(),n=g.attributes.normal
+  const unfiltered=n.array.slice()
+  clothLOD(actor,true,false)
+  const {fine}=leather.detail
+  assert.equal(fine.index.count,4*g.index.count)
+  assert.equal(g.drawRange.count,0)
+  assert.deepEqual(g.attributes.position.array,base)
+  assert.ok(n.getX(1)>0&&n.getX(3)<.28)
+  assert.deepEqual(n.array.slice(-3),unfiltered.slice(-3))
+  assert.deepEqual(fine.attributes.normal.array.slice(0,n.array.length),n.array)
+  assert.equal(fine.attributes.uv.getX(5),.5)
+  for(let i=0;i<fine.attributes.position.count;i++){
+    assert.equal(fine.attributes.skinWeight.getX(i),1)
+    const v=fine.attributes.normal
+    assert.ok(Math.abs(Math.hypot(v.getX(i),v.getY(i),v.getZ(i))-1)<1e-6)
+  }
+  const normals=n.array.slice()
+  for(let i=0;i<10;i++){
+    clothLOD(actor,false,false)
+    assert.equal(g.drawRange.count,Infinity)
+    clothLOD(actor,true,false)
+  }
+  assert.deepEqual(n.array,normals)
+  g.attributes.position.setZ(3,.1)
+  g.attributes.position.needsUpdate=true
+  g.computeVertexNormals()
+  clothLOD(actor,true,false)
+  assert.notDeepEqual(n.array,normals)
+  assert.equal(fine.attributes.position.getZ(3),g.attributes.position.getZ(3))
+  releaseCloth(actor)
+  assert.equal(g.drawRange.count,Infinity)
+  assert.equal(leather.detail,null)
+  const matte={fabric:[canvas]}
+  clothLOD(matte,true,false)
+  assert.deepEqual(canvas.g.attributes.normal.array,unfiltered)
+  releaseCloth(matte)
+  for(const {mesh,g} of [leather,canvas]){
+    mesh.skeleton.dispose()
+    mesh.material.dispose()
+    g.dispose()
+  }
 })

@@ -1,4 +1,4 @@
-import {brows,browTints,cosmetics,makeupPresets,hairModes,hairTint} from './vanity.js'
+import {brows,browTints,beards,complexions,cosmetics,makeupPresets,hairModes,hairTint} from './vanity.js'
 import {sliders,shades,tones} from './catalog.js'
 import {faces,faceChoice} from './faces.js'
 import {file} from './assets.js'
@@ -10,18 +10,22 @@ function ratio(field,name,value){
     '<output>'+pct+'%</output></label></div>'
 }
 
-export function facePanel(c,part,{btn,chosen,colors,irisOptions,title}){
+export function facePanel(c,part,{btn,chosen,colors,irisOptions,title,browView=false}){
   const active=sliders[part]||sliders[0]
-  const tabs=sliders.map(([name],i)=>btn('part:'+i,name,'',chosen(part===i))).join('')
-  let html='<h2 class="heading">面部细节'+btn('resetPart','还原本项','还原当前面部分类')+'</h2>'+
-    '<div class="sub features">'+tabs+'</div>'
+  const tabs=sliders.slice(0,c.gender?10:9).map(([name],i)=>btn('part:'+i,name,'',chosen(part===i))).join('')
+  let html='<h2 class="heading">面部细节<span class="mirror-tools">'+
+    btn('browView',browView?'恢复原发型':'露眉预览','临时收起刘海，仅用于捏脸预览',chosen(browView))+
+    btn('resetPart','还原本项','还原当前面部分类')+'</span></h2>'+
+    '<div class="sub features'+(c.gender?' man':'')+'">'+tabs+'</div>'
   if(part===0){
     const selected=faceChoice(c)
     const tiles=faces[c.gender].map(({name,id},i)=>btn('face:'+i,
       '<img src="'+file('thumbs/'+id+'.webp')+'" alt=""><span>'+name+'</span>',
       '套用'+name+'五官，保留妆容和耳朵',chosen(i===selected))).join('')
     html+='<h2 class="heading">五官预设<small>保留妆容、耳朵与穿搭</small></h2>'+
-      '<div class="items faces">'+tiles+'</div>'+title('肌肤色调')+colors('skinTint',tones,c.skinTint)
+      '<div class="items faces">'+tiles+'</div>'+
+      btn('studioPortrait','<strong>试用'+(c.gender?'祁川':'伊芙')+'定妆</strong><span>五官、妆容、肤质'+(c.gender?'和胡须':'')+'</span>',
+        '套用初始五官与配色，保留耳型、体型和穿搭，可撤销')
   }
   if(part===1)html+=irisOptions(c.eyes)
   if(part===4)html+='<div class="regions ear-views">'+btn('earView:0','正面')+btn('earView:-1','左侧')+
@@ -41,6 +45,19 @@ export function facePanel(c,part,{btn,chosen,colors,irisOptions,title}){
       html+=heading+colors(key+'Color',palette,c[key+'Color'])+
         ratio(key+'Amount',label+'浓度',c[key+'Amount'])
     }
+  }
+  if(part===8){
+    const opts=complexions.map(([key,name])=>btn('set:complexion:'+key,name,'',chosen(key===c.complexion))).join('')
+    html+=title('肌肤质感')+'<div class="sub">'+opts+'</div>'+
+      ratio('skinTexture','纹理强度',c.skinTexture)+title('肌肤色调')+colors('skinTint',tones,c.skinTint)
+  }
+  if(part===9&&c.gender){
+    const choices=beards.map(([key,name])=>btn('set:beard:'+key,
+      '<img src="'+file('thumbs/beard-'+key+'.webp')+'" alt=""><span>'+name+'</span>',
+      '切换'+name,chosen(c.beard===key))).join('')
+    html+=title('胡须造型')+'<div class="items faces beards">'+choices+'</div>'
+    if(c.beard!=='none')html+=title('胡须颜色')+colors('beardColor',browTints,c.beardColor)+
+      ratio('stubble','胡须浓度',c.stubble)
   }
   if(active[1].length){
     html+='<div class="sliders">'+active[1].map(([key,name,limit=80])=>{
@@ -72,7 +89,7 @@ export function resetPanel(c,base,part){
     else c.detail[key]=base.detail[key]
   }
   const fields={
-    0:['skinTint'],1:['eyes'],
+    1:['eyes'],8:['skinTint','complexion','skinTexture'],9:['beard','beardColor','stubble'],
     5:['eyebrows','eyebrowColor','eyebrowDensity'],
     6:cosmetics.flatMap(([key])=>[key+'Amount',key+'Color'])
   }

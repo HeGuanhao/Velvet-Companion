@@ -1,7 +1,7 @@
 {
   "name": "velvet-companion",
-  "version": "0.3.4",
-  "description": "绮遇是一款 3D 桌面换装养成游戏，支持捏脸、自由搭配、拍照动作、签到打工和桌面互动。本项目的定制建模全部由 GPT-6.3 Astra 使用 JavaScript 和 Three.js 完成。人体底模和形变数据来自 HumanForge / MakeHuman，画面由 WebGL 2 实时渲染。",
+  "version": "0.4.0",
+  "description": "绮遇是一款 3D 桌面换装养成游戏，支持捏脸、自由搭配、拍照动作、签到打工和桌面互动。项目定制建模署名为 GPT-6.3 Astra，使用 Blender、Python 和 Three.js。人体底模和形变数据来自 HumanForge / MakeHuman，画面由 WebGL 2 实时渲染。",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,7 @@
     "portable": "node tools/portable.js",
     "tailor": "esbuild tools/tailor.js --bundle --platform=node --format=esm --outfile=.work/tailor-build.mjs && node .work/tailor-build.mjs",
     "thumbs": "node tools/import-thumbs.js",
+    "models": "node tools/blender/rebuild.mjs",
     "icon": "node tools/icon.js",
     "windows": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1",
     "setup": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/setup.ps1",

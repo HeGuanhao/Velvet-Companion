@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {Matrix4,Ray,Vector3} from 'three'
+import {wornUpper} from '../src/shirts.js'
 import {tops} from '../src/catalog.js'
 import {presets} from '../src/looks.js'
 
@@ -10,7 +11,7 @@ function checkChain(a,label){
   const pendant=a.jewelry.pendant
   const toLocal=pendant.matrixWorld.clone().invert()
   const band=new Map()
-  for(const mesh of [a.root.getObjectByName('body'),a.fabric[0].mesh,a.edging]){
+  for(const mesh of [a.root.getObjectByName('body'),...wornUpper(a)]){
     if(!mesh)continue
     const mat=new Matrix4().multiplyMatrices(toLocal,mesh.matrixWorld)
     const {attributes:{position:p},index:{array:ix}}=mesh.geometry

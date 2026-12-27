@@ -20,14 +20,14 @@ export class Surface {
     const c=(this.size-1)*.5
     return target.set(c+delta.dot(this.u)*this.scale,c+delta.dot(this.v)*this.scale,delta.dot(this.n))
   }
-  add(mesh,include){
+  add(mesh,include,skinned=true){
     const {index,attributes:{position:p}}=mesh.geometry
     const memo=new Array(p.count),tmp=new Vector3()
     const point=i=>{
       if(memo[i]!==undefined)return memo[i]
       tmp.fromBufferAttribute(p,i)
       if(!include(tmp,i))return memo[i]=null
-      mesh.getVertexPosition(i,tmp)
+      if(skinned)mesh.getVertexPosition(i,tmp)
       return memo[i]=this.project(tmp,new Vector3())
     }
     for(let k=0;k<index.count;k+=3){

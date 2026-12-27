@@ -6,7 +6,7 @@ import {jobs,products,petReward} from '../src/game.js'
 import {rotationLimit} from '../src/profile.js'
 import {regions} from '../src/dyes.js'
 import {sliders,eyePalette,bodyMinimum} from '../src/catalog.js'
-import {brows} from '../src/vanity.js'
+import {brows,beards,complexions} from '../src/vanity.js'
 
 // Generate from the same catalogue as the UI. The Windows host embeds this
 // file as a resource, so a purchase message can only specify item IDs.
@@ -25,6 +25,7 @@ const rules={
       return item.price?item.code:null
     })).filter(Boolean)})),
   poses:Object.fromEntries(poses.map(({id,product})=>[id,product||''])),
+  beards:beards.map(([k])=>k),complexions:complexions.map(([k])=>k),
   eyes:eyePalette.map(([k])=>k),brows:brows.map(([k])=>k)
 }
 await mkdir('.work',{recursive:true})

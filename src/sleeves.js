@@ -137,6 +137,13 @@ export function longSleeves(actor,g,loops,style){
       skin.setXYZ(i,skin.getX(i)-delta.x*w,skin.getY(i)-delta.y*w,skin.getZ(i)-delta.z*w)
     }
   }
+  if(g.userData.pattern){
+    // Sleeve extensions have no source block. Give the added wrist rows
+    // their own coordinates instead of borrowing a point from the bodice.
+    const origin=g.userData.pattern.points,extended=new Float32Array(xyz)
+    extended.set(origin)
+    g.userData.pattern.points=extended
+  }
   const kept=[],idx=body.index.array
   for(let j=0;j<idx.length;j+=3){
     const a=idx[j],b=idx[j+1],c=idx[j+2]

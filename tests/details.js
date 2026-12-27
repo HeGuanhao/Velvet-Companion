@@ -5,6 +5,7 @@ import {presets} from '../src/looks.js'
 import {garments} from '../src/garments.js'
 import {combSampler} from '../src/strandPath.js'
 import {styleView,aimAtHair} from '../src/hairView.js'
+import {checkStudioHairline} from './studio-grooms.js'
 import {checkEarContours} from './ears.js'
 
 const read=new T.Vector3()
@@ -44,6 +45,16 @@ export function checkDetails(actor,body,shoe,bottom){
     shoeStyles.set(shoe,[attr.position.count,color.getX(0),finish.getY(0),color.getZ(color.count-2),color.getY(Math.floor(color.count*.4))].join('/'))
   }
   const cut=garments[bottom]
+  assert.equal(shoeMesh.userData.last,shoe)
+  if(cut.paired||cut.aboveKnee){
+    assert(actor.stocking.visible&&!sock.material.visible,'exposed calf requires a fitted stocking')
+    const p=actor.stocking.geometry.attributes.position
+    for(let i=0;i<p.count;i+=7){
+      const ankle=actor.rest[i<p.count/2?'RightFoot':'LeftFoot'].point
+      const r=Math.hypot(p.getX(i)-ankle.x,p.getZ(i)-ankle.z)
+      assert(r>.008&&r<.114,'stocking section out of range '+r)
+    }
+  }else assert(!actor.stocking?.visible&&sock.material.visible)
   if(cut.finish==='runner'||cut.cut==='stretch'){
     const rim=actor.waistPath
     assert(rim?.length>=18,'missing elastic waistband')
@@ -152,6 +163,26 @@ function checkRetired(actor,top){
   }
 }
 
+function checkDressBow(actor){
+  const {position:p,skinWeight:w,skinIndex:b,facing:f}=actor.edging.geometry.attributes
+  let bib=0,wing=0,first=-1,min=Infinity,max=-Infinity
+  for(let i=0;i<f.count;i++){
+    if(f.getY(i)===37)bib++
+    if(f.getY(i)!==38)continue
+    if(first<0)first=i
+    // The entire bow needs the same binding even when the shoulders twist.
+    for(let j=0;j<4;j++){
+      assert.equal(b.array[i*4+j],b.array[first*4+j])
+      assert.equal(w.array[i*4+j],w.array[first*4+j])
+    }
+    min=Math.min(min,p.getX(i))
+    max=Math.max(max,p.getX(i))
+    wing++
+  }
+  assert(bib>0&&wing>0,'missing dress shirt or satin bow')
+  assert(min<-.05&&max>.05&&max-min<.116,'bow width out of range')
+}
+
 function checkTapers(actor,top){
   const {p,g}=actor.fabric[0],sleeve=g.attributes.sleevePanel,ids=g.index.array
   // Intersect the cloth rather than relying on a particular ring of vertices.
@@ -241,6 +272,7 @@ export async function checkWardrobe(actor,i){
       if(!garments[top].shortSleeve)sleeveContinuity(actor.fabric[0].g,top)
     }
     if(garments[top].retired)checkRetired(actor,top)
+    if(top==='top_tux')checkDressBow(actor)
     if(garments[top].waistInset)checkTapers(actor,top)
     if(garments[top].sleeveless){
       const g=actor.root.getObjectByName('clothes-'+top).geometry
@@ -553,7 +585,7 @@ function checkCurveSampler(){
 }
 // Each wisp crossing the seam has its own route. A front/back sign
 // would pull it off the shoulder again as soon as a top was changed.
-function checkShoulderTips(style,paths,uniforms){
+function checkShoulderTips(style,paths,uniforms,studio){
   const {data,width,height}=paths,steps=uniforms.segments.value
   const ridge=uniforms.shoulderRidge.value
   const zones=[[],[]]
@@ -566,7 +598,9 @@ function checkShoulderTips(style,paths,uniforms){
       zones[+(data[tip]>0)].push(data[tip+2])
     }
   }
-  if(!['long01','culturalibre_hair_01','flow_half'].includes(style)){
+  const draped=['long01','culturalibre_hair_01','flow_half']
+  if(studio)draped.push('flow_glam','flow_lob')
+  if(!draped.includes(style)){
     assert(zones.every(z=>!z.length),style+' unexpected shoulder tip')
     return
   }
@@ -611,8 +645,10 @@ export async function checkGroom(actor,i){
     actor.root.updateMatrixWorld(true)
     const u=material.uniforms,paths=u.paths.value.image
     assert(paths.height<=2048&&paths.width<=2048)
-    checkHairline(style,i,paths,u.segments.value)
-    if(!i)checkShoulderTips(style,paths,u)
+    assert.equal(userData.studio,!!actor.atelier,'unexpected source '+style)
+    if(userData.studio)checkStudioHairline(style,i,paths,u.segments.value)
+    else checkHairline(style,i,paths,u.segments.value)
+    if(!i)checkShoulderTips(style,paths,u,userData.studio)
     checkEarContours(actor)
     const body=actor.root.getObjectByName('body').material.userData
     assert(body.hairDensity.value.image.data.some(x=>x>0))

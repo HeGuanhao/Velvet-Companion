@@ -34,7 +34,7 @@ export async function checkMotion(actor){
     for(const pose of poses){
       actor.config.pose=pose.id
       const side=pose.seated?'Left':'Right'
-      for(const g of gestures.filter(g=>['wave','peace','heart','thanks'].includes(g.id))){
+      for(const g of gestures.filter(g=>['wave','peace','heart','thanks','tip','offer'].includes(g.id))){
         let previous={}
         actor.reaction={...g,at:0}
         for(let frame=0;frame<=60;frame++){

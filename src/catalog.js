@@ -21,17 +21,19 @@ export const tones=['#fff7f5','#f7ede8','#f1d8bd','#e2bea1','#cc9f82','#986954']
 // lower bounds are embedded in the desktop save validator.
 export const bodySliders=[
   ['build','胖瘦'],['chestFit','胸围'],['waistFit','腰围'],['taper','倒三角',0],
-  ['thighFit','大腿粗细'],['calfFit','小腿粗细']
+  ['thighFit','大腿粗细'],['calfFit','小腿粗细'],['muscleTone','肌肉线条']
 ]
 export const bodyMinimum=Object.fromEntries(bodySliders.map(([key,,min=-1])=>[key,min]))
 
 export const sliders=[
-  ['脸型',[['jaw','下颌宽度'],['jawLine','下颌线清晰度',100],['chinWidth','下巴宽度'],['chinHeight','下巴长度'],['chinProminence','下巴前后'],['cheekBones','颧骨轮廓'],['cheekVolume','脸颊饱满度'],['faceFat','面部丰盈度']]],
-  ['眉眼',[['eyeSize','眼睛大小'],['eyeSpacing','眼距'],['eyeOpening','眼睛高度'],['eyeTilt','眼尾上扬'],['eyeHeight','眼位高低'],['eyeFold','上眼睑'],['eyeBags','下眼睑'],['browAngle','眉峰弧度'],['browHeight','眉毛高度']]],
+  ['脸型',[['sculpt','立体塑形',100],['jaw','下颌宽度'],['jawLine','下颌线清晰度',100],['chinWidth','下巴宽度'],['chinHeight','下巴长度'],['chinProminence','下巴前后'],['cheekBones','颧骨轮廓'],['cheekVolume','脸颊饱满度'],['faceFat','面部丰盈度']]],
+  ['眉眼',[['orbitDepth','眼窝深度',100],['eyeSize','眼睛大小'],['eyeSpacing','眼距'],['eyeOpening','眼睛高度'],['eyeTilt','眼尾上扬'],['eyeHeight','眼位高低'],['eyeFold','上眼睑'],['eyeBags','下眼睑'],['browAngle','眉峰弧度'],['browHeight','眉毛高度']]],
   ['鼻子',[['noseWidth','鼻翼宽度'],['noseLength','鼻子长度'],['noseDepth','鼻梁高度'],['noseTip','鼻尖角度'],['noseBridge','鼻梁宽度'],['noseTipWidth','鼻尖宽度'],['nostrils','鼻孔大小']]],
   ['嘴唇',[['mouthWidth','嘴唇宽度'],['upperLip','上唇厚度'],['lowerLip','下唇厚度'],['cupidsBow','唇峰'],['mouthCorners','嘴角弧度'],['mouthHeight','嘴唇高度'],['mouthDepth','嘴唇前后'],['dimples','酒窝']]],
   ['耳朵',[['earSize','耳朵大小',100],['earAngle','耳朵朝向',100],['earLobe','耳垂大小',65]]],
   ['眉形',[['browDepth','眉骨深度']]],
   ['妆容',[]],
-  ['轮廓',[['headWidth','头部宽度',45],['headHeight','头部高度',42],['foreheadHeight','额头高度',45],['foreheadSlope','额头倾角',45],['chinCleft','下巴凹陷']]]
+  ['轮廓',[['headWidth','头部宽度',45],['headHeight','头部高度',42],['foreheadHeight','额头高度',45],['foreheadSlope','额头倾角',45],['chinCleft','下巴凹陷']]],
+  ['肤质',[]],
+  ['胡须',[]]
 ]

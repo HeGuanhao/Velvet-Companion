@@ -41,7 +41,7 @@ export function defineGarment(id,label,color,gender,cut,yarn,options={}){
 const shortFall=[[.052,.142,.267,.510]]
 const garment=defineGarment
 const collection=[
-  garment('top_crop','短款针织衫','#e8d9cc',0,'crop','rib',{finish:'top_crop',repair:'neckline'}),
+  garment('top_crop','短款针织衫','#e8d9cc',0,'crop','rib',{finish:'top_crop',repair:'neckline',hemBand:.017}),
   garment('top_tee','圆领短袖','#af5162',0,'tee','cotton',{finish:'top_tee'}),
   garment('top_blouse','翻领衬衫','#41364b',0,'blouse','silk'),
   garment('top_blazer','修身西装','#382d3e',0,'blazer','wool',{finish:'top_blazer',repair:'vent'}),
@@ -50,7 +50,7 @@ const collection=[
   garment('top_boucle','蔷薇花呢','#d48e9e',0,'blouse','wool',{source:'top_blouse',finish:'boucle',
     ease:[17,11],fold:.86,edge:'jersey',zones:{trim:'#342b31',metal:'#d2a055'}}),
   garment('top_marina','海盐学院衫','#202c45',0,'crop','rib',{source:'top_crop',repair:'neckline',
-    finish:'marina',ease:[12,8],sailor:true,zones:{trim:'#f8f1df',accent:'#902d41'},zoneNames:{accent:'领巾'}}),
+    finish:'marina',hemBand:.019,ease:[12,8],sailor:true,zones:{trim:'#f8f1df',accent:'#902d41'},zoneNames:{accent:'领巾'}}),
   garment('top_circuit','流线运动衫','#43546e',0,'blouse','jersey',{source:'top_blouse',
     finish:'circuit',sleevePanel:true,ease:[12,9],edge:'jersey',zones:{trim:'#20283a',panel:'#f4eee4',accent:'#c66572'}}),
   garment('top_riviera','海岸罗纹背心','#e3d6c3',0,'tank','rib',{source:'top_cami',
@@ -70,8 +70,8 @@ const collection=[
   garment('top_suit','正装外套','#292c3e',1,'suit','wool',{finish:'top_suit',retain:true}),
   garment('top_cable','绞花毛衣','#dfcbb3',1,'knit','cable',{finish:'top_cable'}),
   garment('top_tux','丝绒礼服','#382332',1,'tux','silk',{finish:'top_tux',
-    // Retire the old shawl and square, preserving the cut pocket mouth.
-    retired:[[.171,.315,0,.369],[.494,.564,.601,.618]]}),
+    // Retire the old shawl, square and bow, preserving the cut pocket mouth.
+    retired:[[.171,.315,0,.369],[.494,.564,.601,.618],[.649,.812,.896,.985]]}),
   garment('top_varsity','学院棒球服','#202d44',1,'knit','wool',{source:'top_cable',finish:'varsity',
     ease:[28,20],fold:.88,collar:.016,notch:[.017,.010],zones:{sleeves:'#e5decf',trim:'#16233b',accent:'#e6c891'}}),
   garment('top_apex','疾速短夹克','#20242c',1,'knit','jersey',{source:'top_cable',finish:'apex',sleevePanel:true,
@@ -86,7 +86,7 @@ const collection=[
   // outfit preview. Individual SKUs, prices and custom colours stay separate.
   garment('top_rider','夜行机车衣','#1d1d20',1,'knit','silk',{source:'top_cable',price:110,
     finish:'rider',ease:[17,5],fold:.89,rib:false,edge:null,cover:-56,cropBelow:.566,grain:.16,
-    collar:.027,openStand:.039,sheen:.524,match:['bottom_tailored','#26252b'],
+    collar:.027,openStand:.039,sheen:.594,match:['bottom_tailored','#26252b'],
     zones:{lining:'#16161a',trim:'#262629',metal:'#c1c2c9',stitch:'#5d5d62'},
     zoneNames:{trim:'翻领',metal:'拉链与揿扣'},tags:['首尔','街头','外套']}),
   garment('top_friday','周五松领衬衫','#9fbce5',1,'shirt','cotton',{source:'top_shirt',price:95,
@@ -108,7 +108,7 @@ const collection=[
     zones:{trim:'#24202a',metal:'#7b7886'},zoneNames:{trim:'斜肩带',metal:'侧扣'},
     tags:['首尔','针织','休闲']}),
   garment('top_tweed','黑金花呢外套','#211f25',0,'tee','wool',{source:'top_tee',price:105,
-    finish:'tweed',structured:true,grain:.42,layer:'short',cropBelow:.433,ease:[14,9],fold:.77,edge:null,shortSleeve:false,
+    finish:'tweed',collar:.009,structured:true,grain:.42,layer:'short',cropBelow:.433,ease:[14,9],fold:.77,edge:null,shortSleeve:false,
     sleeve:'straight',match:['bottom_box','#68616a'],zones:{trim:'#201e24',metal:'#e3c995',stitch:'#736468'},
     zoneNames:{trim:'包边与门襟',stitch:'花纱',metal:'金扣'},tags:['首尔','正装','外套']}),
   garment('top_champagne','香槟飘带上衣','#e0c9aa',0,'tee','silk',{source:'top_tee',price:90,

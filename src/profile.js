@@ -4,7 +4,7 @@ import {poses} from './poses.js'
 import {createGame,transact,restoreGame,canPattern} from './game.js'
 import {findPiece,pending} from './wardrobe.js'
 import {paint,cleanDyes} from './dyes.js'
-import {brows} from './vanity.js'
+import {brows,beards,complexions} from './vanity.js'
 
 const range=(n,lo,hi)=>Math.min(hi,Math.max(lo,n))
 const bounds=new Map(sliders.flatMap(([,entries])=>entries.map(([key,,percent=80])=>[key,percent/100])))
@@ -26,6 +26,9 @@ export function normalizeLook(data,i){
       c[key]=paint(data[key],value)
   }
   if(eyePalette.some(([k])=>k===data.eyes))c.eyes=data.eyes
+  if(complexions.some(([k])=>k===data.complexion))c.complexion=data.complexion
+  // A clean-shaven player from a release without beards stays clean-shaven.
+  if(i===1)c.beard=beards.some(([k])=>k===data.beard)?data.beard:'none'
   if(brows.some(([k])=>k===data.eyebrows))c.eyebrows=data.eyebrows
   for(const k of ['earrings','necklace'])if(typeof data[k]==='boolean')c[k]=data[k]
   if(['signature','stud','drop'].includes(data.earStyle))c.earStyle=data.earStyle

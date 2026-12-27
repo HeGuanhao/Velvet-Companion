@@ -28,8 +28,8 @@ const stripes=`
 `
 const leather=`
   float d=1.49-y;
-  float gap=.039-.023*smoothstep(d,.075,.295)+.036*smoothstep(d,.294,.565);
-  float delta=x-.028*smoothstep(d,.074,.296);
+  float gap=.039-.023*smoothstep(.075,.295,d)+.036*smoothstep(.294,.565,d);
+  float delta=x-.028*smoothstep(.074,.296,d);
   float lining=(1.-smoothstep(gap-.003,gap+.003,abs(delta)))*smoothstep(.042,.079,z);
   float dart=ax-.114-.067*smoothstep(.94,1.43,y);
   float yoke=d-.139-.072*ax;

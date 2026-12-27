@@ -1,13 +1,9 @@
 import * as T from 'three'
+import {Surface} from './surface.js'
+import {wornUpper} from './shirts.js'
 import {placeBow} from './ribbon.js'
 
-const metals = [
-  new T.MeshStandardMaterial({color:0xffc47a,metalness:.88,roughness:.2,envMapIntensity:3.5}),
-  new T.MeshStandardMaterial({color:0xdde2ef,metalness:.85,roughness:.18,envMapIntensity:3.6})
-]
-const pearl=new T.MeshStandardMaterial({color:0xfff3e4,metalness:.24,roughness:.21,envMapIntensity:2.2})
-const onyx=new T.MeshStandardMaterial({color:0x171c2d,metalness:.28,roughness:.15,envMapIntensity:2.7,flatShading:true})
-const stone = new T.MeshStandardMaterial({color:0x921839,roughness:.14,metalness:.42,envMapIntensity:2.2,flatShading:true})
+import {jewel,cable,polish} from './goldsmith.js'
 
 function decorate(parent,geometry,mat,x=0,y=0,z=0){
   const mesh=new T.Mesh(geometry,mat)
@@ -15,14 +11,17 @@ function decorate(parent,geometry,mat,x=0,y=0,z=0){
   parent.add(mesh)
   return mesh
 }
-function chain(parent,points,width,material){
+function chain(parent,points,width,material,block){
   const path=new T.CatmullRomCurve3(points.map(a=>new T.Vector3(...a)))
-  return decorate(parent,new T.TubeGeometry(path,112,width,8),material)
+  path.arcLengthDivisions=440
+  // A very thin core keeps the distant chain continuous at subpixel sizes.
+  const line=decorate(parent,new T.TubeGeometry(path,144,.425*width,6),material)
+  line.add(cable(block,path,material,width))
+  return line
 }
 
-function pieces(m,cut) {
+function pieces(m,cut,block) {
   const lobes=new T.Group(),pendant=new T.Group(),mounts=[]
-  const e=metals[Number(m)]
   function mount(sign,upper=false){
     const pivot=new T.Group()
     const setting=new T.Group()
@@ -34,39 +33,19 @@ function pieces(m,cut) {
   }
   for(const sign of [-1,1]){
     const ear=mount(sign)
-    if(cut==='stud'){
-      const bezel=decorate(ear,new T.TorusGeometry(4.3,.86,16,48),e)
-      bezel.rotation.y=sign*.74
-      decorate(ear,m?new T.IcosahedronGeometry(4.36,0):new T.SphereGeometry(4.3,26,20),
-        m?onyx:pearl,sign*1.6,0,1.71)
-      continue
-    }
-    if(cut==='drop'){
-      const hoop=decorate(ear,new T.TorusGeometry(7.25,1.4,14,48),e,0,-6,0)
-      hoop.rotation.y=sign*.62
-      if(m&&sign===1)continue
-      const link=decorate(ear,new T.TorusGeometry(2.43,.81,12,28),e,0,-14)
-      link.rotation.y=sign*1.91
-      const ornament=decorate(ear,new T.OctahedronGeometry(6.3),e,0,-26)
-      ornament.rotation.y=sign*.39
-      ornament.scale.set(.91,1.8,.61)
-      decorate(ornament,new T.OctahedronGeometry(5.1),m?onyx:stone,0,0,2.1)
-      decorate(ear,new T.SphereGeometry(1.87,16,10),m?e:pearl,0,-38)
-      continue
-    }
-    decorate(ear,new T.SphereGeometry(m?3:4,24,16),e)
-    const ring=decorate(ear,new T.TorusGeometry(m?7:16,m?1.6:1.55,14,54),e,sign*2,m?-8:-17)
-    ring.rotation.y=sign*.82
-    if(!m||sign===-1){
-      chain(ear,[[0,-2,2],[0,-15,2],[0,-28,2]],.7,e)
-      decorate(ear,new T.OctahedronGeometry(3.8),m?e:stone,0,-29,2).scale.y=1.6
-    }
-    if(m){
-      const hoop=decorate(mount(sign,true),new T.TorusGeometry(5,1.15,12,40),e,sign*.8,-4,.5)
-      hoop.rotation.y=sign*1.12
+    if(!block)continue
+    const key=m?cut==='signature'?(sign<0?'M_hoop_long':'M_hoop'):
+      cut==='drop'&&sign>0?'M_hoop':'M_'+cut:'F_'+cut
+    const ornament=jewel(block,key)
+    ornament.rotation.y=sign*(cut==='stud'?.74:cut==='drop'?.64:.82)
+    ear.add(ornament)
+    if(m&&cut==='signature'){
+      const helix=jewel(block,'M_helix')
+      helix.rotation.y=sign*1.12
+      mount(sign,true).add(helix)
     }
   }
-  return {lobes,pendant,cut,mounts,male:m}
+  return {lobes,pendant,cut,mounts,male:m,fitted:new Map()}
 }
 
 const gravity=new T.Vector3(0,-1,0),towards=new T.Vector3(),rotation=new T.Quaternion()
@@ -83,48 +62,96 @@ export function hangEarrings(actor){
 
 // Project onto the front of this particular neckline after fitting. Work in
 // millimetres from the eyes so every style can share the same pendant design.
-function neckline(actor){
-  // Bin only triangles that can touch the chain. The facing pass includes
-  // the rolled neckline, lapel returns, collar points, bows and tie knot.
-  const rows=Array.from({length:31},()=>[])
-  const bucket=y=>Math.max(0,Math.min(rows.length-1,Math.floor(-y/12)))
-  const origin=actor.eyes.geometry.boundingBox.max.z
-  for(const mesh of [actor.root.getObjectByName('body'),actor.fabric[0].mesh,actor.edging]){
-    if(!mesh)continue
-    const {attributes:{position:p},index:{array:idx}}=mesh.geometry
-    const point=j=>[1000*p.getX(j),1000*(p.getY(j)-actor.eyeY),1000*(p.getZ(j)-origin)]
-    for(let i=0;i<idx.length;i+=3){
-      const j=idx[i],h=p.getY(j)-actor.eyeY
-      if(h>-.063||h<-.371||Math.abs(p.getX(j))>.14||p.getZ(j)<origin-.189)continue
-      const [x,y,z]=point(j),[ax,ay,az]=point(idx[i+1]),[bx,by,bz]=point(idx[i+2])
-      const det=(ax-x)*(by-y)-(ay-y)*(bx-x)
-      if(Math.abs(det)<.001)continue
-      const tri={x,y,z,x0:Math.min(x,ax,bx),x1:Math.max(x,ax,bx),y0:Math.min(y,ay,by),y1:Math.max(y,ay,by),
-        ax:(ax-x)/det,ay:(ay-y)/det,bx:(bx-x)/det,by:(by-y)/det,az:az-z,bz:bz-z}
-      for(let j=bucket(tri.y1);j<=bucket(tri.y0);j++)rows[j].push(tri)
-    }
+function neckline(actor,pendant){
+  // Millimetres in the moving chest frame. Each pose is fitted against
+  // skinned surfaces once. Keep the visible lapels, buttons and pendants
+  // separate from the lower-resolution mesh used for fitting the body.
+  const patch=new Surface(new T.Vector3(0,-215,0),new T.Vector3(0,0,1),300,263)
+  const inverse=pendant.matrixWorld.clone().invert(),transform=new T.Matrix4()
+  const sample=new T.Vector3()
+  for(const mesh of [actor.root.getObjectByName('body'),...wornUpper(actor)]){
+    transform.multiplyMatrices(inverse,mesh.matrixWorld)
+    patch.add({
+      geometry:mesh.geometry,
+      getVertexPosition(i,p){return mesh.getVertexPosition(i,p).applyMatrix4(transform)}
+    },p=>p.y>actor.eyeY-.383&&p.y<actor.eyeY-.058&&Math.abs(p.x)<.142&&p.z>-.049)
   }
-  return (x,y)=>{
-    let front=-143
-    for(const t of rows[bucket(y)]){
-      if(x<t.x0||x>t.x1||y<t.y0||y>t.y1)continue
-      const u=(x-t.x)*t.by-(y-t.y)*t.bx,v=(y-t.y)*t.ax-(x-t.x)*t.ay
-      if(u>=-1e-5&&v>=-1e-5&&u+v<=1.00001)front=Math.max(front,t.z+t.az*u+t.bz*v)
-    }
-    return front
+  return (x,y)=>Math.max(-143,-patch.gap(sample.set(x,y,0)))
+}
+
+// Extract a horizontal slice through the nape in the moving chest frame.
+// Work from the unmasked topology so a high collar cannot replace the neck
+// with an unrelated shoulder triangle. The final two links turn into the
+// visible front chain, keeping their pitch continuous across the shoulder.
+function collarArc(actor,pendant,height){
+  const body=actor.root.getObjectByName('body')
+  const inverse=pendant.matrixWorld.clone().invert().multiply(body.matrixWorld)
+  const positions=body.geometry.attributes.position,ix=actor.baseIndex
+  const m=actor.male,level=-height+(m?12:9)
+  const memo=new Array(positions.count)
+  const point=i=>{
+    if(memo[i]!==undefined)return memo[i]
+    const dy=actor.eyeY-positions.getY(i)
+    if(dy<.065||dy>.222||Math.abs(positions.getX(i))>.142)return memo[i]=null
+    return memo[i]=body.getVertexPosition(i,new T.Vector3()).applyMatrix4(inverse)
   }
+  const cuts=[]
+  function cross(p,q){
+    if((p.y<level)===(q.y<level))return
+    const t=(level-p.y)/(q.y-p.y)
+    const z=T.MathUtils.lerp(p.z,q.z,t)
+    if(z<-32)cuts.push([T.MathUtils.lerp(p.x,q.x,t),z])
+  }
+  for(let i=0;i<ix.length;i+=3){
+    const a=point(ix[i]);if(!a)continue
+    const b=point(ix[i+1]),c=point(ix[i+2]);if(!b||!c)continue
+    cross(a,b);cross(b,c);cross(c,a)
+  }
+  const x=c=>c[0],z=c=>c[1]
+  const low=Math.min(...cuts.map(z)),high=Math.max(...cuts.map(z))
+  const nominal=m?116:103
+  const cx=cuts.length?T.MathUtils.clamp((Math.min(...cuts.map(x))+Math.max(...cuts.map(x)))*.5,-9,9):0
+  const cz=cuts.length?T.MathUtils.clamp(.5*(low+high),-nominal-10,-nominal+10):-nominal
+  const polar=cuts.map(([x,z])=>[Math.atan2(x-cx,cz-z),Math.hypot(x-cx,z-cz)])
+    .sort((a,b)=>a[0]-b[0])
+  if(polar.length>=6){
+    polar.unshift([polar.at(-1)[0]-2*Math.PI,polar.at(-1)[1]])
+    polar.push([polar[1][0]+2*Math.PI,polar[1][1]])
+  }
+  function at(angle){
+    let r=m?58:47
+    const j=polar.findIndex(([q])=>q>angle)
+    if(j>0){
+      const [t,b]=polar[j-1],[u,c]=polar[j]
+      if(u-t<1.07)r=T.MathUtils.lerp(b,c,(angle-t)/(u-t))
+    }
+    const d=T.MathUtils.clamp(r,m?41:32,m?77:62)+2.32
+    return [cx+Math.sin(angle)*d,level,cz-Math.cos(angle)*d]
+  }
+  return {back:at(0),side(s,front){
+    const arc=[.38,.79,1.22,1.53].map(t=>at(s*t))
+    // Keep a stand collar between the chain and the viewer at the back.
+    arc[1][1]-=.29
+    arc[2][1]-=1.28
+    const last=arc[3]
+    last[0]=T.MathUtils.lerp(last[0],front[0],.28)
+    last[1]=T.MathUtils.lerp(last[1],front[1],.48)
+    last[2]=Math.min(front[2]-3.5,T.MathUtils.lerp(last[2],front[2],.26))
+    return arc
+  }}
 }
 
 function drapeChains(actor,pendant){
-  const m=actor.male,mat=metals[+m],surface=neckline(actor)
+  const block=actor.atelier?.get('jewels')
+  if(!block)return
+  const m=actor.male,mat=m?polish.platinum:polish.gold,surface=neckline(actor,pendant)
   // The chain bridges the space between the lapels, hanging under gravity.
   const open=['top_shirt','top_jacket','top_blouse','top_cardigan'].includes(actor.config.clothes[0])
   const suit=/suit|tux/.test(actor.config.clothes[0])
   const choice=actor.config.chainStyle
   const width=m?open?48:59:51
   const height=m?(open||suit?147:138):134
-  pendant.traverse(node=>node.geometry?.dispose())
-  pendant.clear()
+  const collar=collarArc(actor,pendant,height)
   for(const k of choice==='plain'?[0]:choice==='coin'?[1]:[0,1]){
     const drop=(m?243+23*k:177+21*k)-height
     const points=[]
@@ -139,7 +166,7 @@ function drapeChains(actor,pendant){
       for(const s of [-1,1])z=Math.max(z,
         surface(x+s*3,y),surface(x,y+s*3.9),
         surface(x+s*5.4,y+4)-.9,surface(x+s*5.4,y-4)-.9)
-      const allowance=m?4.45+4.24*u*u:3.64+2.37*u*u
+      const allowance=m?2.56+2.87*u*u:2.19+2.16*u*u
       points.push([x,y,z+allowance])
     }
     // A chain spans hollows. Constrain the slope first, then smooth without
@@ -148,7 +175,7 @@ function drapeChains(actor,pendant){
       points.reverse()
       for(let i=1;i<points.length;i++){
         const [x,y,z]=points[i-1],p=points[i]
-        p[2]=Math.max(p[2],z-.72*Math.hypot(x-p[0],y-p[1]))
+        p[2]=Math.max(p[2],z-.89*Math.hypot(x-p[0],y-p[1]))
       }
     }
     for(let pass=0;pass<9;pass++){
@@ -158,46 +185,15 @@ function drapeChains(actor,pendant){
       }
     }
     const [x,y,z]=points[30]
-    const side=m?65:54
-    // The necklace drops inside a raised stand at the back of the neck.
-    const inward=actor.config.clothes[0]==='top_varsity'||actor.config.clothes[0]==='top_apex'?10:0
-    const centerBack=[0,-height+6,m?-179+inward:-155]
-    const arc=s=>[[s*side*.54,-height+7,m?-175+inward:-151],
-      [s*side*.89,-height+7,m?-162:-143],
-      [s*side,-height+6,m?-133:-122],
-      [s*(width+(side-width)*.51),-height+4,(points[s<0?0:60][2]-(m?133:122))*.5]]
-    const line=chain(pendant,[centerBack,...arc(-1),...points,...arc(1).reverse(),centerBack],m?1.14:.94,mat)
+    const line=chain(pendant,[collar.back,...collar.side(-1,points[0]),...points,
+      ...collar.side(1,points[60]).reverse(),collar.back],m?1.07:.91,mat,block)
     line.castShadow=true
     if(k){
-      decorate(pendant,new T.TorusGeometry(3,1,8,32),mat,x,y-2,z+1)
-      const dz=Math.max(2,surface(x,y-23)+5-z)
-      const angle=-Math.atan2(dz,23)
-      const center=z+dz*.55+2.4
-      // A bail follows the slope from the jump ring to the hanging charm.
-      chain(pendant,[[x,y-3,z+1],[x,y-5,z+2+dz*.19],
-        [x,y-8,z+2+dz*.37],[x,y-12,center]],.93,mat)
-      if(choice==='coin'){
-        const coin=decorate(pendant,new T.CylinderGeometry(10.7,10.7,1.8,56),mat,x,y-16,center+1)
-        coin.rotation.x=Math.PI/2+angle
-        const rim=decorate(coin,new T.TorusGeometry(9.84,.84,10,48),mat,0,1.1)
-        rim.rotation.x=Math.PI/2
-        decorate(coin,new T.CylinderGeometry(8.9,8.9,.33,48),m?onyx:pearl,0,1.04)
-        const star=decorate(coin,new T.OctahedronGeometry(4.8),mat,0,1.58)
-        star.scale.set(1,.59,1.58)
-        for(let j=0;j<12;j++){
-          const theta=2*Math.PI*j/12
-          decorate(coin,new T.SphereGeometry(.49,8,5),mat,7.9*Math.cos(theta),1.46,7.9*Math.sin(theta))
-        }
-      }else if(m){
-        const tag=decorate(pendant,new T.BoxGeometry(7,20,2.3),mat,x,y-13,center)
-        tag.rotation.x=angle
-        decorate(tag,new T.BoxGeometry(3.2,13,.6),metals[0],0,0,1.17)
-      } else {
-        const setting=decorate(pendant,new T.OctahedronGeometry(6.6),mat,x,y-12,center)
-        setting.rotation.x=angle
-        setting.scale.set(1,1.4,.6)
-        decorate(setting,new T.OctahedronGeometry(5.4),stone,0,0,2.9)
-      }
+      const kind=choice==='coin'?(m?'medal_0':'medal_1'):m?'tag':'pear'
+      const charm=jewel(block,kind)
+      charm.position.set(x,y,z+1)
+      charm.rotation.x=-Math.atan2(Math.max(1,surface(x,y-23)+3.38-z),23)
+      pendant.add(charm)
     }else if(!m&&choice!=='plain'){
       for(let j=0;j<=20;j++){
         const p=line.geometry.parameters.path.getPointAt(.29+j*.021)
@@ -207,16 +203,57 @@ function drapeChains(actor,pendant){
   }
 }
 
+// A change in the armature or clothes invalidates the glass and chain
+// positions. Keep a small rack of ready fitted pieces for repeated poses
+// (e.g. switching between the wardrobe and the desktop).
+function clearChains(jewelry){
+  jewelry.pendant.removeFromParent()
+  for(const group of jewelry.fitted.values()){
+    group.removeFromParent()
+    group.traverse(child=>{
+      if(child.isInstancedMesh)child.dispose()
+      child.geometry?.dispose()
+    })
+  }
+  jewelry.fitted.clear()
+  jewelry.pose=null
+}
+
+export function layChains(actor){
+  const j=actor.jewelry,pose=actor.config.pose||'idle'
+  if(!j||actor.config.necklace===false||j.pose===pose)return
+  const old=j.pendant
+  let next=j.fitted.get(pose)
+  const fit=!next
+  if(fit){
+    next=new T.Group()
+    j.fitted.set(pose,next)
+  }
+  if(next!==old){
+    next.position.copy(old.position)
+    next.quaternion.copy(old.quaternion)
+    next.scale.copy(old.scale)
+    old.removeFromParent()
+    actor.bones.Spine2.add(next)
+  }
+  j.pendant=next
+  j.pose=pose
+  next.visible=true
+  next.updateWorldMatrix(true,true)
+  if(fit)drapeChains(actor,next)
+}
+
 export function adorn(actor){
   const cut=actor.config.earStyle||'signature'
   if(actor.jewelry?.cut!==cut||actor.jewelry?.male!==actor.male){
     if(actor.jewelry){
-      for(const part of [actor.jewelry.lobes,actor.jewelry.pendant]){
+      clearChains(actor.jewelry)
+      for(const part of [actor.jewelry.lobes]){
         part.removeFromParent()
         part.traverse(m=>m.geometry?.dispose())
       }
     }
-    actor.jewelry=pieces(actor.male,cut)
+    actor.jewelry=pieces(actor.male,cut,actor.atelier?.get('jewels'))
   }
   const place=(item,joint)=>{
     const {point,w}=actor.rest[joint]
@@ -246,9 +283,9 @@ export function adorn(actor){
     mount.vertex=j
   }
   const key=[actor.config.clothes[0],actor.config.chainStyle,actor.config.build,actor.config.waistFit,actor.config.taper,actor.config.chestFit,
-    actor.config.detail.neckWidth,actor.config.detail.neckLength,actor.eyeY,origin].join('/')
+    actor.config.detail.neckWidth,actor.config.detail.neckLength,actor.eyeY,origin,actor.config.cupSize,actor.config.firmness,actor.config.muscleTone].join('/')
   if(actor.jewelry.fit!==key){
-    drapeChains(actor,pendant)
+    clearChains(actor.jewelry)
     actor.jewelry.fit=key
   }
   place(pendant,'Spine2')

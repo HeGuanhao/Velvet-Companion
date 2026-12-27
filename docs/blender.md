@@ -1,0 +1,93 @@
+# 绮遇的 Blender 工程
+
+玩家和网页开发者都可以直接使用仓库里的模型包。修改造型时，先在项目根目录运行一次独立构建，取得可编辑的 Blender 工程。再把改好的文件放在一个单独的目录中回导。
+
+## 准备环境
+
+0.4.0 在 Windows x64、Blender 5.3.1、Node.js 24.13 和 Chrome 上验证。Blender 使用自带 Python 和 NumPy。扫描工具用 Playwright 启动临时浏览器，只读取本机开发服务，和玩家存档分开。
+
+```powershell
+npm.cmd ci --legacy-peer-deps
+npm.cmd install --no-save --package-lock=false --legacy-peer-deps playwright@1.62.1
+$env:VELVET_BLENDER = 'C:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
+npm.cmd run models -- --room
+```
+
+- 如果 `blender` 已加入 PATH，可省略环境变量。若使用已有的 Playwright 安装，跳过第二行，设置 `$env:VELVET_PLAYWRIGHT` 指向该安装的 `node_modules\playwright`。浏览器默认使用本机 Chrome，`VELVET_CHROME` 可替换成 Playwright 支持的已安装浏览器通道。
+- 只做人物和衣服时省略 `--room`，保留已有背景。需要用 CPU 渲染场景时加 `--cpu`。
+- 每次构建会生成独立的 `.work/bake-*`，控制台第一行 `Isolated build` 显示本次路径。不要把长期维护的改动只留在临时构建目录。
+
+| 相对本次构建目录 | 内容 |
+| --- | --- |
+| `.work/blender/edit/` | 17 个可编辑文件，加场景共 18 个 |
+| `.work/blender/scenes.json` | 逐个重开工程后记录的对象、形态键与动作统计 |
+| `.work/blender/base/`、`.work/blender/bake/` | 提取的版型和按资源拆分的临时数据 |
+| `public/studio/wardrobe.vlt` | 游戏读取的 114 项运行数据 |
+| `public/atelier.png` | 按需生成的 2880 × 1800 试衣间背景 |
+
+## 修改一款眉毛
+
+1. 把 `edit/Brows.blend` 复制到项目根目录的 `my-edits` 文件夹。只放需要覆盖的文件，同一目录可以混合多个类别。
+2. 在 Blender 里找 `eyebrow012` 对应的英气眉。编辑引导曲线的点，沿皮肤表面轻推眉峰或眉梢。保存时保留物体名、曲线数量、每根毛的六个控制点和属性。左右两边独立编辑。
+3. 运行下列命令。程序在新目录重做基准数据，再以本次提供的场景覆盖对应内容。回导眉毛时，导出器把控制点的变化投到皮肤表面，通过 UV 坐标让毛发跟随捏脸。
+
+```powershell
+npm.cmd run models -- --edits .\my-edits
+```
+
+确认控制台出现 `114 verified records` 后，复制生成的 `public/studio/wardrobe.vlt` 到仓库同名位置，再启动试衣间。也可在干净的工作区让构建工具在验证后直接安装候选资源。
+
+```powershell
+npm.cmd run models -- --edits .\my-edits --install
+npm.cmd run dev
+```
+
+`--install` 只替换仓库中的运行资源。默认不覆盖现有文件。下一次重建要继续传入自己的 `--edits` 目录，或将设计写进对应制作脚本。若目录里有 `Atelier.blend`，会自动启用场景渲染。
+
+## 哪些内容可以回导
+
+文件名和大小写沿用表中所列。下表省略了 `.blend`。只使用自己信任的工程，保存为独立文件，打包贴图，不嵌入脚本。回导会禁用自动执行，拒绝有外部引用或文本脚本的工程。
+
+| 工程 | 建议的编辑方法 | 保留的约束 |
+| --- | --- | --- |
+| Figures | 选中对应角色的形态键，分别雕刻眼眶、鼻、颌、唇、躯干或四肢 | 导出各键与 Basis 的差值。保留基础网格、顶点顺序及键名。整体权重由游戏中的立体塑形、眼窝深度与肌肉线条控制 |
+| Brows | 修改眉毛控制点与半径 | 保留投射属性及点序，过大的位移会被拒绝 |
+| FacialHair | 梳理上下睫毛与胡须，按毛根附近的局部朝向微调 | 保留附着三角形、权重和分类。胡茬底色遮罩由 [groom_face.py](../tools/blender/groom_face.py) 生成 |
+| Relief | 编辑并重新打包两张 1280 × 1280 的 Non-Color 图片 | RGBA 分别存放微表面起伏、细纹噪声、唇纹与风化遮罩。保留独立 Alpha 通道 |
+| Hair-M、Hair-F | 在对应款式集合内梳理发根、发梢和耳侧过渡束 | 使用局部控制点，保留集合标识及 `width_mm`、`tone`、`anchor`、`end`、`shoulder`、`tie` 和 `fibre_finish`。对象摆放位置只用于排列样品 |
+| Wardrobe-M-top、Wardrobe-F-top、Wardrobe-M-bottom、Wardrobe-F-bottom | 编辑带 `pattern` 标记的衣片和 `Fit and balance`、`Tension and press` 两个形态键 | 烘焙当前求值后的表面，保留点序。名字以 `construction` 结尾的是结构示意，附属零件会在游戏中按身形重新定位 |
+| Friday | 修改暗夜衬衫和周五松领衬衫共用的裁片、袖片、领座、扣件 | 保留材质槽、骨骼权重和对象名。输出时临时禁用骨架变换，游戏随后对玩家身形重新放码 |
+| Loom | 编辑棉布、罗纹、丹宁、花呢、羊毛、绞花、针织和丝缎的经纬线路径及粗细 | 保持各条线的顺序、点数和连续性。颜色由衣柜染色分区提供 |
+| Hardware | 调整腰头及口袋零件的局部顶点 | 保留原网格行列数、顺序和附着数据 |
+| Lasts、Hosiery | 调整鞋楦、鞋面、鞋底或袜口 | 维持每双鞋左右对应、鞋口和小腿的连接。游戏按体型再贴合 |
+| Jewels | 编辑耳饰、项链和发带的构件 | 保留材质槽、对象名和局部原点。耳垂与衣领位置由游戏取样 |
+| Stage | 为两副骨架编辑循环姿势与互动控制曲线 | 24 帧/秒，姿势循环的第 0 帧与第 288 帧需相同。保留角色、动作属性和通道。手、脚与衣物接触在游戏中求解 |
+| Atelier | 编辑房间、道具、材质、光线和相机，重新渲染 | 按 16∶10 构图，左中部留给人物。游戏使用渲染好的静态背景 |
+
+衣柜里的材质、动态配色、部件贴合、视线和裁口细节由游戏补全。导出器读取指定数据，移动整排展品、换预览材质或改工作区布局通常不会改变游戏。新拓扑或全新款式要同步修改制作脚本和运行端，具体见[新增款式与穿模检查](models.md)。
+
+## 检查结果
+
+这些命令使用仓库当前的运行资源。图片、转身检查表和 `review.json` 会写入 `.work/blender/qa/` 下第二个参数对应的目录。可以把末尾的款式编号换成目录里的其他款式，省略编号即检查整组。
+
+```powershell
+node tools/blender/review.mjs zoom face-lod
+node tools/blender/review.mjs face close-eyes hq eyes
+node tools/blender/review.mjs face close-lips hq lips
+node tools/blender/review.mjs brows brow-study hq jpeg density=70 M12 F05
+node tools/blender/review.mjs hair groom-check nine M04 F01
+node tools/blender/review.mjs top shirt-check poses M12
+node tools/blender/review.mjs bottom seated-check sit F
+node tools/blender/review.mjs gesture hands-check seated M01 F01
+npm.cmd test
+```
+
+`zoom` 单独输出 `zoom.json`。[缩放检查](../tools/blender/zoom.mjs) 按两位角色、三个角度、睁眼与闭眼等三个时刻往返缩放，共检查 504 帧。用同一镜头、同一时刻、同样 121 像素的头宽比较两种精度，检查面部色差、眉毛的渐隐、睫毛与发丝的细节档位，并核对存档参数没有变化。
+
+在试衣间拉近和拉远检查眉梢、虹膜、睫毛与发丝，再试一次拖动滑杆、撤销和保存。游戏按投影头宽切换面部网格，进入特写的阈值是 138 个物理像素，退出阈值是 108 像素。拖动时先预览，松开再更新完整模型。两个精度共用同一个角色存档。
+
+## 制作链路
+
+[rebuild.mjs](../tools/blender/rebuild.mjs) 先提取人体和发型数据，完成角色雕形后再按新体型提取服装版型。制作脚本输出 Blender 工程和二进制记录。[edits.py](../tools/blender/edits.py) 按场景名回导指定修改，[bundle.py](../tools/blender/bundle.py) 打包并压缩记录，[audit.py](../tools/blender/audit.py) 重开全部工程检查依赖。[library.js](../src/library.js) 把资源加载到共享的只读数据区。捏脸、动作和穿衣时修改的是各自的实例。
+
+0.4.0 验收时，18 个未修改的工程整体回导，模型包逐字节一致。单独上移英气眉的一根毛尖后，只有该眉形的记录变化。房间是独立渲染，重复出图会有细微的采样差异。

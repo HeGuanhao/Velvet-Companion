@@ -6,8 +6,10 @@ import * as T from 'three'
 import {studio} from '/src/studio.js'
 import {presets} from '/src/looks.js'
 import {hair,tops,bottoms,shoes} from '/src/catalog.js'
+import {finishEdges} from '/src/edging.js'
 import {faces} from '/src/faces.js'
-import {brows} from '/src/vanity.js'
+import {showPortrait} from '/src/portrait.js'
+import {brows,beards} from '/src/vanity.js'
 import {verifyThumbnails} from '/tools/thumbnail-keys.js'
 const canvas=document.querySelector('canvas')
 const {actors,renderer,scene,camera}=await studio(canvas)
@@ -32,7 +34,8 @@ for(const [i,a] of actors.entries()){
     for(const [id] of brows){
       await a.dress({...presets[i],eyebrows:id,eyebrowColor:'#422a2c',eyebrowDensity:1})
       for(const [name,b] of Object.entries(a.bones))b.quaternion.copy(a.rest[name].q)
-      const mesh=a.root.getObjectByName('eyebrows-'+id)
+      const mesh=a.archStrands,holder=mesh.parent
+      a.root.add(mesh)
       const prior=a.root.children.filter(c=>c.visible)
       for(const c of prior)c.visible=c===mesh
       a.jewelry.lobes.visible=a.jewelry.pendant.visible=false
@@ -48,17 +51,38 @@ for(const [i,a] of actors.entries()){
       close.position.z+=1
       renderer.render(scene,close)
       results[id]=canvas.toDataURL('image/webp',.963).split(',')[1]
+      holder.add(mesh)
       for(const c of prior)c.visible=true
     }
     renderer.setSize(336,336,false)
+  }
+  if(i){
+    for(const [beard] of beards){
+      await a.dress({...structuredClone(presets[i]),beard,stubble:.95,earrings:false,necklace:false,hair:'flow_back'})
+      a.root.rotation.y=-.20
+      a.pose(.3)
+      showPortrait(a,true)
+      a.detailMesh.mesh.material.userData.nearLevel.value=1
+      const p=a.bones.Head.getWorldPosition(new T.Vector3())
+      const q=a.bones.Head.getWorldQuaternion(new T.Quaternion()).multiply(a.rest.Head.w.clone().invert())
+      p.add(new T.Vector3(0,a.eyeY-.071,a.eyes.geometry.boundingBox.max.z)
+        .sub(a.rest.Head.point).applyQuaternion(q))
+      const close=new T.OrthographicCamera(-.076,.076,.076,-.076,.02,4)
+      close.position.copy(p)
+      close.position.z+=1
+      renderer.render(scene,close)
+      results['beard-'+beard]=canvas.toDataURL('image/webp',.94).split(',')[1]
+    }
   }
   for(const {id,detail} of faces[i]){
     const look=structuredClone(presets[i])
     look.detail={...look.detail,...detail}
     // Pin the same unobstructed hairstyle and expression for comparison.
-    await a.dress({...look,necklace:false,earrings:false,hair:i?'flow_37':'flow_half'})
+    await a.dress({...look,necklace:false,earrings:false,hair:i?'flow_back':'rehmanpolanski_hair_bun_brown'})
     a.root.rotation.y=i?-.085:.078
     a.pose(.29)
+    showPortrait(a,true)
+    a.detailMesh.mesh.material.userData.nearLevel.value=.83
     camera.fov=18
     camera.position.set(0,a.eyeY-.014,.996)
     camera.updateProjectionMatrix()
@@ -66,6 +90,8 @@ for(const [i,a] of actors.entries()){
     renderer.render(scene,camera)
     results[id]=canvas.toDataURL('image/webp',.932).split(',')[1]
   }
+  showPortrait(a,false)
+  a.detailMesh.mesh.material.userData.nearLevel.value=0
   for(const [key] of hair[i]){
     await a.dress({...presets[i],hair:key})
     a.root.rotation.y=({flow_tail:1.07,flow_mid:.18,flow_37:.46,flow_crop:-.24,flow_back:.77,
@@ -97,7 +123,16 @@ for(const [i,a] of actors.entries()){
       if(slot===0)config.topColor=color
       if(slot===1)config.bottomColor=color
       await a.dress(config)
-      if(slot===1&&a.lining)a.lining.geometry.setIndex(a.lining.full)
+      if(slot===1&&a.lining){
+        // The jacket normally conceals the upper rim. A standalone rack
+        // shot needs its full surface normals and bindings as well.
+        const g=a.lining.geometry
+        g.setIndex(a.lining.full)
+        g.computeVertexNormals()
+        delete g.userData.openings
+        a.lining=null
+        finishEdges(a,a.fabric[0].mesh)
+      }
       const m=slot===2?a.footwear:a.root.getObjectByName('clothes-'+key)
       const prior=a.root.children.filter(c=>c.visible)
       const layers=new Set(slot===0?[m,a.edging]:slot===1?[m,a.welts,a.pleats,a.hemFacing]:[m])

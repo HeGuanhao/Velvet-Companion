@@ -5,6 +5,8 @@ import {finishEdges,settleDetails,openings} from './edging.js'
 import {longSleeves,neckAllowance,restoreShoulder,cuffSeam} from './sleeves.js'
 import {legCut,cutLeg,foldLeg} from './trousers.js'
 import {subdivide,relaxPattern} from './subdivide.js'
+import {Surface} from './surface.js'
+import {garmentSculpt} from './couture.js'
 
 const {smoothstep:s,clamp,lerp}=MathUtils
 const bell=t=>Math.exp(-t*t)
@@ -164,12 +166,41 @@ function pressFront(g,neck,build){
   }
 }
 
+// Two halves of a skirt are a single panel. Both thighs pull on its
+// centre gradually. Nearest-leg skinning creates a vertical step every time
+// one foot moves. Keep the waistband on the pelvis and leave the seated
+// replacement mesh to its own support plane.
+function skirtBinding(a,g,indices){
+  const {position:p,skinIndex,skinWeight}=g.attributes
+  const ids=['Hips','LeftUpLeg','RightUpLeg'].map(b=>a.avatar.bones.indexOf(a.bones[b]))
+  const hip=a.rest.Hips.point
+  const reach=a.rest.LeftUpLeg.point.x-a.rest.RightUpLeg.point.x
+  for(const i of indices){
+    const h=hip.y-p.getY(i)
+    if(h<.018)continue
+    const t=s(p.getX(i),-reach*.80,reach*.80)
+    const legs=s(h,.018,.238)*(.76+.22*Math.abs(2*t-1))
+    skinIndex.setXYZW(i,...ids,0)
+    skinWeight.setXYZW(i,1-legs,t*legs,(1-t)*legs,0)
+  }
+  skinIndex.needsUpdate=skinWeight.needsUpdate=true
+}
+
 function prepare(a,mesh,top){
   const {geometry:g,material}=mesh
   const cut=garments[mesh.name.slice(8)],[bodyEase,limbEase]=cut.ease
   const {position:p,skinIndex,skinWeight}=g.attributes
   const hip=a.rest.Hips.point.y,neck=a.rest.Neck.point.y
   const frames=[frame(a,-1,top),frame(a,1,top)]
+  // Square the two inserts on a single mirrored cutting table. Real
+  // left and right elbow centres may differ with chest/shoulder sliders.
+  const panels=top&&cut.sleevePanel===true?[-1,1].map(side=>{
+    const avg=key=>{
+      const [l,r]=frames.map(f=>f[key])
+      return new Vector3(side*(r.x-l.x)*.5,(l.y+r.y)*.5,(l.z+r.z)*.5)
+    }
+    return {pivot:avg('pivot'),axis:avg('axis').normalize(),up:avg('up').normalize(),down:avg('down').normalize()}
+  }):null
   const outer=cut.layer==='outer',tuck=cut.layer==='tucked'
   const cable=cut.rib,skirt=cut.closed
   const leg=!top&&legCut(cut)
@@ -178,6 +209,7 @@ function prepare(a,mesh,top){
   const linen=material.userData.compression.value
   const indices=new Set((!top&&a.lining?a.lining.full:g.index).array)
   if(leg)blendSeat(a,mesh,hip,indices)
+  if(skirt)skirtBinding(a,g,indices)
   if(top&&!cut.sleeveless){
     // A fitted jacket's side dart ends just below the armpit. Lift the
     // transition there without pulling the inside sleeve into the dart.
@@ -363,13 +395,14 @@ function prepare(a,mesh,top){
     // the fold bisector, which drifts at the bend. Use an orthonormal
     // frame after sleeve ease, with positive X pointing out on both arms.
     if(sleeve){
-      off.subVectors(vec,f.pivot)
-      const up=off.dot(f.down)
-      const h=off.dot(f.axis)
+      const panel=panels?.[x>0?1:0]||f
+      off.subVectors(panels?off.set(x,y,z):vec,panel.pivot)
+      const up=off.dot(panel.down)
+      const h=off.dot(panel.axis)
       // A horizontal knit stripe uses just one rigid forearm frame. A
       // longitudinal panel takes the curve through the elbow onto the arm.
       const band=cut.sleevePanel==='band'
-      const axis=band?f.down:bendAxis.lerpVectors(f.down,f.up,s(h,-.08,.082)).normalize()
+      const axis=band?f.down:bendAxis.lerpVectors(panel.down,panel.up,s(h,-.08,.082)).normalize()
       const across=f.across.crossVectors(f.front,axis).normalize()
       const around=f.around.crossVectors(axis,across)
       const lateral=-side*off.dot(across),depth=off.dot(around)
@@ -413,6 +446,7 @@ function prepare(a,mesh,top){
     // the uneven source cage would zigzag at every other side-seam vertex.
     origin.copyArray(p.array)
   }
+  garmentSculpt(a,g,cut.id,indices,top?null:contact)
   // Snapshot both poses after shaping. Restoring a pre-press hem would
   // undo the tailored waist the first time the character stood back up.
   for(let k=0;k<rows.length;k++){
@@ -468,27 +502,39 @@ function fitSleeves(actor,cloth){
 }
 
 export function tailor(a,garment,bottom){
+  // Keep a metric copy of each cut before the adaptive hem / cuff splits.
+  // The same interpolation on both surfaces lets one Blender sculpt fit all builds.
+  for(const m of [garment,bottom]){
+    const key=m.name.slice(8),block=a.atelier?.get('shape_'+key)
+    const p=m.geometry.attributes.position
+    const points=block&&block.header.original===p.count?block.array(Int16Array,0,p.count*3):null
+    m.geometry.userData.pattern=points?{points:Float32Array.from(points,u=>u/16000),base:p.count}:
+      !a.atelier?{points:p.array.slice(),base:p.count}:null
+  }
   const lower=lowerCut(a.config)
   if(lower.finish==='box'){
     // A short lining under the box pleats stops inside the turned hem.
-    subdivide(a,bottom,.036,1,(x,y,z)=>y-.669)
+    subdivide(a,bottom,.016,3,(x,y,z)=>y-.669)
+  }else if(lower.closed){
+    subdivide(a,bottom,.016,3)
   }else if(legCut(lower)){
     const cut=lower.aboveKnee
     const plane=cut?(x,y,z)=>y-legOpening(a,lower,x,z):null
-    subdivide(a,bottom,cut?.019:.028,3,plane)
+    subdivide(a,bottom,cut?.016:.021,3,plane)
   }
   const upper=garments[a.config.clothes[0]]
   if(upper.cropBelow||upper.sleeve){
     const neck=a.rest.Neck.point.y,hem=neck-upper.cropBelow
     const cuff=upper.sleeve&&cuffSeam(a)
-    subdivide(a,garment,.018,2,(x,y,z)=>{
+    subdivide(a,garment,.015,2,(x,y,z)=>{
       let edge=upper.cropBelow?y-hem+.93*Math.max(0,Math.abs(x)-.219):1
       if(cuff)edge=Math.min(edge,cuff(x,y,z))
       return upper.neckShape?Math.min(edge,neckAllowance(upper.neckShape,neck,x,y,z)):edge
     })
   }
-  else if(upper.finish==='varsity')subdivide(a,garment,.017,2)
-  else if(upper.cut==='blouse'||upper.wrist)subdivide(a,garment,.022,2)
+  else if(upper.finish==='varsity')subdivide(a,garment,.015,2)
+  else if(upper.cut==='blouse'||upper.wrist)subdivide(a,garment,.017,2)
+  else subdivide(a,garment,.017,2)
   if(upper.neckShape)restoreShoulder(a,a.root.getObjectByName('body').geometry,upper)
   if(upper.sleeve)longSleeves(a,garment.geometry,openings(garment.geometry,upper),upper.sleeve)
   a.fabric=[prepare(a,garment,true),prepare(a,bottom,false)]
@@ -536,6 +582,56 @@ function pressLap(a,lower,seated){
   g.computeVertexNormals()
 }
 
+// Resolve the hem against a depth map of the actual posed thighs. A single
+// high point mustn't leave a sharp peak, so share corrections along the
+// grain first, then along a circular row around the waistband. The gathered
+// seam stays on the cloth side of contact, even on a wide trouser leg.
+function followLap(a,top,lower){
+  if(!top.rows.length||top.lapLift||lowerCut(a.config).closed)return
+  const hip=a.rest.Hips.point
+  const field=new Surface(hip,new Vector3(0,1,0),.56,141)
+  a.root.updateMatrixWorld(true)
+  field.add(lower.mesh,p=>p.y<hip.y-.048&&p.y>hip.y-.42)
+  const size=72,band=new Float32Array(size),floor=band.slice().fill(Infinity)
+  const q=new Vector3(),d=new Vector3(),transform=unskin(top.mesh)
+  const arrival=x=>size*(.5+Math.atan2(x[4],x[6]-.024)/(Math.PI*2))
+  for(const row of top.rows){
+    const i=Math.round(arrival(row))%size
+    floor[i]=Math.min(floor[i],row[5])
+  }
+  for(const row of top.rows){
+    const i=Math.round(arrival(row))%size
+    if(row[5]>floor[i]+.021)continue
+    top.mesh.getVertexPosition(row[0],q)
+    const dz=q.z-hip.z
+    if(dz<-.044)continue
+    const gap=field.gap(q)
+    if(!Number.isFinite(gap))continue
+    // A bent-up leg also has a far face above the lap. Cap the slide
+    // at the hip crease to keep the belt under the front panel.
+    const height=Math.min(hip.y+.152-q.y,Math.min(.078,.010-gap))
+    band[i]=Math.max(band[i],height*s(dz,-.044,.031))
+  }
+  const wrap=i=>(i+size)%size
+  const lid=band.slice()
+  for(let i=0;i<size;i++)for(let j=-6;j<=6;j++)
+    lid[i]=Math.max(lid[i],band[wrap(i+j)]*bell(j/4.6))
+  for(let pass=0;pass<3;pass++){
+    const sample=lid.slice()
+    for(let i=0;i<size;i++)lid[i]=.5*sample[i]+.25*(sample[wrap(i-1)]+sample[wrap(i+1)])
+  }
+  for(const row of top.rows){
+    const t=arrival(row),i=Math.floor(t),weight=1-s(row[5],hip.y+.02,hip.y+.281)
+    const lift=lerp(lid[wrap(i)],lid[wrap(i+1)],t-i)*weight
+    if(lift<.0001)continue
+    const r=Math.max(.081,Math.hypot(row[4],row[6]-.024))
+    transform(row[0],d.set(.048*row[4]/r,1,.048*(row[6]-.024)/r).multiplyScalar(lift))
+    row[4]+=d.x;row[5]+=d.y;row[6]+=d.z
+    top.p.setXYZ(row[0],row[4],row[5],row[6])
+  }
+  top.lapLift=true
+}
+
 export function foldCloth(a,seated){
   const [top,lower]=a.fabric
   if(seated!==a.gathered){
@@ -543,6 +639,7 @@ export function foldCloth(a,seated){
     pressLap(a,lower,seated)
     const k=seated?4:1
     for(const row of top.rows)top.p.setXYZ(row[0],row[k],row[k+1],row[k+2])
+    if(seated)followLap(a,top,lower)
     a.gathered=seated
     if(top.rows.length){
       top.p.needsUpdate=true

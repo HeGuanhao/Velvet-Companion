@@ -1,0 +1,135 @@
+"""Build an editable loom and bake dye-independent yarn relief from its curves.
+Pattern space is a periodic square. Depth is in yarn spacings.
+"""
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).parent))
+import bpy
+import numpy as np
+from meshkit import group,material,new_scene,view_at,xyz,to_blender
+from paths import EDIT,record
+
+# (repeats across the sample, rows, pattern, thread thickness / spacing)
+cloth={
+    'cotton':(28,28,'plain',.49),
+    'wool':(32,32,'twill',.485),
+    'silk':(40,40,'satin',.48),
+    'denim':(32,32,'denim',.50),
+    'tweed':(20,20,'basket',.51),
+    'rib':(12,16,'knit',.151),
+    'cable':(10,12,'knit',.174),
+    'jersey':(18,24,'knit',.167),
+}
+def crossing(i,j,pattern):
+    if pattern=='plain':return (i+j)%2==0
+    if pattern=='twill':return (i-j)%4<2
+    if pattern=='satin':return (i+3*j)%5!=0
+    if pattern=='denim':return (i+j)%4!=0
+    return (i//2+j//2)%2==0
+
+def routes(spec):
+    count,rows,pattern,thickness=spec
+    if pattern=='knit':
+        t=np.linspace(.0,count,1+90*count)
+        w=2*np.pi*t
+        for j in range(rows):
+            # Knit and purl loops. Narrow the neck where the next loop
+            # emerges from behind and pull the shoulders over each other.
+            x=(t+.255*np.sin(w)-.083*np.sin(2*w))/count
+            y=(j+.44-.88*np.cos(w))/rows
+            z=.215*np.cos(2*w+.2)-.05*np.cos(w)
+            yield xyz(x,y,z),j
+    else:
+        for axis in (0,1):
+            t=np.linspace(.0,count,1+10*count)-.5
+            q=t-.5
+            m=np.floor(q).astype(int)
+            w=.5-.5*np.cos(np.pi*(q-m))
+            for j in range(count):
+                b=(j+.5)/count
+                over=lambda k:crossing(j,k,pattern) if axis==0 else ~crossing(k,j,pattern)
+                z=(over(m)*(1.-w)+over(m+1)*w-.5)*.641
+                yield xyz(b,t/count,z) if axis==0 else xyz(t/count,b,z),j+axis*count
+
+def spool(name,spec,slot):
+    n,rows,pattern,r=spec
+    side=90.
+    collection=group(name.title()+' • yarn')
+    rng=np.random.default_rng(420+slot)
+    sources=[]
+    for direction,color in enumerate(['b9a598','e6dcd3']):
+        threads=bpy.data.curves.new(name+(' • weft' if direction else ' • warp'),'CURVE')
+        threads.dimensions='3D'
+        threads.resolution_u=1
+        threads.bevel_depth=.001*side*r/n
+        threads.bevel_resolution=2
+        obj=bpy.data.objects.new(threads.name,threads)
+        obj.location=(.111*(slot%4-2),0.,.119*(.5-slot//4))
+        collection.objects.link(obj)
+        threads.materials.append(material(name+str(direction),color))
+        sources.append(threads)
+    curves=[]
+    for strand,j in routes(spec):
+        direction=j%2 if pattern=='knit' else int(j>=n)
+        spline=sources[direction].splines.new('POLY')
+        path=to_blender(strand*[side,side,side/n])
+        count=len(path)
+        spline.points.add(count-1)
+        spline.points.foreach_set('co',np.column_stack((path,np.ones(count,'f'))).ravel())
+        width=1.+rng.uniform(-.046,.046)
+        spline.points.foreach_set('radius',np.full(count,width,np.float32))
+        points=np.empty((count,4),'f')
+        spline.points.foreach_get('co',points.ravel())
+        line=points[:,(0,2,1)]*[1000/side,1000/side,-n*1000/side]
+        curves.append((line,r*width,direction))
+    return curves
+
+def bake(name,spec,routes,slot):
+    size=384
+    n,rows,pattern,thick=spec
+    rng=np.random.default_rng(559+slot)
+    # Splat the top of each bevel, wrapping the thread around each repeat.
+    depth=np.full(size*size,-1.,np.float32)
+    tint=np.zeros_like(depth)
+    for line,radius,axis in routes:
+        p=line*size
+        seg=np.maximum(1,np.ceil(np.linalg.norm(np.diff(p[:,:2],axis=0),axis=1)*1.18)).astype(int)
+        lengths=seg.cumsum()
+        base=np.arange(lengths[-1])
+        ids=lengths.searchsorted(base,side='right')
+        t=(base-lengths[ids])/seg[ids]+1.
+        x,y,z=(p[ids]*(1.-t[:,None])+p[ids+1]*t[:,None]).T
+        rad=radius*size/n
+        step=int(np.ceil(rad))
+        samples=np.arange(-step,step+1)
+        v,u=np.meshgrid(samples,samples,indexing='ij')
+        i=np.rint(x).astype(int)[:,None]+u.ravel()
+        j=np.rint(y).astype(int)[:,None]+v.ravel()
+        d=rad**2-(i-x[:,None])**2-(j-y[:,None])**2
+        live=d>0
+        idx=(i[live]%size)+size*(j[live]%size)
+        height=((np.sqrt(np.maximum(d,0.))*n+z[:,None])/size)[live]
+        np.maximum.at(depth,idx,height)
+        tone=rng.uniform(-.15,.15)+(axis-.5)*(.48 if pattern=='denim' else .18)
+        tint[idx[height>=depth[idx]]]=tone
+    z=depth.reshape((size,size))
+    fill=np.percentile(z,1.5)
+    z=np.maximum(fill,z)
+    z=(4*z+sum(np.roll(z,t,axis=a) for a in range(2) for t in (-1,1)))/8.
+    z=(z-z.mean())/max(.04,z.std())
+    z=np.clip(z,-2.3,2.3)
+    fiber=rng.normal(0,.065,z.shape)
+    z+=fiber
+    def gradient(axis):
+        return (np.roll(z,1,axis=axis)-np.roll(z,-1,axis=axis))*size/n*.5
+    tint=tint.reshape(z.shape)+fiber+rng.normal(0,.033,z.shape)
+    streams=np.stack((.5+z*.185,.5+gradient(1)*.039,.5+gradient(0)*.039,.5+tint),axis=-1)
+    raw=np.clip(np.rint(streams*255),0,255).astype('u1')
+    record('weave_'+name,{'size':size,'threads':[n,rows],'pattern':pattern},raw.tobytes())
+    print(name,pattern,len(routes),raw.shape)
+if __name__=='__main__':
+    new_scene('Velvet • Material library')
+    for k,(name,spec) in enumerate(cloth.items()):
+        bake(name,spec,spool(name,spec,k),k)
+    view_at((-.01,0,.042),.315)
+    bpy.ops.wm.save_as_mainfile(filepath=str(EDIT/'Loom.blend'),compress=True)

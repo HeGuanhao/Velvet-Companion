@@ -1,5 +1,6 @@
 import * as T from 'three'
 import assert from 'node:assert/strict'
+import {wornUpper} from '../src/shirts.js'
 import {tops} from '../src/catalog.js'
 import {garments} from '../src/garments.js'
 import {presets} from '../src/looks.js'
@@ -170,7 +171,7 @@ export async function checkVisibility(a){
         a.config.pose='idle'
         a.pose(.25)
         cover.fill(-Infinity)
-        for(const mesh of [a.root.getObjectByName('body'),a.fabric[0].mesh,a.edging]){
+        for(const mesh of [a.root.getObjectByName('body'),...wornUpper(a)]){
           if(mesh)depth(bake(mesh),0,cover)
         }
         const bottom=Math.ceil((y-cut.openChest+.015-1.2)*ppm+n*.5)
@@ -189,7 +190,7 @@ export async function checkVisibility(a){
         a.pose(.8)
         const skin=bake(a.root.getObjectByName('body'),zone)
         if(!skin.tri.length)continue
-        const cloth=[a.fabric[0].mesh,a.edging].filter(Boolean).map(m=>bake(m))
+        const cloth=wornUpper(a).map(m=>bake(m))
         for(const yaw of [0,-.91,.91,Math.PI]){
           torso.fill(-Infinity);cover.fill(-Infinity)
           depth(skin,yaw,torso)

@@ -1,10 +1,13 @@
 import {Vector3} from 'three'
+import {plantFeet} from './standing.js'
+import {applyStance} from './choreography.js'
 import {moveArm,presentHand} from './motion.js'
 export {gestures,gestureAt} from './motion.js'
 import {lowerCut} from './garments.js'
-import {aim,reach,touch} from './contacts.js'
+import {gradeShirt} from './shirts.js'
+import {aim,reach,touch,clearHands} from './contacts.js'
 import {foldCloth} from './drape.js'
-import {releaseContact,fitContact} from './clearance.js'
+import {releaseContact,fitContact as settle} from './clearance.js'
 
 // A pose can be selected in the wardrobe, or played over the current pose
 // for the specified number of seconds on click. Save ids, not bone matrices.
@@ -49,16 +52,20 @@ function moveLeg(dir,lift,length){
   const factor=Math.sqrt((1-y*y)/(1-dir.y*dir.y))
   return dir.set(dir.x*factor,y,dir.z*factor)
 }
-export function poseBody(a,reaction){
+function fitContact(a,pose){
+  settle(a,pose)
+  gradeShirt(a)
+}
+
+export function poseBody(a,reaction,time){
   const m=a.male,hips=a.rest.Hips.point, p=poseFor(a.config)
   const v=(...q)=>new Vector3(...q)
+  applyStance(a,p.seated&&lowerCut(a.config).paired?'skirt':p.id,time)
+  if(!p.seated)plantFeet(a,p)
   releaseContact(a,p)
   if(!p.seated&&a.gathered)foldCloth(a,false)
   if(p.seated){
     const skirt=lowerCut(a.config).paired
-    a.bend('Spine',skirt?-13:-12,-5,skirt?8:3)
-    a.bend('Spine1',4,0,skirt?2:-1)
-    a.bend('Head',skirt?-2:0,skirt?32:13,4)
     const legs=()=> {
       for(const [n,s] of [['Left',1],['Right',-1]]){
         const bent=!skirt&&s===1
@@ -109,38 +116,21 @@ export function poseBody(a,reaction){
     touch(a,'floor')
     touch(a,'lap')
   }else if(p.id==='runway'){
-    a.bend('Spine',-5,-8,3)
-    a.bend('Spine1',-2,-9,1)
-    a.bend('Neck',2,-13,0)
-    a.bend('Head',2,-28,-8)
-    a.bend('RightUpLeg',-12,-3,7)
-    a.bend('RightLeg',15,0,0)
     reach(a,'Right',v(-.146,hips.y+.327,.191),v(-1,-.4,0))
-    a.bend('RightHand',-15,-18,15)
   }else if(p.id==='hip'){
-    a.bend('Spine',-4,-10,6)
-    a.bend('Head',3,-16,-9)
-    a.bend('RightUpLeg',6,-14,10)
     fitContact(a,p)
     touch(a,'waist')
   }else if(p.id==='cover'){
-    a.bend('Spine',-4,8,3)
-    a.bend('Head',4,30,-6)
-    a.bend('LeftUpLeg',-9,17,2)
-    a.bend('LeftLeg',16,0,0)
     reach(a,'Right',v(-.20,hips.y+.012,.153),v(-1,0,-.94))
   }else if(p.id==='salute'||p.id==='peace'){
-    a.bend('Head',p.id==='peace'?3:1,-9,p.id==='peace'?9:4)
     presentHand(a,p,p.id==='peace'?'peace':'wave')
-  }else if(p.id==='relaxed'){
-    a.bend('Spine',-2,6,-3)
-    a.bend('Spine1',1,4,-2)
-    a.bend('Head',2,8,4)
-    a.bend('LeftUpLeg',-13,8,-3)
-    a.bend('LeftLeg',19,0,0)
-    a.bend('RightUpLeg',3,-6,5)
-    a.bend('RightArm',8,14,m?26:23)
+  }
+  if(reaction?.id==='exhale'&&!p.seated&&p.id!=='hip'){
+    const angle=reaction.cue.shoulder*Math.PI/180
+    a.bones.LeftShoulder.rotateZ(angle)
+    a.bones.RightShoulder.rotateZ(-angle)
   }
   fitContact(a,p)
+  clearHands(a,p)
   moveArm(a,p,reaction)
 }

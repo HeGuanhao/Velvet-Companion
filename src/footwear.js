@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {fitKnit} from './hosiery.js'
 import {lowerCut,bareCalf} from './garments.js'
 
 // A left last, in millimetres, with positive X towards the outside of the foot.
@@ -82,7 +83,7 @@ function builder(){
 const finish=(color,rough=.67,id=0,metal=0)=>({tint:new T.Color(color),rough,finish:id,metal})
 const range=(n,map)=>Array.from({length:n+1},(_,i)=>map(i/n))
 
-function craft(id,long){
+export function lastPattern(id,long){
   const kit=builder()
   const {grid,pipe,ring,disk}=kit
   const spec=specs[id],cut=spec.cut,profile=shapes[cut]
@@ -381,9 +382,30 @@ function craft(id,long){
   return kit
 }
 
+const lasts=new WeakMap()
+function fittedLast(atelier,id,long){
+  const file=atelier?.get(id+'_'+Number(long))
+  if(!file)return lastPattern(id,long)
+  if(lasts.has(file))return lasts.get(file)
+  const get=(k,t=Uint16Array)=>file.array(t,...file.header[k])
+  const vertices=Float32Array.from(get('position',Int16Array),x=>x/64)
+  const indices=get('faces'),colors=Float32Array.from(get('color'),x=>x/65535)
+  const grain=get('material',Uint8Array),seam=get('seam')
+  const styles=new Float32Array(seam.length*4)
+  for(let k=0;k<seam.length;k++){
+    styles[4*k]=grain[3*k]
+    styles[4*k+1]=grain[3*k+1]/255
+    styles[4*k+2]=grain[3*k+2]/255
+    styles[4*k+3]=seam[k]/64
+  }
+  const data={vertices,indices,colors,styles}
+  lasts.set(file,data)
+  return data
+}
+
 function footwearMaterial(){
   const mat=new T.MeshStandardMaterial({color:0xffffff,roughness:.49,vertexColors:true,side:T.DoubleSide})
-  mat.customProgramCacheKey=()=>'velvet-footwear-v1'
+  mat.customProgramCacheKey=()=>'velvet-footwear-v2'
   mat.onBeforeCompile=s=>{
     const share='varying vec3 shoeP; varying vec4 surface;\n'
     s.vertexShader=share+'attribute vec3 shoeCoord; attribute vec4 finish;\n'+s.vertexShader
@@ -484,10 +506,10 @@ export function fitFootwear(a){
   const long=!bareCalf(lowerCut(a.config))
   // Fit the sock inside the rolled collar. Let it widen again over the
   // exposed calf. The boot throat is higher than a low shoe's throat.
-  if(!long){
+  const neck=specs[id].cut==='boot'?138:specs[id].cut==='trainer'?111:99
+  if(!long&&!a.atelier){
     const p=proxy.geometry.attributes.position
     const scale=a.male?1:.864
-    const neck=specs[id].cut==='boot'?138:specs[id].cut==='trainer'?111:99
     for(const i of new Set(proxy.geometry.index.array)){
       const ankle=a.rest[p.getX(i)>0?'LeftFoot':'RightFoot'].point
       const y=(p.getY(i)-ankle.y)*1000/scale+84
@@ -503,7 +525,7 @@ export function fitFootwear(a){
   }
   const key=[id,a.male,long,...['Left','Right'].flatMap(s=>a.rest[s+'Foot'].point.toArray())].join(':')
   if(a.footwear?.userData.key!==key){
-    const {vertices,styles,colors,indices}=craft(id,long),n=vertices.length/3
+    const {vertices,styles,colors,indices}=fittedLast(a.atelier,id,long),n=vertices.length/3
     const pos=new Float32Array(n*2*3),skinIndex=new Uint16Array(n*2*4),weights=new Float32Array(n*2*4)
     const g=new T.BufferGeometry(),tri=[]
     for(const [k,s] of sideSigns.entries()){
@@ -546,6 +568,8 @@ export function fitFootwear(a){
       a.root.add(shoes)
     }
     a.footwear.userData.key=key
+    a.footwear.userData.last=a.atelier?.get(id+'_'+Number(long))?id:null
   }
   a.footwear.bind(body.skeleton,body.bindMatrix)
+  fitKnit(a,proxy,body,long,neck)
 }

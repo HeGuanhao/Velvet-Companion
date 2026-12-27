@@ -1,5 +1,6 @@
 import {sliders} from './catalog.js'
 import {presets} from './looks.js'
+import {cosmetics} from './vanity.js'
 
 // Morph values live in the same units as the individual controls. Keep
 // only the resulting detail values in the profile, never a preset index.
@@ -52,5 +53,20 @@ export function sculptFace(look,n){
   for(const key of keys){
     if(target.detail[key]===undefined)delete look.detail[key]
     else look.detail[key]=target.detail[key]
+  }
+}
+
+// A face preset changes shape only. The studio look is a separate,
+// deliberate action for players bringing an older profile into this build.
+const portraitFields=[
+  'eyes','eyebrows','eyebrowColor','eyebrowDensity',
+  'skinTint','complexion','skinTexture','beard','beardColor','stubble',
+  ...cosmetics.flatMap(([part])=>[part+'Color',part+'Amount'])
+]
+export function studioPortrait(look){
+  const base=presets[look.gender]
+  sculptFace(look,0)
+  for(const field of portraitFields){
+    if(Object.hasOwn(base,field))look[field]=base[field]
   }
 }

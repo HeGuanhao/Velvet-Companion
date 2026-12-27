@@ -2,7 +2,7 @@
 
 ## 构建
 
-Windows 10 或 11 x64 需要 .NET Framework 4.8、PowerShell、Node.js 22 和 [Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。在项目根目录执行以下命令。
+Windows 10 或 11 x64 需要 .NET Framework 4.8、PowerShell、Node.js 22 或 24 和 [Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。在项目根目录执行以下命令。
 
 ```powershell
 npm.cmd ci --legacy-peer-deps
@@ -14,6 +14,8 @@ npm.cmd run test:migration
 .\desktop\test-updates.ps1 -Installer
 npm.cmd run test:setup
 ```
+
+普通编译直接读取仓库中的 `public/studio/wardrobe.vlt` 和 `public/atelier.png`。如需更换 Blender 资源，请先完成[模型制作与验证](blender.md)，再构建程序。若从 PowerShell 7 启动脚本时找不到 `Get-FileHash`，可在 Windows PowerShell 5.1 窗口中运行上述命令，避免子进程继承其他版本的模块路径。
 
 [build.ps1](../desktop/build.ps1) 生成离线页面、游戏目录和本机购买规则，编译 WPF 窗口并把页面摘要嵌入 EXE。构建工具首次使用时会下载固定版本的 WebView2 SDK 和 NSIS，校验 SHA-256 后在 `.work` 缓存。无需安装完整的 Visual Studio。
 
@@ -30,6 +32,8 @@ npm.cmd run test:setup
 - [test-setup.ps1](../desktop/test-setup.ps1) 重新生成使用临时注册表键、独立安装路径和快捷方式位置的测试包。覆盖中文和空格路径、默认选项、重复安装、损坏与占用、重新选择快捷方式、卸载和重装。测试还使用临时密钥模拟签名升级，核对退出安装、立即重开和更新前后的安装选项。测试不触碰玩家实际安装记录。
 
 ## 旧版数据与保护范围
+
+0.4.0 保留原有角色编号、捏脸参数、解锁状态与分区配色。旧档缺少胡须设置时按无须显示。新版定妆可以先试用，满意后再保存。模型几何已经改变，相同数值的外观会与旧版有差别。
 
 Windows 版沿用 `%LOCALAPPDATA%\VelvetCompanion\WebView` 和 `https://velvet.local`。首次打开时，[profile.js](../src/profile.js) 读取旧桌面版的角色、商城与搭档记录。[ProfileRules.cs](../desktop/ProfileRules.cs) 按当前目录检查格式、范围和商品，保留旧版已穿搭单品、收藏上衣及已购套装。旧程序运行期间新增的数据不会持续同步。网页开发版另用所在浏览器的本地存储。
 
@@ -57,9 +61,9 @@ Get-Content -LiteralPath .work\native-check\check.log -Tail 10
 
 ## 游戏内更新
 
-从 0.3.3 及更早版本升级到 0.3.4 需要手动运行一次安装包。旧版只认识早期的更新签名。原安装版先退出托盘里的绮遇，在同一账户下装回原目录。解压版请安装到独立目录，确认造型和进度已导入后再整理旧程序。
+从 0.3.3 及更早版本升级到 0.4.0 需要手动运行一次安装包。旧版只认识早期的更新签名。原安装版先退出托盘里的绮遇，在同一账户下装回原目录。解压版请安装到独立目录，确认造型和进度已导入后再整理旧程序。
 
-从 0.3.4 开始，右键菜单中的「自动下载更新，退出时安装」默认开启。安装版在启动时检查正式版。想立即安装时，先保存造型，再点「检查更新」或菜单中的安装并重启选项。选「是」会退出并在升级成功后重新打开，选「否」在正常退出时安装，选「取消」保留当前版本。断网可以离线玩。
+0.3.4 正式安装版可直接获取 0.4.0。右键菜单中的「自动下载更新，退出时安装」默认开启。安装版在启动时检查正式版。想立即安装时，先保存造型，再点「检查更新」或菜单中的安装并重启选项。选「是」会退出并在升级成功后重新打开，选「否」在正常退出时安装，选「取消」保留当前版本。断网可以离线玩。
 
 1. [SignedSetup.cs](../desktop/SignedSetup.cs) 先从本项目的 `releases/latest/download/velvet-setup-v2.json` 读取清单。请求失败时尝试 GitHub Releases API。更新清单必须通过内置的 [v2 公钥](../desktop/UpdateKeyV2.xml) 验证。清单格式为 `velvet-win-setup-x64-v2`，签名覆盖格式、版本、字节数和 SHA-256。清单内容无效时停止更新。
 2. 对于更高版本，程序先核对当前用户的安装登记、运行目录、版本和 `Velvet.install`。下载地址由固定仓库和已验证的版本号构成。安装包暂存到 `%LOCALAPPDATA%\VelvetCompanion\Updates\setup-v2.exe.part`，校验大小与内容后替换缓存。中断后下次检查会清理临时文件，完整缓存经重新核验后可以复用。

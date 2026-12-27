@@ -8,6 +8,7 @@ export function subdivide(a,mesh,edge=.027,passes=2,plane=null){
   let full=(lining?.full||g.index).array,trim=lining?.trimmed?.array
   const {position,skinWeight,skinIndex,uv}=g.attributes
   const xyz=Array.from(position.array),weights=Array.from(skinWeight.array)
+  const reference=g.userData.pattern,block=reference?Array.from(reference.points):null
   const ids=Array.from(skinIndex.array),coords=Array.from(uv.array)
   const keyCount=1<<20
   const joint=new Int32Array(8),weight=new Float32Array(8)
@@ -17,6 +18,7 @@ export function subdivide(a,mesh,edge=.027,passes=2,plane=null){
     const p=l*3,q=r*3
     const index=xyz.length/3
     for(let i=0;i<3;i++)xyz.push(xyz[p+i]*(1-t)+xyz[q+i]*t)
+    if(block)for(let i=0;i<3;i++)block.push(block[p+i]*(1-t)+block[q+i]*t)
     for(let i=0;i<2;i++)coords.push(coords[l*2+i]*(1-t)+coords[r*2+i]*t)
     let count=0
     weight.fill(0)
@@ -125,6 +127,7 @@ export function subdivide(a,mesh,edge=.027,passes=2,plane=null){
     ['position',xyz,3,Float32Array],['uv',coords,2,Float32Array],
     ['skinIndex',ids,4,Uint16Array],['skinWeight',weights,4,Float32Array]
   ])refined.setAttribute(name,new BufferAttribute(new Type(values),size))
+  if(block)refined.userData.pattern={...reference,points:new Float32Array(block)}
   refined.setIndex(full)
   if(plane){
     const rim=refined.userData.cutEdges=[]

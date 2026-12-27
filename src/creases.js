@@ -67,8 +67,19 @@ const trouser=`
       +(.17+.38*bend)*knee+.77*breakAtShoe;
     amount*=1.-smoothstep(-52.,-14.,hip);
 `
-export function creaseShader(top,female,relief){
-  return field+(top?bodice:trouser).replace('HIP',female?'916.':'1009.')+
+const skirt=`
+    // The two thighs share one front. Pull the bias only at the side dart
+    // and the hip, without a discontinuity or a trouser fly down the centre.
+    float edge=smoothstep(73.,171.,outer);
+    float hipDart=pleat(y-872.+.28*(z-21.)+.07*x,13.)*edge;
+    float back=(1.-smoothstep(-71.,-18.,z))*ridgeAt(outer-93.,48.);
+    float rise=pleat(y-807.-.27*x,14.)*back;
+    float lap=pleat(y-884.+.19*x,16.)*smoothstep(49.,96.,z);
+    amount=(.53+.43*seat)*hipDart+.71*rise+seat*.86*lap;
+`
+
+export function creaseShader(top,female,relief,closed=false){
+  return field+(top?bodice:closed?skirt:trouser).replace('HIP',female?'916.':'1009.')+
     'return amount*'+relief.toFixed(2)+'; }\n'
 }
 export const foldsNormal=`

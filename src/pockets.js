@@ -1,3 +1,4 @@
+import {bindWaistband,button} from './waistband.js'
 import {Vector3,MathUtils} from 'three'
 const {lerp}=MathUtils
 
@@ -17,12 +18,12 @@ function surface(a,g){
       bins.get(h).push(k)
     }
   }
-  return (side,theta,offset,lift)=>{
+  return (side,theta,offset,lift,waist=false)=>{
     const y=hip-offset*.001
     const n=side>0?'Left':'Right'
     const start=a.rest[n+'UpLeg'].point,end=a.rest[n+'Leg'].point
     const t=MathUtils.clamp((start.y-y)/(start.y-end.y),0,1)
-    const ox=lerp(start.x,end.x,t)*.92,oz=lerp(.024,end.z,t)
+    const ox=waist?0:lerp(start.x,end.x,t)*.92,oz=waist?.024:lerp(.024,end.z,t)
     const dx=side*Math.sin(theta),dz=Math.cos(theta)
     let best=0,source
     for(const k of bins.get(cell(y))||[]){
@@ -38,7 +39,7 @@ function surface(a,g){
       const px=(1-s-r)*p.getX(i)+s*p.getX(j)+r*p.getX(l)
       const pz=(1-s-r)*p.getZ(i)+s*p.getZ(j)+r*p.getZ(l)
       const distance=dx*(px-ox)+dz*(pz-oz)
-      if(distance<=best||side*px<.006)continue
+      if(distance<=best||(!waist&&side*px<.006))continue
       best=distance
       source=[[i,1-s-r],[j,s],[l,r]]
     }
@@ -74,10 +75,12 @@ function turnHem(g,vertex,indices){
   }
 }
 
-export function pockets(a,mesh,cut,vertex,indices){
+export function pockets(a,mesh,cut,vertex,indices,rim){
   turnHem(mesh.geometry,vertex,indices)
-  if(cut.closed||cut.cut==='stretch')return
+  if(cut.cut==='stretch'||(cut.closed&&!rim))return
   const sample=surface(a,mesh.geometry)
+  bindWaistband(a,mesh,cut,rim,sample,vertex,indices)
+  if(cut.closed)return
   const denim=cut.yarn==='denim',short=cut.paired||!!cut.aboveKnee
   const hip=a.rest.Hips.point.y
   const top=a.lining?71:a.ring.length?
@@ -123,6 +126,10 @@ export function pockets(a,mesh,cut,vertex,indices){
       return [ang-.022*s,y,2.7,.42]
     })
     if(denim){
+      for(const end of [.048,.965]){
+        const [theta,y]=front(.5,end)
+        button(a.atelier?.get('waist'),'Rivet',sample(side,theta,y*xScale,4.2),1,vertex,indices)
+      }
       // Five-sided rear patch pocket with a fold at the opening.
       const base=Math.max(top+8,49)
       const patch=(u,v)=>[2.42+1.067*u+.075*v*(1-u),
@@ -137,6 +144,7 @@ export function pockets(a,mesh,cut,vertex,indices){
       const base=Math.max(top+19,57)
       sew(6,13,4,(u,v)=>[2.39+1.01*u,base+10*u+v*17,2.1+1.6*roll(v),.77+.15*roll(v)])
       sew(11,13,2,(u,v)=>[2.37+1.05*u,base+10*u+v*4-1,2.4,.44])
+      if(a.male)button(a.atelier?.get('waist'),'Horn',sample(side,2.85,(base+27)*xScale,1.5),.67,vertex,indices)
     }
     if(cut.leg==='utility'){
       // Box pocket, bellow gussets, hanging webbing and a separate flap.

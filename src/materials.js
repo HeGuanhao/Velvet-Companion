@@ -1,15 +1,24 @@
-import {eyeTone} from './catalog.js'
+import {eyelidShader} from './eyelids.js'
+import {iris} from './iris.js'
+import {bindSurface,skinShader,microSurface,dermalNormal} from './complexion.js'
 import {densityShader} from './rootDensity.js'
 import {fabric,dyeMaterial} from './textiles.js'
 import * as T from 'three'
 import {currentColors} from './dyes.js'
 import {garments} from './garments.js'
+import {dyeShirt} from './shirts.js'
 import {tintEdges} from './edging.js'
 import {paintFace,paintBrow} from './vanity.js'
 
 // Makeup and micro detail in the same UV space as the head. The falloffs
 // follow shape edits, lips, eyebrows and moving eyelids.
-function makeup(material, {male,config,eyeY,eyes}) {
+import {archTexture,archShader,archGLSL} from './brow.js'
+import {whiskerTexture,whiskerShader} from './facialHair.js'
+function makeup(material, {male,config,eyeY,eyes,atelier}) {
+  const follicles=male?whiskerTexture(atelier?.get('whisker_bed')):null
+  const arch=archTexture(atelier?.get('arch_'+config.eyebrows))
+  material.userData.archMap??={value:null}
+  material.userData.archMap.value=arch
   // A fine root layer follows the surface during facial edits. It sits
   // beneath the individual fibres, well inside the outer hairline.
   const scalp=material.userData.scalp??=new T.Vector3()
@@ -18,9 +27,14 @@ function makeup(material, {male,config,eyeY,eyes}) {
   const density=material.userData.hairDensity??={value:null}
   const size=material.userData.hairSize??={value:new T.Vector4(1,1,0,0)}
   paintFace(material,config)
+  bindSurface(material,atelier?.get(male?'relief_M':'relief_F'))
   material.roughness=.63
-  material.customProgramCacheKey=()=> 'velvet-skin-'+male
+  material.customProgramCacheKey=()=> 'velvet-skin-'+male+'-'+!!arch
   material.onBeforeCompile=s=>{
+    archShader(s,material)
+    if(follicles){s.uniforms.follicles={value:follicles};s.fragmentShader='uniform sampler2D follicles;\n'+s.fragmentShader}
+    skinShader(s,material)
+    eyelidShader(s,material)
     s.uniforms.scalp={value:scalp}
     s.uniforms.roots={value:roots}
     s.uniforms.hairDensity=density
@@ -56,24 +70,24 @@ function makeup(material, {male,config,eyeY,eyes}) {
       vec2 p=vec2(x,y);
       float h=clamp(x/42.,0.,1.);
       float upper=1832.+4.05*exp(-h*h*36.)+17.75*h*h*h;
-      float lower=1885.-28.*pow(h,2.05);
+      float lower=1891.-26.*pow(h,2.4);
       float ink=smoothstep(.022,.156,diffuseColor.r-diffuseColor.g);
       float lipstick=(1.-smoothstep(.84,1.,h))*smoothstep(upper-4.,upper+4.,y)
-                    *(1.-smoothstep(lower-4.,lower+4.,y))*(.14+.86*ink);
-      float hilip=smoothstep(1854.,1878.,y);
-      float line=patchAt(p,vec2(0.,1853.),vec2(41.,3.6));
+                    *(1.-smoothstep(lower-4.,lower+4.,y))*(.37+.63*ink);
+      float hilip=smoothstep(1851.,1878.,y);
+      float line=patchAt(p,vec2(0.,1853.),vec2(39.,5.2));
       vec3 col=diffuseColor.rgb;
       // Blend the selected pigment over the original light and lip relief.
       float natural=dot(col,vec3(.3,.58,.12));
       float heart=patchAt(p,vec2(9.,1847.),vec2(23.,12.));
-      float colourFalloff=clamp(.46+.82*natural+.43*hilip+.12*heart,.49,1.47);
+      float colourFalloff=clamp(.754+.53*natural-.115*hilip+.177*heart,.68,1.24);
       vec3 colorLip=lipTint.rgb*colourFalloff;
       col=mix(col,colorLip,lipstick*lipTint.a);
-      col*=1.-.28*line;
+      col*=1.-.293*line;
       float sparkle=patchAt(p,vec2(8.,1876.5),vec2(10.5,2.3));
       float wet=patchAt(p,vec2(4.,1879.),vec2(15.,4.7));
       float peaks=patchAt(p,vec2(7.,1833.),vec2(5.,2.6));
-      col+=(vec3(.127,.091,.089)*sparkle+vec3(.072,.042,.048)*wet)*lipstick*(.32+lipTint.a);
+      col+=(vec3(.044,.031,.028)*sparkle+vec3(.032,.014,.014)*wet)*lipstick*(.22+lipTint.a);
       col+=vec3(.074,.043,.041)*peaks*lipTint.a;
       // Powdered cheeks, a narrow contour under each cheekbone and the
       // broad, warm transition at the temples.
@@ -83,14 +97,17 @@ function makeup(material, {male,config,eyeY,eyes}) {
       float plane=patchAt(p,vec2(106.,1755.),vec2(35.,12.));
       vec3 rouge=blushTint.rgb*(.64+1.23*natural);
       col=mix(col,rouge,flush*blushTint.a*.91);
-      col*=1.-cheek*${male?'.157':'.11'};
+      float contour=patchAt(p,vec2(124.,1799.-.42*(x-115.)),vec2(46.,17.));
+      col*=1.-cheek*${male?'.13':'.091'}-contour*${male?'.089':'.133'};
       col+=plane*vec3(.046,.035,.037)+under*vec3(.038,.034,.031);
       float jaw=patchAt(p,vec2(142.,1860.),vec2(51.,61.));
       col*=1.-jaw*${male?'.198':'.126'};
-      float nose=patchAt(p,vec2(0.,1756.),vec2(6.4,30.))+.83*patchAt(p,vec2(0.,1784.),vec2(8.1,5.6));
+      float nose=.77*patchAt(p,vec2(0.,1753.),vec2(6.1,32.))+.36*patchAt(p,vec2(0.,1784.),vec2(6.4,4.3));
       float nostril=patchAt(p,vec2(13.,1798.),vec2(5.,4.5));
       float hollow=patchAt(p,vec2(19.,1756.),vec2(8.,29.));
-      col*=1.-.192*nostril-.081*hollow;
+      col*=1.-.226*nostril-.142*hollow;
+      float rootLine=patchAt(p,vec2(19.,1725.),vec2(11.,25.));
+      col*=1.-rootLine*.093;
       col+=vec3(.056,.044,.042)*nose;
       float lid=patchAt(p,vec2(74.,1706.),vec2(39.,13.5));
       float crease=patchAt(p,vec2(73.,1701.+.008*(x-70.)*(x-70.)),vec2(32.,3.4));
@@ -126,18 +143,22 @@ function makeup(material, {male,config,eyeY,eyes}) {
       float softEdge=patchAt(p,vec2(71.,1729.),vec2(24.,3.1));
       float inner=patchAt(p,vec2(51.,1722.),vec2(7.,3.7));
       col*=1.-(crease*.127+wing*.23)*(.32+above*shadowTint.a);
-      col*=1.-(.18*waterline+.32*corner)*(.45+above*shadowTint.a);
+      col*=1.-(.251*waterline+.34*corner)*(.45+above*shadowTint.a);
       col+=vec3(.083,.059,.047)*tear+vec3(.036,.031,.028)*brow;
-      col+=(softEdge*.055+inner*.073)*vec3(1.,.76,.64)*(.59+.36*lowerShadowTint.a);
-      float detail=1.-smoothstep(.62,2.8,length(fwidth(px)));
-      float grain=pigment(px*1.98)+.42*pigment(px*.65);
-      float pore=grain*detail;
-      float striae=sin(x*2.3+sin(y*.36)+sin(x*.65))*lipstick*.042;
-      col*=1.+pore*.067+striae*detail;
+      col+=(softEdge*.024+inner*.051)*vec3(1.,.76,.64)*(.59+.36*lowerShadowTint.a);
+      ${microSurface}
+      // Give the eyelid, cheek and upper lip distinct planes. Avoid an
+      // unlit, nearly black upper lip under the studio's overhead light.
+      float orbitShade=patchAt(p,vec2(77.,1697.),vec2(46.,12.));
+      col*=1.-orbitShade*${male?'.22':'.10'}-.07*under;
+      float sun=patchAt(p,vec2(89.,1754.),vec2(23.,6.3));
+      col+=sun*${male?'.022':'.055'}*vec3(1.,.86,.73);
       // Preserve the selected complexion. Reduce the strong orange cast
       // of the room lights, leaving lips and cheeks warm.
       float warm=clamp(1.-.7*lipstick-.4*flush,0.,1.);
       col*=mix(vec3(1.),vec3(1.036,1.126,1.148),warm);
+      ${arch?archGLSL:''}
+      ${follicles?whiskerShader:''}
       if(roots.w>.5&&scalpPoint.y>-92.){
         float depth=-scalpPoint.z;
         float side=abs(scalpPoint.x);
@@ -165,76 +186,28 @@ function makeup(material, {male,config,eyeY,eyes}) {
       .replace('#include <map_fragment>','#include <map_fragment>\n'+skin)
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor-.128*nose-.051*plane-(.08+.133*lipTint.a)*lipstick+.135*pore,.39,.78);
+        roughnessFactor=clamp(roughnessFactor-.111*nose-.051*plane-(.071+.137*lipTint.a)*lipstick+.31*micro*pore+.096*worn-.054*satinSkin+.137*striae,.34,.87);
       `)
       .replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
-        normal=normalize(normal+vec3(dFdx(pore),dFdy(pore),0.)*.079);
+        ${dermalNormal}
       `)
       .replace('#include <opaque_fragment>',`
         // Soften the terminator and retain warm colour in the shadows.
         float falloff=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
         vec3 subsurface=diffuseColor.rgb*vec3(.15,.058,.044);
         outgoingLight=outgoingLight*.926+subsurface*(.63+.67*falloff*falloff);
+        // Avoid a chalk-white lower roll against a pitch-dark upper lip.
+        vec3 velvet=diffuseColor.rgb*(.89+.128*heart-.17*line);
+        float blend=lipstick*(.476+.17*lipTint.a);
+        outgoingLight=mix(outgoingLight,velvet,blend);
+        outgoingLight*=1.-.114*marginShade-.144*ledge;
+        outgoingLight+=vec3(.139,.135,.148)*glint;
+        outgoingLight+=gloss*shine*vec3(.169,.129,.111)*(.24+lipTint.a);
+        outgoingLight+=topRidge*shine*vec3(.034,.027,.023);
         outgoingLight=outgoingLight/(1.+max(vec3(0.),outgoingLight-.69)*.44);
         #include <opaque_fragment>
       `)
-  }
-}
-
-function iris(mat, male, colour) {
-  mat.roughness=.54
-  mat.depthWrite=true
-  mat.transparent=false
-  mat.side=T.FrontSide
-  mat.userData.iris??=new T.Color()
-  mat.userData.gaze??=new T.Vector2()
-  mat.userData.iris.set(eyeTone(colour))
-  mat.customProgramCacheKey=()=> 'velvet-gaze-'+male
-  mat.onBeforeCompile=s=>{
-    s.uniforms.irisTint={value:mat.userData.iris}
-    s.uniforms.irisGaze={value:mat.userData.gaze}
-    s.fragmentShader='uniform vec3 irisTint; uniform vec2 irisGaze;\n'+s.fragmentShader.replace('#include <map_fragment>',`
-      if(vMapUv.x>.851&&vMapUv.y>.848)discard;
-      vec2 center=vMapUv.x>.5?vec2(.706,.297):vec2(.294,.703);
-      vec4 src=texture2D(map,vMapUv);
-      if(src.a<.47)discard;
-      vec2 q=(vMapUv-center-irisGaze-vec2(.0,.001))/${male?'.126':'.132'};
-      float r=length(q);
-      float theta=atan(q.y,q.x);
-      float fade=1.-smoothstep(.02,.18,fwidth(r));
-      float fibres=sin(theta*67.+sin(theta*10.)*2.+1.5*r)+.68*sin(theta*123.-3.*r)+.45*sin(theta*81.+r);
-      float flares=.09*sin(theta*22.+r*1.8)+.08*sin(theta*11.-r);
-      float limbus=1.-smoothstep(.72,1.,r);
-      float striae=cos(theta*39.+sin(theta*32.+r*5.1)*1.25-r*3.5);
-      float inner=sin(theta*81.+r*4.)*.016+sin(theta*9.)*.024;
-      float solar=exp(-28.*(r-.56)*(r-.56));
-      vec3 iris=irisTint*(.63+.34*q.y+.46*solar+flares+(fibres*.213+.121*striae)*fade);
-      iris+=vec3(.062,.026,.006)*solar*(.6+.4*striae);
-      iris+=vec3(.026,.017,.014)*smoothstep(.32,.83,q.y);
-      iris*=.12+.88*limbus;
-      iris=mix(vec3(.003,.002,.005),iris,smoothstep(.396+inner*.7,.533+inner,r));
-      float rim=1.-smoothstep(.913,1.034,r);
-      float edge=smoothstep(1.02,2.4,abs(q.x));
-      vec3 white=mix(src.rgb,vec3(.645,.61,.601),.67)*mix(vec3(1.),vec3(.91,.76,.73),edge);
-      vec3 eye=mix(white,iris,rim);
-      eye*=.46+.54*smoothstep(-.793,.374,q.y);
-      float cornea=1.-smoothstep(.72,1.26,r);
-      eye+=cornea*vec3(.031,.037,.046)*smoothstep(-.32,-.6+1.,-q.y);
-      diffuseColor.rgb=eye;
-    `).replace('#include <opaque_fragment>',`
-      vec2 movement=vec2(normalize(vViewPosition).x*.07,.01);
-      vec2 a=(q+vec2(.315,.291)+movement)/vec2(.155,.116);
-      vec2 b=(q-vec2(.41,.337)+movement)/vec2(.072,.056);
-      float light=1.-smoothstep(.39,1.34,length(a));
-      float glint=1.-smoothstep(.42,1.32,length(b));
-      float rimlight=exp(-192.*(r-.775)*(r-.775))*smoothstep(.51,.85,q.y);
-      float windowLight=exp(-84.*pow(abs(q.y+.44+.19*q.x*q.x),2.))*smoothstep(.06,.8,-q.x);
-      outgoingLight*=1.-rim*(.41*(1.-smoothstep(-.89,.14,q.y))+.44*(1.-smoothstep(.34,.57,r)));
-      outgoingLight+=rim*(vec3(1.27,1.32,1.47)*light+vec3(.45,.54,.64)*glint+vec3(.089,.077,.065)*rimlight
-         +vec3(.052,.058,.069)*windowLight);
-      #include <opaque_fragment>
-    `)
   }
 }
 
@@ -275,14 +248,14 @@ export function style(actor){
       mesh.castShadow=false
     }
     if(name==='body')makeup(mat,actor)
-    if(name.startsWith('eyes-'))iris(mat,male,config.eyes)
+    if(name.startsWith('eyes-'))iris(mat,actor,config.eyes)
     if(name.startsWith('clothes-top_')){
       fabric(mat,name.slice(8),config.topColor,config.pattern||0,currentColors(config,name.slice(8)))
     }
     if(name.startsWith('clothes-bottom_'))fabric(mat,name.slice(8),config.bottomColor,0,currentColors(config,name.slice(8)))
     if(name.startsWith('eyelashes')){
       mat.color.set(male?'#422c25':'#291720')
-      mat.opacity=male?.571:.656
+      mat.opacity=male?.46:.46
       // In the two shipped UV layouts the lower lashes occupy opposite
       // ends of the map. Fade their tips without dulling the upper fringe.
       const lash=name.slice('eyelashes-'.length)
@@ -292,13 +265,16 @@ export function style(actor){
         s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
           #include <map_fragment>
           float lowerLash=${lash==='eyelashes01'?'smoothstep(.59,.9,vMapUv.y)':'1.-smoothstep(.034,.31,vMapUv.y)'};
-          diffuseColor.a*=1.-lowerLash*${lash==='eyelashes01'?'.76':'.45'};
+          diffuseColor.a*=1.-lowerLash*${lash==='eyelashes01'?'.97':'.61'};
         `)
       }
       mat.depthWrite=false
       mat.roughness=.97
     }
-    if(name.startsWith('eyebrows'))paintBrow(mat,config)
+    if(name.startsWith('eyebrows')){
+      paintBrow(mat,config)
+      mesh.visible=!archTexture(actor.atelier?.get('arch_'+config.eyebrows))
+    }
     if(name.startsWith('teeth-'))mat.color.set('#4c3036')
   }
 }
@@ -312,6 +288,7 @@ export function recolor(actor,look,index){
   dyeMaterial(layer.material,id,c.main,c)
   if(!index){
     layer.material.userData.pattern.value=look.pattern||0
+    dyeShirt(actor,look,c)
     if(actor.edging)tintEdges(actor.edging.material,c)
   }else{
     if(actor.welts)tintEdges(actor.welts.material,c)

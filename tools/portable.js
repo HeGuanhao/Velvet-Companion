@@ -32,7 +32,7 @@ for (const p of [...manifest.proxies,...items]){
 for(const [id] of [...tops.flat(),...bottoms.flat()])if(!items.some(q=>q.id===(garments[id].source||id)))throw Error(id)
 for (const [eye] of eyes) await pack('human/eyes/'+eye+'.webp')
 for (const look of presets) await pack('human/skins/'+look.skin+'_2k.webp')
-for (const path of ['human/pieces.json','human/body.glb.gz','human/shapes.bin.gz','atelier.png','audio/afternoon-window.mp3'])await pack(path)
+for (const path of ['studio/wardrobe.vlt','human/pieces.json','human/body.glb.gz','human/shapes.bin.gz','atelier.png','audio/afternoon-window.mp3'])await pack(path)
 const result=await build({entryPoints:['src/main.js'],bundle:true,platform:'browser',format:'iife',write:false,minify:true,target:'es2022'})
 const code=result.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
 const css=await readFile('src/style.css','utf8')

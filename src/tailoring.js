@@ -68,8 +68,23 @@ export function tailoring(style,neck,xScale,{panel,stud}){
   if(style==='top_suit')fourInHand(neck,panel)
   if(style==='top_suit'||style==='top_tux')weltPocket(style,neck,xScale,panel)
   if(style==='top_tux'){
-    panel(3,8,24,(u,t)=>[20*(u-.5),1416-t*170,1.9+roll(u),.78+roll(u,.16)],3.1,4)
-    for(const y of [1394,1342,1290])stud(0,y,4.4,4.1,8,true)
+    // A single piqué front runs under both peak lapels. Shape it to their
+    // inner rails, continuing past the break so the placket has no cut end.
+    const edge=[[58,64],[86,60],[125,54],[177,42],[229,23],[283,9],[296,7]]
+    panel(37,24,48,(u,t)=>{
+      const drop=68+226*t
+      const i=edge.findIndex(q=>q[0]>=drop)
+      const [top,x0]=edge[i-1],[bottom,x1]=edge[i]
+      const span=lerp(x0,x1,(drop-top)/(bottom-top))*xScale
+      const x=span*(2*u-1)
+      const press=bell((Math.abs(x)-10)/2.6)
+      return [x,neck-drop,1.9+roll(u,.57)-.24*press,.89-.052*press]
+    },2.6,5)
+    panel(3,8,34,(u,t)=>{
+      const width=20-10*smoothstep(t,.81,1)
+      return [width*(u-.5),1416-t*217,3.6+roll(u,.7),.81+roll(u,.14)]
+    },3.7,4)
+    for(const y of [1394,1342,1290])stud(0,y,4.4,5.9,8,true)
   }
   if(style==='top_blazer'){
     for(const y of [1043,970])stud(1,y,8.5,5.3,5)

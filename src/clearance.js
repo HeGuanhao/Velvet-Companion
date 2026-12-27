@@ -79,6 +79,43 @@ class Shell extends Surface {
   }
 }
 
+// Dense export panels and their coarser clearance driver have different
+// silhouettes. Measure the last third of the shirt again against the actual
+// trousers (including pocket thickness). Smooth over angles so seams, button
+// placket and hem all receive the same ease, even across different UV islands.
+export function sweepHem(actor,outer,rest){
+  const hip=actor.rest.Hips.point.y
+  const center=vec(0,hip,.024)
+  const belt=new Shell(center,vec(0,hip+.3,.024),-.139,.134,96)
+  const inRange=p=>p.y>hip-.185&&p.y<hip+.164
+  for(const mesh of [actor.bottom,actor.welts])if(mesh)
+    belt.add(mesh,inRange,false)
+  const n=belt.size-1
+  const indices=[],radius=new Float32Array(n)
+  const q=vec(),grid=vec(),p=outer.geometry.attributes.position
+  for(let i=0;i<p.count;i++){
+    if(rest[i*3+1]>hip+.167||Math.abs(rest[i*3])>.213)continue
+    q.fromBufferAttribute(p,i)
+    const t=belt.project(q,grid).x
+    const gap=belt.gap(q)
+    const j=Math.round(t)%n
+    if(gap<.005&&gap>-.043)radius[j]=Math.max(radius[j],.006-gap)
+    indices.push(i)
+  }
+  const ease=new Float32Array(n)
+  for(let i=0;i<n;i++)for(let j=-9;j<=9;j++)
+    ease[i]=Math.max(ease[i],radius[(i+n+j)%n]*Math.exp(-j*j/19))
+  for(const i of indices){
+    q.fromBufferAttribute(p,i)
+    const t=belt.project(q,grid).x,j=Math.floor(t)
+    const amount=MathUtils.lerp(ease[j%n],ease[(j+1)%n],t-j)
+    if(!amount)continue
+    const d=amount*(1.-smoothstep(rest[i*3+1],hip-.024,hip+.144))
+    const scale=1+d/Math.max(.077,grid.z)
+    p.setXYZ(i,q.x*scale,q.y,center.z+(q.z-center.z)*scale)
+  }
+}
+
 function anchors(a){
   const positions=new Map()
   return key=>{
@@ -172,7 +209,8 @@ function measure(a,pose){
   neckShell?.add(body,(p,i)=>p.y>neck-.221&&torso(p,i))
   // Only the lower shell near the seat can actually cross a coat hem.
   // Exclude the lifted knee in front and the free hanging arms at the side.
-  const belt=upper.layer==='outer'?new Shell(origin,axis,-.24,.31):null
+  const overlap=upper.cropBelow&&neck-upper.cropBelow<hip+.089
+  const belt=(upper.layer==='outer'||overlap)?new Shell(origin,axis,-.24,.31):null
   if(belt){
     const inner=pose.seated&&lower.closed?a.seatSkirt:bottom.mesh
     belt.add(inner,p=>Math.abs(p.x)<.26&&p.y>hip-.185&&p.y<hip+.152&&p.z<.234)

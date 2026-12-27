@@ -130,6 +130,7 @@ internal sealed class ProfileTests {
         Assert(Convert.ToDouble(((Row)p.looks[1]["detail"])["jawLine"])==0
             &&Convert.ToDouble(p.looks[1]["lowerShadowAmount"])==0,"legacy jaw and lower eye");
         Assert(Convert.ToDouble(p.looks[1]["hairMix"])==0,"legacy hair");
+        Assert((string)p.looks[1]["beard"]=="none","no unrequested beard on upgrade");
         foreach(var k in new[]{"chestFit","thighFit","calfFit"})
             Assert(p.looks[1].ContainsKey(k)&&Convert.ToDouble(p.looks[1][k])==0,"neutral legacy size "+k);
         Ask("checkin");
@@ -146,9 +147,11 @@ internal sealed class ProfileTests {
         Ask("claim",null,1,false,before);
         Ask("claim",null,1,false);
         var trial=new {gender=1,hair="flow_37",clothes=new[]{"top_suit","bottom_tailored","shoes03"},
-            chestFit=-.42,thighFit=1.23,calfFit=-.64,
+            chestFit=-.42,thighFit=1.23,calfFit=-.64,muscleTone=-.52,
+            complexion="weathered",skinTexture=.63,beard="moustache",beardColor="#603522",stubble=.73,
+            eyebrows="eyebrow011",eyebrowColor="#453633",eyebrowDensity=.74,eyes="#536642",
             shadowColor="#885e71",shadowAmount=.42,lowerShadowColor="#bf8395",lowerShadowAmount=.18,
-            detail=new {jaw=-.25,earAngle=3,jawLine=-.39},topColor="#123456",dyes=new {top_suit=new {main="#123456",shirt="#ddeeff",tie="#840026",unknown="#aaaaaa"}}};
+            detail=new {jaw=-.25,earAngle=3,jawLine=-.39,sculpt=.57,orbitDepth=-.54},topColor="#123456",dyes=new {top_suit=new {main="#123456",shirt="#ddeeff",tie="#840026",unknown="#aaaaaa"}}};
         Ask("save",new {look=trial},1,false);
         Ask("collect",trial,1,false);
         Ask("unlock",new[]{"top_suit","top_suit"},1,false);
@@ -190,6 +193,12 @@ internal sealed class ProfileTests {
             &&(string)look["shadowColor"]=="#885e71"&&(string)look["lowerShadowColor"]=="#bf8395","individual eye colours");
         Assert(Convert.ToDouble(look["chestFit"])==-.42&&Convert.ToDouble(look["thighFit"])==1
             &&Convert.ToDouble(look["calfFit"])==-.64,"saved body sliders and bounds");
+        var face=(Row)look["detail"];
+        Assert(Convert.ToDouble(face["sculpt"])==.57&&Convert.ToDouble(face["orbitDepth"])==-.54,"facial sculpt");
+        Assert((string)look["complexion"]=="weathered"&&Convert.ToDouble(look["skinTexture"])==.63,"complexion");
+        Assert((string)look["beard"]=="moustache"&&(string)look["beardColor"]=="#603522"&&Convert.ToDouble(look["stubble"])==.73,"beard");
+        Assert((string)look["eyebrows"]=="eyebrow011"&&(string)look["eyebrowColor"]=="#453633"&&Convert.ToDouble(look["eyebrowDensity"])==.74,"brows");
+        Assert((string)look["eyes"]=="#536642"&&Convert.ToDouble(look["muscleTone"])==-.52,"iris and muscle");
         Assert(recovered.profile.turns[1]==-1.35,"saved rotation");
         File.WriteAllText(bak,"edited");
         Restart();

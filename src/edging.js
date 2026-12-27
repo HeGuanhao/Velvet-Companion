@@ -8,7 +8,7 @@ import {biasStrap} from './seoulDetails.js'
 import {foldedCollar} from './collars.js'
 
 const v=(...q)=>new T.Vector3(...q)
-const {lerp}=T.MathUtils
+const {lerp,smoothstep}=T.MathUtils
 
 // Match vertices across UV seams before testing whether an edge is open.
 // Boundary loops come from the cut itself, never from fixed vertex numbers.
@@ -145,6 +145,7 @@ function buildLapels(a,project,cut,vertex,indices,join){
           const roll=Math.sin(Math.PI*t)*(.0018+.002*(1-t))
           const pocket=(peak&&side>0)?Math.exp(-(((neck-y-.124)/.046)**2)):0
           const lift=.0037+roll+(piece?.002:.001)+.0015*(1-t)+.0049*pocket
+            +(peak?.0021*(1-smoothstep(t,0,.28))*(1-smoothstep(y0,75,148)):0)
           const shade=(piece?.78:.73)*(.91+.12*Math.sin(t*Math.PI))
           line.push({p:v(x,y,z+lift),source,shade,t})
         }
@@ -222,13 +223,13 @@ export function finishEdges(a,mesh){
   bindDetail(a,mesh,'edging',(cut,vertex,indices,pos)=>finishTop(a,mesh,cut,vertex,indices,pos))
   a.waistPath=null
   bindDetail(a,a.bottom,'welts',(cut,vertex,indices)=>{
-    pockets(a,a.bottom,cut,vertex,indices)
+    const g=a.bottom.geometry
+    const rim=openings(g,cut).find(q=>q.waist)
+    pockets(a,a.bottom,cut,vertex,indices,rim)
     if(cut.finish==='nuit'||cut.finish==='satin')
       notions(a,cut,frontPattern(a.bottom.geometry,1.02),vertex,indices)
     const elastic=cut.finish==='runner'||cut.cut==='stretch'
-    if(!elastic&&!garments[a.config.clothes[0]].cropBelow)return
-    const g=a.bottom.geometry
-    const rim=openings(g,cut).find(q=>q.waist)
+    if(!elastic&&garments[a.config.clothes[0]].layer!=='short')return
     if(!rim)return
     const path=a.waistPath=rim.row.map(i=>v().fromBufferAttribute(g.attributes.position,i))
     if(elastic)ribHem(rim.row,path,.024,vertex,indices,false,true)
@@ -282,7 +283,7 @@ function finishTop(a,mesh,cut,vertex,indices,pos){
     }
   }
   const project=frontPattern(g,a.rest.Neck.point.y)
-  const join=a.male&&cut.lapel?{}:null
+  const join=cut.lapel?{}:null
   if(cut.lapel)buildLapels(a,project,cut,vertex,indices,join)
   if(join||cut.cut==='shirt'||cut.poloCollar){
     const shoulder=frontPattern(g,a.rest.Neck.point.y,true)
@@ -340,8 +341,8 @@ function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
         float stitch=abs(abs(edgeFade-.061)-.021);
         float thread=(1.-smoothstep(.002,.009+fwidth(edgeFade),stitch))
           *step(.29,fract((st.x+st.y)*23.));
-        vec3 base=outerTint*(.49+.28*edgeFade+.087*twill*(1.-smoothstep(.006,.024,fwidth(st.x))));
-        diffuseColor.rgb=mix(base,threadTint,.36*thread);
+        vec3 base=outerTint*(.88+.12*edgeFade+.087*twill*(1.-smoothstep(.006,.024,fwidth(st.x))));
+        diffuseColor.rgb=mix(base,threadTint,.43*thread);
       }
       if(abs(edge.y-13.)<.5){
         float seam=abs(edge.z-.64);
@@ -461,6 +462,35 @@ function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
         float thread=(1.-smoothstep(.008,.022+fwidth(edge.z),distToSeam))*step(.33,fract(edge.w*61.));
         diffuseColor.rgb*=1.-.21*thread;
       }
+      if(edge.y>30.5&&edge.y<34.){
+        float along=edge.z,drop=edge.w;
+        bool belt=edge.y<31.5;
+        bool loop=edge.y>31.5&&edge.y<32.5;
+        float rail=belt?abs(abs(drop-.538)-.23):loop?abs(abs(along-.5)-.323):abs(along-.856);
+        float dashes=belt?along*166.:drop*(loop?9.:27.);
+        float onLine=1.-smoothstep(.008,.026+fwidth(rail)*.51,rail);
+        float stitch=onLine*smoothstep(.19,.43,fract(dashes));
+        float threads=(facingWeave.r-.5)*.17+.062*(facingWeave.a-.5);
+        diffuseColor.rgb=outerTint*((belt?.82:.89)+threads);
+        diffuseColor.rgb=mix(diffuseColor.rgb,threadTint,.41*stitch);
+      }
+      if(abs(edge.y-35.)<.5){
+        diffuseColor.rgb=mix(vec3(.39,.25,.12),vec3(.88,.71,.43),edge.x*.59);
+        diffuseColor.rgb*=.94+.061*cos(edge.z*200.);
+      }
+      if(abs(edge.y-38.)<.5){
+        float ridge=(edge.z*25.+edge.w*41.)*6.283;
+        float twill=cos(ridge)*(1.-smoothstep(1.4,3.6,fwidth(ridge)));
+        diffuseColor.rgb=tieTint*(.952+.058*twill+.22*(facingWeave.g-.5));
+      }
+      if(abs(edge.y-37.)<.5){
+        float x=abs(patternXY.x);
+        float pleat=(x-.016)*158.;
+        float rib=cos(pleat*6.283)*(1.-smoothstep(.16,.57,fwidth(pleat)));
+        float yoke=smoothstep(.013,.015,x)*(1.-smoothstep(.035,.038,x));
+        diffuseColor.rgb=poplinTint*(.936+.054*yoke*rib+.09*(facingWeave.r-.5));
+      }
+      if(abs(edge.y-36.)<.5)diffuseColor.rgb=outerTint*.44+vec3(.048,.035,.022);
       diffuseColor.rgb*=edge.x;
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       if(abs(edge.y-5.)<.5||(edge.y>6.5&&edge.y<8.5))roughnessFactor=.30;
@@ -468,11 +498,13 @@ function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
       if(abs(edge.y-22.)<.5)roughnessFactor=.492;
       if(abs(edge.y-23.)<.5)roughnessFactor=.272;
       if(abs(edge.y-27.)<.5)roughnessFactor=.422;
+      if(abs(edge.y-35.)<.5)roughnessFactor=.281;
+      if(abs(edge.y-38.)<.5)roughnessFactor=.418;
       if(abs(edge.y-28.)<.5)roughnessFactor=.24;
       if(abs(edge.y-21.)<.5)roughnessFactor=max(roughnessFactor,.715);
     `).replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
       if(abs(edge.y-5.)<.5||abs(edge.y-7.)<.5)metalnessFactor=.43;
-      if(abs(edge.y-23.)<.5)metalnessFactor=.56;
+      if(abs(edge.y-23.)<.5||abs(edge.y-35.)<.5)metalnessFactor=.56;
     `)
   }
   const trim=a[key]=new T.SkinnedMesh(geo,mat)
@@ -490,7 +522,7 @@ export function tintEdges(mat,dye){
   const uniforms=mat.userData.facing??={}
   for(const [uniform,color] of Object.entries({
     bandTint:dye.band||dye.main,liningTint:dye.lining||dye.main,
-    poplinTint:dye.shirt||dye.main,outerTint:dye.main,tieTint:dye.tie||dye.main,
+    poplinTint:dye.shirt||dye.main,outerTint:dye.main,tieTint:dye.tie||dye.bow||dye.main,
     threadTint:dye.stitch||dye.accent||dye.main,panelTint:dye.panel||dye.main,
     contrastTint:dye.accent||dye.main,studTint:dye.metal||'#bb9858'
   })){

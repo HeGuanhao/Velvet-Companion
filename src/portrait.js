@@ -1,13 +1,15 @@
 import * as T from 'three'
+import {reliefSurface} from './relief.js'
+import {eyelids,transferLid} from './eyelids.js'
 import {shapeJaw} from './jaw.js'
 
 // Subdivide only the facial patch. Reuse its connectivity across face edits,
 // preserve UV splits, and never split the shared edge at the neck. Animation
 // targets and skin weights are transferred from both ends of every new edge.
-const edgeKey=(a,b)=>Math.min(a,b)*65536+Math.max(a,b)
+const edgeKey=(a,b)=>Math.min(a,b)*1048576+Math.max(a,b)
 const v=()=>new T.Vector3()
 
-function topology(g,index){
+function topology(g,index,level=0){
   const originals=[],edges=[],ids=new Map(),lines=new Map(),triangles=[]
   for(const i of index)if(!ids.has(i)){
     ids.set(i,originals.length)
@@ -24,6 +26,15 @@ function topology(g,index){
   }
   for(const edge of lines.values()){
     if(edge.count===1)continue
+    if(level){
+      // Restrict the denser rounds to the face, then to the three most
+      // mobile patches. Split the neighbouring triangles at the same edges.
+      const {a,b}=edge,uv=g.attributes.uv
+      const x=Math.abs((uv.getY(a)+uv.getY(b))*1024-1058.4)
+      const y=(uv.getX(a)+uv.getX(b))*1024
+      if(x>158||y<1610||y>1930)continue
+      if(level>1&&!(y>1681&&y<1747&&x<110||x<56&&y>1744&&y<1904))continue
+    }
     edge.id=originals.length+edges.length
     edges.push(edge)
   }
@@ -77,7 +88,7 @@ function topology(g,index){
 
 export function refineFace(actor){
   const body=actor.root.getObjectByName('body')
-  const g=body.geometry,{position,normal}=g.attributes
+  const g=body.geometry,{position}=g.attributes
   const tris=g.index.array,face=[],rest=[]
   for(let i=0;i<tris.length;i+=3){
     const a=tris[i],b=tris[i+1],c=tris[i+2]
@@ -90,8 +101,16 @@ export function refineFace(actor){
     if(old){
       old.mesh.removeFromParent()
       old.geometry.dispose()
+      old.fine?.forEach(q=>q.geometry.dispose())
     }
     const patch=actor.detailMesh=topology(g,face)
+    // A neck triangle can cross the jaw sculpt's falloff even if its first
+    // corner is below it. Pin all shared cage vertices, including UV splits.
+    const trunk=new Set(rest.map(i=>actor.vertexIds[i]))
+    patch.seam=[]
+    patch.originals.forEach((i,j)=>{
+      if(trunk.has(actor.vertexIds[i]))patch.seam.push([i,j])
+    })
     const mesh=patch.mesh=new T.SkinnedMesh(patch.geometry,body.material)
     mesh.name='portrait'
     mesh.frustumCulled=false
@@ -100,8 +119,34 @@ export function refineFace(actor){
     mesh.castShadow=mesh.receiveShadow=true
     actor.root.add(mesh)
   }
-  const {originals,edges,geometry,mesh}=actor.detailMesh
+  const {mesh}=actor.detailMesh
   mesh.bind(body.skeleton,body.bindMatrix)
+  mesh.material=body.material
+  mesh.morphTargetInfluences=body.morphTargetInfluences
+  mesh.morphTargetDictionary=body.morphTargetDictionary
+  refreshPortrait(actor,body)
+  g.setIndex(rest)
+}
+
+export function refreshPortrait(actor,body){
+  const {geometry,mesh}=actor.detailMesh,g=body.geometry
+  const {position,normal}=g.attributes
+  eyelids(actor,body)
+  refineSurface(actor.detailMesh,g)
+  transferLid(actor.detailMesh,g,mesh)
+  const {position:p,normal:n}=geometry.attributes
+  shapeJaw(actor,position,p,n)
+  for(const [i,j] of actor.detailMesh.seam){
+    p.copyAt(j,position,i)
+    n.copyAt(j,normal,i)
+  }
+  p.needsUpdate=n.needsUpdate=true
+  actor.detailMesh.dirty=true
+  if(actor.detailMesh.near)showPortrait(actor,!actor.scrubbing)
+}
+
+function refineSurface({originals,edges,geometry},source){
+  const {position,normal}=source.attributes
   const p=geometry.attributes.position,n=geometry.attributes.normal
   originals.forEach((vertex,j)=>{
     p.copyAt(j,position,vertex)
@@ -122,7 +167,61 @@ export function refineFace(actor){
     p.setXYZ(id,pt.x,pt.y,pt.z)
     n.setXYZ(id,nm.x,nm.y,nm.z)
   }
-  shapeJaw(actor,position,p,n)
   p.needsUpdate=n.needsUpdate=true
-  g.setIndex(rest)
+  geometry.boundingBox=geometry.boundingSphere=null
+}
+
+// Preserve the subdivision maps and all morph targets across edits. Only the
+// rest positions change. No mesh allocation occurs on subsequent zooms.
+export function showPortrait(actor,near){
+  const patch=actor.detailMesh
+  const field=actor.atelier?.get(actor.male?'relief_M':'relief_F')
+  patch.near=!!(near&&field)
+  patch.mesh.geometry=patch.geometry
+  if(!patch.near)return
+  if(!patch.fine){
+    const a=topology(patch.geometry,patch.geometry.index.array,1)
+    const b=topology(a.geometry,a.geometry.index.array,2)
+    patch.fine=[a,b]
+    patch.dirty=true
+  }
+  const [a,b]=patch.fine
+  if(patch.dirty){
+    refineSurface(a,patch.geometry)
+    transferLid(a,patch.geometry,patch.mesh)
+    refineSurface(b,a.geometry)
+    reliefSurface(field,b.geometry)
+    transferLid(b,a.geometry,patch.mesh)
+    patch.dirty=false
+  }
+  patch.mesh.geometry=b.geometry
+}
+
+const headPoint=new T.Vector3()
+export function portraitLOD(actor,camera,pixels){
+  const patch=actor.detailMesh
+  // Use projected head width in physical pixels, not zoom steps, so HiDPI
+  // displays and portrait screenshots get the same detail at a given size.
+  actor.bones.Head.getWorldPosition(headPoint)
+  headPoint.applyMatrix4(camera.matrixWorldInverse)
+  const width=.154*camera.projectionMatrix.elements[5]*pixels/(2*Math.max(.06,-headPoint.z))
+  const close=!actor.scrubbing&&width>(patch.near?108:138)
+  if(close!==!!patch.near)showPortrait(actor,close)
+  const transition=T.MathUtils.smoothstep(width,110,258)
+  const data=patch.mesh.material.userData
+  if(data.nearLevel)data.nearLevel.value=transition
+  patch.projectedWidth=width
+  if(actor.archStrands){
+    actor.archStrands.visible=patch.mesh.visible&&transition>.001
+    actor.archStrands.userData.fade=transition
+    actor.archStrands.material.opacity=(actor.config.eyebrowDensity??.82)*transition
+  }
+  if(actor.lashes){
+    actor.lashes.visible=patch.mesh.visible&&width>48
+    actor.lashes.material.opacity=T.MathUtils.smoothstep(width,48,161)
+  }
+  if(actor.whiskers){
+    actor.whiskers.visible=patch.mesh.visible&&width>66
+    actor.whiskers.material.opacity=(actor.config.stubble??.6)*T.MathUtils.smoothstep(width,66,200)
+  }
 }

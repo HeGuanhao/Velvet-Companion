@@ -65,6 +65,15 @@ const peak=[
   [69,-7,46, 110,-29,31],[62,-30,67, 117,-53,58]
 ]
 
+// The women's blocks have a higher shirt stand and a narrower shoulder.
+// Shape both halves from a single rail at the back seam. The final row
+// attaches directly to the first row of the lapel in buildLapels.
+const tailored=[
+  [0,28,-28,0,-8,-43],[22,27,-25,27,-8,-40],[41,26,-19,52,-6,-36],
+  [53,23,-8,73,-3,-23],[59,20,10,89,-4,-4],[61,12,30,98,-10,17],
+  [59,-5,50,104,-25,38],[54,-24,71,108,-48,72]
+]
+
 function rail(rows,offset,neck,sx){
   const path=rows.map(r=>V(mm*sx*r[offset],neck+mm*r[offset+1],mm*r[offset+2]))
   const left=path.slice(1).reverse().map(p=>V(-p.x,p.y,p.z))
@@ -79,7 +88,7 @@ export function foldedCollar(a,cut,project,shoulder,join,vertex,indices){
   const formal=!!join,satin=cut.lapel==='peak',cardi=cut.finish==='cardigan'
   const sx=1+.063*(a.config.build||0)
   const polo=cut.poloCollar
-  const profile=polo?knit:formal?satin?peak:notch:shirt
+  const profile=polo?knit:formal?!a.male?tailored:satin?peak:notch:shirt
   const inner=formal?rail(profile,0,neck,sx):polo?knitSeam(g):standSeam(g,cut,neck)
   const outer=rail(profile,formal?3:0,neck,sx)
   const paths=[],span=formal?9:14,steps=formal?47:52
@@ -145,6 +154,18 @@ export function foldedCollar(a,cut,project,shoulder,join,vertex,indices){
           pt.y=lerp(pt.y,Math.max(pt.y-.006*press,Math.min(pt.y+.006,height)),fit)
           // A hairline overlap round the yoke closes the join at grazing angles.
           pt.y+=.0012*fit*smoothstep(u,.4,.61)
+        }
+        if(formal&&!a.male){
+          // On a high shirt stand, a nearly vertical inner edge needs
+          // clearance at the shoulder even at the first row of the curve.
+          const support=1.-smoothstep(u,.805,.995)
+          const atNeck=1.-smoothstep(v,.21,.90)
+          pt.addScaledVector(dir,.0038*support*(.35+.65*atNeck))
+          const top=shoulder(pt.x,pt.z)
+          if(top){
+            const allowance=.0049+.0029*roll
+            pt.y+=MathUtils.clamp(top.z+allowance-pt.y,0,.017)*support
+          }
         }
         if(bib){
           const fit=front*smoothstep(v,formal?-.08:.06,formal?.38:.5)

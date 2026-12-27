@@ -165,11 +165,16 @@ const boucle=`
 
 const sailor=`
   float drop=1.405-y;
-  float stripe=threadLine((drop-.051*z)*25.,.077);
-  float neckline=1.-smoothstep(.136,.142,drop+.03*arm);
-  float base=1.-smoothstep(1.183,1.207,y);
+  // Keep a fixed number of parallel woven bands on each piece.
+  // Match the stripe to the top of the binding. The sleeve has its
+  // own turnback at the cuff, so the stripe never jumps over an armhole.
+  float ribbon=abs(drop-.192);
+  float stripe=1.-smoothstep(.0024,.0036,ribbon);
+  float sleeveLine=1.-smoothstep(.0019,.0029,abs(rimGap.y-.036));
+  stripe=mix(stripe,sleeveLine,smoothstep(.34,.41,sleeveCoord.w));
+  float base=(1.-smoothstep(1.193,1.195,y))*(1.-smoothstep(.34,.41,sleeveCoord.w));
   float band=max(1.-smoothstep(.023,.025,rimGap.y),base);
-  c=mix(c,dye_trim,stripe*(1.-neckline));
+  c=mix(c,dye_trim,clamp(stripe,0.,1.));
   c=mix(c,dye_trim*.72,band);
   piping=band;
 `

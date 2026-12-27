@@ -6,6 +6,8 @@ const labels=['柔平眉','挑月眉','高挑眉','细长眉','轻弧眉','柳�
 export const brows=labels.map((title,i)=>['eyebrow'+String(i+1).padStart(3,'0'),title])
 export const browTints=['#1c1719','#382723','#53372c','#68493e','#795b46','#a1775f','#9a8b83','#8e635e']
 
+export const complexions=[['satin','白嫩'],['natural','自然'],['weathered','沧桑']]
+export const beards=[['none','无胡须'],['shadow','淡胡茬'],['short','短络腮胡'],['goatee','山羊胡'],['moustache','小胡子']]
 export const cosmetics=[
   ['lip','唇色',['#a83f4f','#c25857','#ab5c57','#ae3c41','#90354b','#bc5a75','#8d3c37','#c7786d']],
   ['blush','腮红',['#e18686','#ed997a','#dc7f87','#e59a9b','#bf6572','#edabb2','#b77567','#c98392']],
@@ -57,16 +59,30 @@ export function paintFace(material,look){
     const u=data[key]??=new Vector4()
     u.set(tint.r,tint.g,tint.b,clampRatio(look[key+'Amount']))
   }
+  const brow=new Color(look.eyebrowColor||'#382723')
+  data.ink??=new Vector4()
+  data.ink.set(brow.r,brow.g,brow.b,clampRatio(look.eyebrowDensity??.82))
+  data.stubble??={value:0}
+  const kind=look.gender?Math.max(0,beards.findIndex(([id])=>id===look.beard)):0
+  data.stubble.value=kind?clampRatio(look.stubble??.58):0
+  data.whiskerInk??=new Vector4()
+  const ink=new Color(look.beardColor||'#302320')
+  data.whiskerInk.set(ink.r,ink.g,ink.b,kind)
+  data.finish??=new Vector4()
+  const satin=look.complexion==='satin',worn=look.complexion==='weathered'
+  data.finish.set(+satin,+worn,clampRatio(look.skinTexture??.54),0)
+  if(look.skinTint)material.color.set(look.skinTint)
   const tint=hairTint(look).base
   data.roots.set(tint.r,tint.g,tint.b,look.hair?1:0)
 }
 
 // Uniform-only edits keep the character, clothing and skeleton intact while
 // scrubbing. Material setup uses the very same setters after a mesh change.
-export const tintFields=new Set(['eyebrowColor','eyebrowDensity','hairColor','accentColor','hairMix','hairMode',
+export const tintFields=new Set(['eyebrowColor','eyebrowDensity','skinTint','complexion','skinTexture','beard','beardColor','stubble','hairColor','accentColor','hairMix','hairMode',
   ...cosmetics.flatMap(([key])=>[key+'Color',key+'Amount'])])
 export function retouch(actor,look){
   paintFace(actor.root.getObjectByName('body').material,look)
   for(const child of actor.root.children)if(child.name.startsWith('eyebrows-'))paintBrow(child.material,look)
+  actor.touchWhiskers?.(look)
   actor.hair.setTint(look)
 }

@@ -5,9 +5,9 @@
 ## 角色
 
 - [HumanForge](https://github.com/abdulrehman043/humanforge) 0.9.0 的运行时代码使用 MIT 许可。其随附授权中将 [MPFB](https://github.com/makehumancommunity/mpfb2)、[MakeHuman 系统素材](https://www.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) 和采用的社区发型列为 CC0。完整的作者、许可和来源清单见[第三方声明](docs/THIRD-PARTY.txt)。
-- 项目在本地细分脸部网格并生成妆容、发束、缎带、耳饰和项链。服装使用现有分件与派生版型，在游戏内生成衣领、驳领、袖口、门襟、纽扣、口袋、裤线和织物细节。鞋款基于绘制的鞋楦截面生成鞋面、鞋底、缝线、鞋眼和鞋带，保留基础模型的袜子与小腿过渡。
+- 从 0.4.0 起，[Blender 制作脚本](tools/blender)以基础骨架、网格和项目的剪裁数据为起点，制作角色体型、五官雕形、发丝曲线、眉睫、胡须、皮肤微表面、服装、鞋袜、饰品和动作。可编辑工程及回导范围见[制作流程](docs/blender.md)。游戏读取[运行数据](public/studio/wardrobe.vlt)，用 Three.js 对齐每位玩家的体型、耳朵和五官，补充缝线、领片、发丝与妆容。
 - [图标](public/velvet.svg) 由本项目绘制，使用 resvg 生成多尺寸 Windows 图标和 PNG。试衣间按钮使用 Lucide 图标。
-- `docs/media` 中角色和服饰图、演示动图及发行版视频均来自项目 WebGL 画面。视频按帧渲染，穿插试衣间实机操作，背景、光斑与标题在本地画布中绘制。视频仅录制游戏，0.3.2 的演示为无声画面，0.3.3 和 0.3.4 的试衣间演示配乐为游戏内的《午后窗边》。
+- `docs/media` 中的角色图、动图和演示来自本项目 WebGL 画面。0.4.0 的演示包含游戏内试衣间操作、按帧渲染的角色特写及桌面交互示意，标题和桌面背景在本地绘制。0.3.2 的演示和 0.4.0 的 10 秒眉眼特写无声。0.3.3 至 0.4.0 的试衣间演示使用游戏内原创配乐《午后窗边》。
 - [发型图鉴](docs/hairstyles.md)和[剪裁与服饰参考](docs/models.md#造型参考)列出了公开参考链接。图册只收录本项目的渲染结果。首尔衣橱的八款服装参考见[款式表](docs/models.md#首尔衣橱参考)，图册中的参考链接由玩家主动打开。设计时观察了 [ZEPETO 服装绑定指南](https://docs.zepeto.me/studio-guide/3d-rigging-clothing)的权重示例和[恋与深空官方画廊](https://deepspace.papegames.com/gallery?type=img)中的人像构图。发行内容未包含这些游戏的模型、人物或图像。
 - 桌面窗口使用 [Microsoft Edge WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/platforms/wpf)，分发包中含对应许可和声明。
 
@@ -15,7 +15,11 @@
 
 [《午后窗边》](public/audio/afternoon-window.mp3) 是为绮遇制作的原创巴萨诺瓦器乐曲，由 OpenAI Sound 生成。游戏使用剪辑和处理过循环接点的本地双声道版本，时长约 2 分 05 秒。
 
-public/atelier.png 由内置图像生成工具生成。此图只出现在试衣间，桌面模式不显示背景。最终提示词如下。
+0.4.0 的[试衣间背景](public/atelier.png)由 [Blender 场景脚本](tools/blender/showroom.py)生成。拱窗、纱帘、沙发、衣架和窗外楼景均在本地建模，用 Cycles 离线渲染为 2880 × 1800 的 PNG。桌面模式不显示背景。
+
+### 往期版本
+
+0.3.4 及之前使用的旧背景由内置图像生成工具生成。为方便查阅，保留旧版提示词。
 
 ```text
 Use case: stylized-concept. Asset type: a polished environmental background plate for a premium 3D fashion and dress-up game. Create a wide 16:10 LANDSCAPE image of an unoccupied stylish Parisian fashion stylist's dressing room, seen straight on, soft warm and luminous at late afternoon. A chic feminine adult aesthetic. It will go BEHIND an interactive 3D model, so there must be absolutely NO PEOPLE, no silhouettes and no mannequins anywhere.

@@ -2,9 +2,13 @@
 
 在衣帽间点「发型」，可切到正面、左右两侧、背面和发顶。拖动角色可连续旋转，滚轮可以切换半身和面部特写。切换同一角色的发型会保留观察角度，方便比较。发色支持混色、挑染和渐变。
 
-[离线图鉴](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Hair-0.3.2.html)按角色分别编号，男 01 至 11，女 01 至 10。点「四面总览」可并排比较正面、45 度、90 度和背面，再点任意角度打开单款。每款有九个角度，左右两侧可切换小耳、默认耳型和大耳。点「耳周特写」可看耳饰和鬓角如何跟着移动。全册共 399 张实机图，另有[四面图手册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Lookbook-0.3.2.pdf)和[转身视频](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Styles-0.3.2.mp4)。参考照片只用于观察造型，原图留在各来源网站。
+**0.4.0 四面图**　[祁川 11 款](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/Velvet-M-Grooms.html)　·　[伊芙 10 款](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/Velvet-F-Grooms.html)
 
-0.3.2 的发型沿用衣柜中的原编号、解锁状态和发色。下表中的 04C 等编号对应各款的造型参考，点来源可查看原网页。
+两本图册按衣柜顺序排版。先浏览正面，再向下看斜前、侧面和背面，点开图片可看原图。新版重做了 21 款发束，旧存档的款号、购买记录和发色仍然有效。捏脸时可以用「露眉预览」暂时收起刘海。
+
+旧版 [0.3.2 离线图鉴](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Hair-0.3.2.html)按角色分别编号，男 01 至 11，女 01 至 10。点「四面总览」可并排比较正面、45 度、90 度和背面，再点任意角度打开单款。每款有九个角度，左右两侧可切换小耳、默认耳型和大耳。点「耳周特写」可看耳饰和鬓角如何跟着移动。全册共 399 张实机图，另有[四面图手册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Lookbook-0.3.2.pdf)和[转身视频](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Styles-0.3.2.mp4)。参考照片只用于观察造型，原图留在各来源网站。
+
+下表中的 04C 等编号对应各款的造型参考，点来源可查看原网页。
 
 ## 祁川
 
@@ -50,5 +54,6 @@
    在 `grooms.js` 用 `sideburn` 标记耳前小束，`barber.js` 的 `behindEar` 标记耳后小束。[earContour.js](../src/earContour.js) 按左右耳的 `_MH` 顶点追踪耳廓，给发束分配跟随位置。披发可用 `tuck` 指定挂耳的一侧，扎发用 `up` 标记。调整头宽、耳朵大小和朝向后，检查两边的鬓角、耳轮上缘和耳后发根。
 
    [parting.js](../src/parting.js) 调整额前分缝和发束走向。齐刘海沿用原有轮廓。男款的 `nape` 控制后颈长度，[nape.js](../src/nape.js) 让耳后斜线接入后颈中央，束发则单独向发结收拢。
-3. 在本表填写名称、细节和参考链接。运行 `npm.cmd run dev`，用浏览器打开 `/tools/hairbook.html` 生成离线图鉴。用默认和极限耳型检查左右两侧，再看后颈、分线、发旋、耳饰和衣领。用 `/tools/thumbs.html` 重做衣柜缩略图。
-4. 运行 `npm.cmd test`。除了[耳廓定位与远景覆盖](../tests/ears.js)，还会检查[发际线、额角、左右后颈、镜头范围和发结](../tests/details.js)。三七侧分按八段测量短侧发顶，另从正面检查眉上长短差和露额的弧度。最后转动角色，检查发丝的侧面过渡是否自然。
+3. 对照 [mens.py](../tools/blender/mens.py)、[eve.py](../tools/blender/eve.py) 和 [salon.py](../tools/blender/salon.py) 调整新版曲线，保留分组与贴合标记。按 [Blender 制作流程](blender.md) 重新烘焙。若仅调整已有发型，可在 `Hair-M.blend` 或 `Hair-F.blend` 里编辑引导曲线，再用 `--edits` 回导。检查发丝数据经过 [groomData.js](../src/groomData.js) 解码后在玩家头型上的表现。
+4. 在本表填写名称、细节和参考链接。通过 `node tools/blender/review.mjs hair hair-check nine` 渲染九个角度。用默认和极限耳型检查左右两侧，再看后颈、分线、发旋、耳饰和衣领。启动 `npm.cmd run dev`，用 `/tools/thumbs.html` 重做衣柜缩略图。
+5. 运行 `npm.cmd test`。除了[耳廓定位与远景覆盖](../tests/ears.js)，还会检查[发际线、额角、左右后颈、镜头范围和发结](../tests/details.js)及[烘焙后的发束](../tests/studio-grooms.js)。再到桌面上转动和缩放角色，检查发丝的侧面过渡和远景密度。

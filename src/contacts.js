@@ -1,4 +1,5 @@
 import {MathUtils,Matrix4,Quaternion,Vector3} from 'three'
+import {wornUpper} from './shirts.js'
 import {Surface} from './surface.js'
 import {lowerCut} from './garments.js'
 const v=(...args)=>new Vector3(...args)
@@ -63,13 +64,15 @@ export function poseHand(a,side,axis,palm,form='wave',flex=0){
     const original=j===3?direction(a,digit+2,joint):direction(a,joint,digit+(j+1))
     rotate(a,joint,new Quaternion().setFromUnitVectors(original.applyQuaternion(rotation),dir.normalize()).multiply(rotation))
   }
-  const wave=form==='wave',peace=form==='peace'
+  const tip=form==='tip',offer=form==='offer'
+  const wave=form==='wave'||tip||offer,peace=form==='peace'
   for(const [i,finger] of fingers.entries()){
     const closed=!wave&&(i>=2||(!peace&&i===1))
     const bend=closed?[1.16+i*.049,2.41+i*.038,2.94+i*.04]:
       wave?[.045+.018*i,.133+.028*i,.225+.042*i]:
       peace?[.018,.104,.19]:[.094,.22,.31]
-    const spread=closed?(1.85-i)*.031:wave?[.14,.032,-.052,-.173][i]:peace?[.216,-.231][i]:.35
+    const spread=closed?(1.85-i)*.031:tip?[.032,.007,-.013,-.032][i]:
+      offer?[.107,.025,-.032,-.097][i]:wave?[.14,.032,-.052,-.173][i]:peace?[.216,-.231][i]:.35
     for(let k=0;k<3;k++){
       if(form==='heart'&&i===0){
         const [up,out,front]=[[.128,.056,.976],[-.26,.11,.91],[-.235,.20,.85]][k]
@@ -82,7 +85,7 @@ export function poseHand(a,side,axis,palm,form='wave',flex=0){
       set(finger,k+1,dir)
     }
   }
-  const thumb=wave?[[.62,.78,.07],[.74,.64,.09],[.8,.56,.15]]:
+  const thumb=tip?[[.87,.39,.23],[.91,.29,.28],[.92,.27,.34]]:wave?[[.62,.78,.07],[.74,.64,.09],[.8,.56,.15]]:
     peace?[[.51,-.05,.86],[.37,-.8,.39],[.19,-.98,-.06]]:
     [[.91,.23,.22],[.96,-.03,.09],[.96,-.29,.07]]
   thumb.forEach(([up,out,front],k)=>set('Thumb',k+1,
@@ -95,7 +98,7 @@ const sideFor=kind=>kind==='floor'||(kind.startsWith('chest/')&&kind!=='chest/si
 // the other arm and any portion of hair hanging in front of the body.
 function target(a,kind){
   const h=a.rest.Hips.point.y,body=a.root.getObjectByName('body')
-  const [top,lower]=a.fabric
+  const [,lower]=a.fabric
   if(kind.startsWith('chest/')){
     const side=sideFor(kind),s=side==='Right'?-1:1
     const collar=point(a,'Neck')
@@ -103,8 +106,8 @@ function target(a,kind){
     const n=v(0,.21,1).normalize()
     const axis=v(-s,.36,-.07).normalize()
     const torso=p=>Math.abs(p.x)<(a.male?.206:.16)&&p.y>h+.1&&p.y<h+.59&&p.z>-.018
-    const map=new Surface(anchor,n,.49,96).add(body,torso).add(top.mesh,torso)
-    for(const layer of [a.edging,a.welts,a.detailMesh.mesh])if(layer?.geometry.index)map.add(layer,torso)
+    const map=new Surface(anchor,n,.49,96).add(body,torso)
+    for(const layer of [...wornUpper(a),a.welts,a.detailMesh.mesh])if(layer?.geometry.index)map.add(layer,torso)
     const goal=map.place(anchor.clone(),a.male?.024:.022).addScaledVector(axis,a.male?-.089:-.076)
     return {goal,n,axis,pole:v(s,-1,-.15),gap:p=>map.gap(p)}
   }
@@ -121,8 +124,8 @@ function target(a,kind){
   const map=new Surface(anchor,n)
   if(waist){
     const band=p=>p.x>-.06&&p.x<.29&&p.y>h-.15&&p.y<h+.29
-    map.add(body,band).add(top.mesh,band).add(lower.mesh,band)
-    for(const detail of [a.edging,a.welts,a.pleats])if(detail?.geometry.index)map.add(detail,band)
+    map.add(body,band).add(lower.mesh,band)
+    for(const detail of [...wornUpper(a),a.welts,a.pleats])if(detail?.geometry.index)map.add(detail,band)
   }else{
     const leg=p=>p.y>h-.64&&p.y<h-.115&&Math.abs(p.x)<.265
     if(spec.closed)map.add(a.seatSkirt,p=>p.z>.034)
@@ -181,6 +184,55 @@ function handSamples(a,key){
   }
   a.handProbes??={}
   return a.handProbes[key]=samples
+}
+
+// Side depth maps hold the actual skirt pleats, trouser pockets and jacket
+// hem. Project only near the hip and exclude the sleeves and opposite thigh.
+// Cache per dressed pose. Test the palm, individual fingers and thumb on each
+// update so small idles do not carry a relaxed hand into a flared skirt.
+function hipSurface(a,s){
+  const fit=a.contactFit.active,key=s>0?'leftFlank':'rightFlank'
+  if(fit[key])return fit[key]
+  const y=a.rest.Hips.point.y
+  const patch=new Surface(v(0,y-.103,.023),v(s,0,0),.656,112)
+  const side=p=>p.x*s>-.019&&p.y>y-.46&&p.y<y+.204
+  const sleeve=p=>side(p)&&Math.abs(p.x)<.238
+  for(const layer of [a.bottom,a.welts,a.pleats])if(layer)patch.add(layer,side)
+  for(const layer of wornUpper(a))patch.add(layer,sleeve)
+  return fit[key]=patch
+}
+
+export function fingerGap(a,name){
+  const s=name==='Left'?1:-1,body=a.root.getObjectByName('body')
+  const patch=hipSurface(a,s),temp=v()
+  let gap=Infinity
+  for(const [i] of handSamples(a,name+'Hand')){
+    body.getVertexPosition(i,temp)
+    if(temp.x*s<.054)continue
+    gap=Math.min(gap,patch.gap(temp))
+  }
+  return gap
+}
+
+export function clearHands(a,pose){
+  if(pose.seated)return
+  for(const [name,s] of [['Left',1],['Right',-1]]){
+    if((s>0&&pose.id==='hip')||(s<0&&['salute','peace','runway'].includes(pose.id)))continue
+    const arm=name+'Arm',lower=name+'ForeArm'
+    const joint=a.bones[arm]
+    const pivot=point(a,arm)
+    for(let pass=0;pass<3;pass++){
+      joint.updateWorldMatrix(true,true)
+      const gap=fingerGap(a,name)
+      if(gap>=.003)break
+      const wrist=point(a,name+'Hand')
+      const length=pivot.y-wrist.y+.062
+      if(length<.21)break
+      const turn=clamp((.006-gap)/length,0,.109)
+      const target=point(a,lower).sub(pivot).applyAxisAngle(v(0,0,s),turn)
+      aim(a,arm,lower,target)
+    }
+  }
 }
 
 export function clearance(a,kind){

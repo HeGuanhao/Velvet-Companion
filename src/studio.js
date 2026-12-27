@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
 import {poseFor,gestureAt} from './poses.js'
+import {portraitLOD} from './portrait.js'
+import {clothLOD} from './clothLOD.js'
 import {loadActors} from './actors.js'
 import {lowerCut} from './garments.js'
 import {garmentCamera} from './lining.js'
@@ -38,8 +40,8 @@ export async function studio(canvas,looks,recovering=false){
    scene.add(l)
    return l
  }
- scene.add(new T.HemisphereLight(0xfff6f7,0xffdbd1,.58))
- const key=sun(0xfff6f3,2.01,-4,5,4.8)
+ scene.add(new T.HemisphereLight(0xfff6f7,0xffdbd1,.435))
+ const key=sun(0xfff5ee,2.18,-4.7,4.6,4.9)
  key.target.position.y=1.15
  scene.add(key.target)
  key.castShadow=true
@@ -57,8 +59,8 @@ export async function studio(canvas,looks,recovering=false){
  key.shadow.normalBias=.002
  key.shadow.bias=-.00015
  key.shadow.radius=3.5
- sun(0xe6ecff,.641,3,1,4)
- sun(0xffead8,3.04,2,4,-4)
+ sun(0xe0e8ff,.53,3,1,4)
+ sun(0xffeddf,2.43,2,4,-4)
  sun(0xffe4dc,1.27,-3,2,-3)
  const actors=await loadActors(looks)
  let pet=false
@@ -146,7 +148,7 @@ export async function studio(canvas,looks,recovering=false){
      if(!a.root.visible)continue
      a.root.position.set(pair?(i?1:-1)*offset:0,portrait?1.55-a.eyeY:half?1.585-a.eyeY:0,0)
      const pose=poseFor(a.config),g=gestureAt(a,time)
-     const spin=g?.id==='spin'?2*Math.PI*g.t*g.t*(3-2*g.t):0
+     const spin=g?.id==='spin'?2*Math.PI*g.cue.turn:0
      a.root.rotation.y=(i?-.19:.205)+rotate+pose.turn+spin
      if(pose.seated&&lowerCut(a.config).paired)a.root.rotation.y-=.515
      if(pose.seated&&pair&&!portrait&&!half)a.root.rotation.y+=i?.58:-.31
@@ -159,6 +161,10 @@ export async function studio(canvas,looks,recovering=false){
        a.root.position.z=-.355*Math.cos(a.root.rotation.y)
      }
      a.pose(time)
+     if(!pose.seated&&!half&&!portrait){
+       a.root.position.y=-a.floor
+       a.root.updateMatrixWorld(true)
+     }
      if(style)aimAtHair(a,rotate+spin,g)
      if(pose.seated&&!portrait&&!half){
        a.root.position.y=a.seat.height-a.rest.Hips.point.y
@@ -206,6 +212,13 @@ export async function studio(canvas,looks,recovering=false){
      camera.updateProjectionMatrix()
    }
    garmentCamera(camera,actors,view,footTarget)
+   camera.updateMatrixWorld()
+   for(const a of actors)if(a.root.visible){
+     if(!feet)portraitLOD(a,camera,canvas.height)
+     const pitch=canvas.height/frame
+     if(!pet&&!recovering)clothLOD(a,!feet&&pitch>755,!portrait&&pitch>670)
+     else clothLOD(a,false,false)
+   }
    renderer.render(scene,camera)
    return pair ? Math.min(.25,offset/(frame*ar)) : 0
  }

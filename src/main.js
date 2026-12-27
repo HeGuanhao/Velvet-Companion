@@ -9,13 +9,14 @@ import {colorSlots,dye,hexDye,resetDye,selectGarment,restoreDyes,matchGarment} f
 import {dyePanel,syncDyePanel} from './dye-panel.js'
 import {recolor} from './materials.js'
 import { studio } from './studio.js'
+import {previewFace} from './sculptPreview.js'
 import { file } from './assets.js'
 import {studioMusic} from './music.js'
 import { shapes } from './fit.js'
 import { poses,gestures } from './poses.js'
 import { presets, names } from './looks.js'
 import { hair, tops, bottoms, shoes, eyePalette, eyeTone, paints, bodySliders, bodyMinimum } from './catalog.js'
-import {faceChoice,sculptFace} from './faces.js'
+import {faceChoice,sculptFace,studioPortrait} from './faces.js'
 import {applyMakeup,tintFields,retouch,hairTint} from './vanity.js'
 import {facePanel,hairPanel,resetPanel} from './vanity-panel.js'
 
@@ -123,6 +124,9 @@ function animate(now){
 }
 function controls(){
   const pair=active<0
+  for(const [i,actor] of engine.actors.entries()){
+    if(pet||i!==active||tab!==0)actor.showBrows(false)
+  }
   document.body.classList.toggle('pet',pet)
   document.body.classList.toggle('pair',pair)
   document.body.classList.toggle('photo',view!=='full')
@@ -209,7 +213,7 @@ function options(){
   const sub=(a,s,k)=>'<div class="sub">'+a.map((v,i)=>btn(k+':'+i,v,'',chosen(s===i))).join('')+'</div>'
   let html=''
   if(tab===0){
-    html=facePanel(c,part,{btn,chosen,colors,irisOptions,title})
+    html=facePanel(c,part,{btn,chosen,colors,irisOptions,title,browView:!!engine.actors[active].browView})
   }else if(tab<=4){
     html=closet(c,tab,{btn,chosen,tick})
     if(tab===1)html+=hairPanel(c,{btn,chosen,colors,title})
@@ -250,7 +254,32 @@ function checkpoint(){
   list.push(structuredClone(looks[active]))
   if(list.length>40)list.shift()
 }
+// Refit clothing once per face edit. Native range controls also support
+// step keys, pointer cancellation and tabbing out during a drag.
+let sculpt=null
+function finishSculpt(el){
+  if(!sculpt||el&&el!==sculpt.el)return
+  const {index}=sculpt
+  sculpt=null
+  cancelAnimationFrame(clock)
+  update(index)
+}
+function dragFace(el){
+  const index=active,actor=engine.actors[index]
+  const edit=sculpt={el,index}
+  cancelAnimationFrame(clock)
+  clock=requestAnimationFrame(async()=>{
+    if(busy||actor.config!==looks[index]||active!==index||sculpt!==edit)return
+    try{
+      if(await previewFace(actor,el.dataset.detail)&&sculpt===edit)draw()
+    }catch(err){
+      console.error(err)
+      finishSculpt(el)
+    }
+  })
+}
 async function update(index){
+  if(sculpt?.index===index)sculpt=null
   const trial=active===index?preview:null
   busy++
   try{
@@ -303,6 +332,7 @@ function selectView(id){
 function focus(i){
   if(preview)stopPreview()
   active=i
+  if(i===0&&part===9)part=0
   angle=0
   view=i<0?'full':homeView()
   if(view==='feet')angle=.67
@@ -476,6 +506,16 @@ document.addEventListener('click',async e=>{
     $('#options').scrollTop=0
     options()
   }
+  if(action==='browView'&&tab===0&&active>=0&&!pet){
+    const actor=engine.actors[active]
+    actor.showBrows(!actor.browView)
+    if(actor.browView){
+      selectView([1,5,6].includes(part)?'eyes':'face')
+      notice('仅在捏脸时临时收起头发，保存时保留原发型')
+    }
+    controls()
+    return options()
+  }
   if(action==='part'){
     const hadEar=part===4
     part=i
@@ -487,10 +527,13 @@ document.addEventListener('click',async e=>{
     return options()
   }
   if(action==='earView'){angle=i*1.23;selectView('face');return controls()}
-  if(action==='face'){
-    if(faceChoice(c)===i)return
+  if(action==='face'||action==='studioPortrait'){
+    if(action==='face'&&faceChoice(c)===i)return
     checkpoint()
-    sculptFace(c,i)
+    if(action==='studioPortrait'){
+      studioPortrait(c)
+      notice('已试用定妆，保留耳型、发型和穿搭。可撤销')
+    }else sculptFace(c,i)
     selectView('face')
     update(active)
     controls()
@@ -607,6 +650,8 @@ document.addEventListener('input',e=>{
         b.setAttribute('aria-pressed',String(b.dataset.do==='face:'+index))
     }
     el.nextElementSibling.value=el.value
+    changedButtons()
+    return dragFace(el)
   }else if(el.dataset.build){
     looks[active][el.dataset.build]=Number(el.value)/100
     el.nextElementSibling.value=el.value
@@ -621,7 +666,11 @@ document.addEventListener('input',e=>{
   const i=active
   clock=requestAnimationFrame(()=>update(i))
 })
+document.addEventListener('pointercancel',e=>finishSculpt(e.target))
+document.addEventListener('focusout',e=>finishSculpt(e.target))
+window.addEventListener('blur',()=>finishSculpt())
 document.addEventListener('change',e=>{
+  finishSculpt(e.target)
   changed=false
   if(e.target.type==='color')options()
 })

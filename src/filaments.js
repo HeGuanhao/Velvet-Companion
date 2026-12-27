@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {fringeRoots,growsUp} from './forehead.js'
 import {fibreMap} from './fibres.js'
 import {hairTint} from './vanity.js'
 import {rootField} from './rootDensity.js'
@@ -15,6 +16,7 @@ uniform mat4 shoulders;
 uniform vec3 origin;
 uniform vec2 drape;
 uniform float gathered;
+uniform float brushEnd;
 uniform vec3 headFit;
 uniform vec2 garment[24];
 uniform vec2 outerEdge[24];
@@ -27,15 +29,20 @@ attribute vec4 fibre;
 attribute vec4 growth;
 ${earShader}
 varying float softness;
+varying float emerging;
 varying vec3 axis;
 varying vec3 viewVector;
 varying vec4 hair;
 varying vec4 sampleAt;
+varying float terminal;
 float hash(float n){ return fract(sin(n*13.113+1.23)*671.514); }
 void main(){
   // Negative seeds identify a fabric hair tie. Leave the ordinary
   // colour and highlight randomness on the other fibres untouched.
-  float seed=abs(growth.w);
+  // A tied section physically continues under the band. It should remain
+  // opaque until the return, even when that point sits high on the head.
+  float bound=step(120.,growth.w);
+  float seed=abs(growth.w)-bound*128.;
   float along=position.y/segments;
   float key=along*growth.y;
   float q=key*segments;
@@ -107,7 +114,7 @@ void main(){
     float stacks=(1.-gathered)*smoothstep(135.,229.,fall)*max(0.,front);
     float surface=mix(-61.,45.,smoothstep(137.,342.,fall));
     float relative=p.z-surface;
-    float layerLift=1.74+31.*(1.-exp(-.021*(relative+sqrt(relative*relative+117.))));
+    float layerLift=1.1+15.8*(1.-exp(-.023*(relative+sqrt(relative*relative+84.))));
     loft=mix(loft,layerLift,stacks);
     p.z=mix(p.z,alongZ+front*loft,room);
     t.z=mix(t.z,slope*t.y,room*contact*(.8-.39*stacks));
@@ -120,15 +127,34 @@ void main(){
   vec3 across=normalize(cross(tangent,normalize(-mv.xyz))+vec3(.00001));
   // Taper the wide core earlier than its outer fibres. At a grazing
   // angle even a subpixel strand keeps a narrow antialiased footprint.
-  float wide=smoothstep(.21,1.69,fibre.w);
+  float strand=abs(fibre.w);
+  float wide=smoothstep(.21,1.69,strand);
   float tipStart=mix(.62-.23*wide,.72-.055*wide,smoothstep(100.,198.,-p.y));
+  // Long curled ends need a gradual taper over a fixed distance. An early
+  // fade shared with short bangs cut off the return at the collarbone.
+  terminal=max(bound,brushEnd*smoothstep(49.,99.,-p.y));
+  tipStart=mix(tipStart,.805-.028*wide+.059*sin(seed*3.3),terminal);
+  tipStart=mix(tipStart,.946,bound);
   float fade=smoothstep(-.045,.108,along)*(1.-smoothstep(tipStart,1.,along));
-  float halfwidth=fibre.w*(.013+.987*fade)*lod*(1.+.45*volume);
+  // Negative widths mark upward-growing hairline locks. Stagger their
+  // emergence so that the thicker cores do not outline a hard cut edge.
+  if(fibre.w<0.)fade*=smoothstep(-.019,.072+.046*wide+.096*hash(seed),along);
+  float halfwidth=strand*(.013+.987*fade)*lod*(1.+.45*volume);
   float footprint=max(halfwidth,pixelMM*.72);
   // Coarser levels stand in for many subpixel hairs. Keep the
   // coverage of a wisp as it shrinks, without inflating its silhouette.
   float weight=1.+min(3.10,max(0.,pixelMM-.69)*.78);
   softness=min(1.,halfwidth*weight/footprint);
+  // Resolve the emerging shaft in millimetres. The first several mm of
+  // a major lock should be lighter than its core even under alpha-to-coverage.
+  emerging=0.;
+  if(fibre.w<0.){
+    vec3 start=texelFetch(paths,tex-ivec2(int(q),0),0).xyz;
+    float dist=length(core.xyz-start);
+    float span=mix(4.8,10.6,wide)+4.*hash(seed*13.+17.);
+    emerging=(1.-smoothstep(.15,span,dist))*(1.-smoothstep(.36,1.08,pixelMM));
+    softness*=1.-.595*emerging;
+  }
   mv.xyz+=.001*across*position.x*footprint;
   // A broad envelope supplies the large-scale light falloff. The fibre
   // tangent below controls two narrower, direction-dependent glints.
@@ -138,7 +164,7 @@ void main(){
   float skylight=normalAt.w==0.?.74:abs(normalAt.w);
   hair=vec4(dir.w*growth.z*envelope*(.31+.73*skylight),along,position.x,seed);
   gl_Position=projectionMatrix*mv;
-  sampleAt=vec4(position.x*fibre.w,hash(fibre.x*.173)*.81+hash(seed)*.19,min(0.,growth.w),fibre.w);
+  sampleAt=vec4(position.x*strand,hash(fibre.x*.173)*.81+hash(seed)*.19,min(0.,growth.w),strand);
 }`
 
 const fragmentShader=`
@@ -149,10 +175,12 @@ uniform float mixMode;
 uniform float coverageCompensation;
 uniform sampler2D grain;
 varying float softness;
+varying float emerging;
 varying vec3 axis;
 varying vec3 viewVector;
 varying vec4 hair;
 varying vec4 sampleAt;
+varying float terminal;
 void main(){
   vec2 uv=vec2(hair.w+sampleAt.x*.011+.0008*sin(hair.y*9.+hair.w),hair.y);
   vec3 noise=texture2D(grain,uv).rgb;
@@ -163,7 +191,8 @@ void main(){
   float single=1.-smoothstep(.15,.68,sampleAt.w);
   float edge=abs(hair.z);
   float cover=1.-smoothstep(.26+.37*noise.b,1.04,edge);
-  float tips=1.-smoothstep(.538+.28*noise.b+.091*single,1.,hair.y);
+  float taper=mix(.538+.28*noise.b+.091*single,.79+.15*noise.b,terminal);
+  float tips=1.-smoothstep(taper,1.,hair.y);
   float root=smoothstep(-.091,.101,hair.y);
   float opacity=cover*mix(.38+.81*noise.b,1.,single)*tips*root;
   float alpha=min(1.,opacity*1.31)*min(1.,softness*1.19);
@@ -194,6 +223,9 @@ void main(){
   light+=(vec3(.017,.011,.009)+colour*.31)*b;
   light+=(vec3(.037,.032,.036)+colour*.28)*c;
   vec3 result=pigment*value+(light+vec3(.002,.0015,.001))*value*(.49+.99*noise.r);
+  // Small hairs let the colour of the skin below show through.
+  vec3 warm=vec3(.114,.073,.060)+.64*colour;
+  result=mix(result,warm,pow(max(0.,emerging),1.44)*(.54+.23*noise.g));
   gl_FragColor=vec4(result,alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -302,6 +334,7 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
   // Include the four inner fibres even at full-body distance. These
   // carry the curved ends of locks and the denser edges of the part.
   const levels=[7,9,12,18,34], counts=[]
+  const rooted=guides.map(growsUp)
   const densityLevels=guides.map(({finish,radius})=>
     finish==='loose'||finish==='baby'?2:radius<1.42?7:levels.at(-1))
   const n=densityLevels.reduce((a,b)=>a+b,0)
@@ -328,16 +361,16 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
       settings[cursor]=id
       settings[cursor+1]=phi
       settings[cursor+2]=reach
-      settings[cursor+3]=finish==='fringe'?width*(base?.87:.57):width
+      settings[cursor+3]=(rooted[id]?-1:1)*width*(finish==='fringe'?(base?.87:.57):1)
       profile[cursor]=bow
       // A proportional trim removes the entire bend from a long lock.
       // Keep its core close to the curved tip and stagger outer fibres.
-      const long=guides[id].points.at(-1).y < -155
-      const trim=finish==='neck'?.17:finish==='fringe'?.25:id>=baseGuides.length?.55:long?(base?.28:inner?.42:.52):1
+      const long=guides[id].points.at(-1).y < -82
+      const trim=finish==='gather'?.05:finish==='neck'?.17:finish==='fringe'?.25:id>=baseGuides.length?.55:long?(base?.28:inner?.42:.52):1
       profile[cursor+1]=1-(1-length)*trim
       profile[cursor+2]=value
       const seed=rand()*95
-      profile[cursor+3]=guides[id].tie?-(1+seed):seed
+      profile[cursor+3]=guides[id].tie?-(1+seed):finish==='gather'?seed+128:seed
       cursor+=4
     }
     if(levels.includes(layer+1))counts.push(cursor/4)
@@ -368,6 +401,7 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
   const ridge=guides.some(g=>g.shoulder)?new Float32Array(9):null
   const uniforms={
     paths:{value:paths}, grain:{value:fibreMap()}, segments:{value:steps},
+    brushEnd:{value:0},
     head:{value:new T.Matrix4()},shoulders:{value:new T.Matrix4()},origin:{value:new T.Vector3()},
     headFit:{value:new T.Vector3(1,1,0)},
     ...earUniforms(),
@@ -385,6 +419,7 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
   mesh.frustumCulled=false
   mesh.userData.counts=counts
   const density=rootField(path,width,steps,rows)
+  const fitFringe=fringeRoots(guides,paths,steps)
   geo.addEventListener('dispose',()=>{paths.dispose();density.dispose()})
   mesh.setTime=time=>{uniforms.drape.value.y=time}
   mesh.setTint=look=>{
@@ -398,6 +433,7 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
     const base=actor.male?.45:.32
     uniforms.volume.value=T.MathUtils.clamp(actor.config.volume??base,0,1)-base
     actor.root.getObjectByName('body').material.userData.hairSize.value.z=uniforms.volume.value
+    fitFringe(actor,uniforms)
   }
   mesh.setActor=(actor,loose)=>{
     const head=actor.bones.Head,torso=actor.bones.Spine2
@@ -420,8 +456,9 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
     uniforms.headFit.value.set(T.MathUtils.clamp(width/.072,.91,1.19),
       T.MathUtils.clamp(1+.84*(height/.111-1),.80,1.27),13.45*(actor.config.detail?.foreheadSlope||0))
     fitEars(actor,positions,uniforms,cover)
+    uniforms.brushEnd.value=actor.male?0:1
     uniforms.drape.value.set(loose?1:0,0)
-    uniforms.gathered.value=['flow_tail','ponytail01'].includes(actor.config.hair)?1:0
+    uniforms.gathered.value=['flow_tail','ponytail01'].includes(mesh.userData.style)?1:0
     if(loose)shoulderProfile(actor,uniforms.origin.value,uniforms.garment.value,uniforms.outerEdge.value,ridge)
     mesh.setTint(actor.config)
     mesh.setVolume(actor)
