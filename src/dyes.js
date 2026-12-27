@@ -110,6 +110,18 @@ export function selectGarment(look,index,id){
   look.clothes[index]=id
   look[slot]=paint(look.dyes[id]?.main,spec.color)
 }
+// A look is a reversible editor edit. It has no SKU of its own. Keep the
+// player's separate trim overrides and suggest only the lower base colour.
+export function matchGarment(look){
+  const upper=garments[look.clothes[0]]
+  if(!upper?.match||upper.gender!==look.gender)return false
+  const [id,color]=upper.match,lower=garments[id]
+  if(lower?.layer!=='lower'||lower.gender!==look.gender)return false
+  if(look.clothes[1]===id&&look.bottomColor===color)return false
+  selectGarment(look,1,id)
+  dye(look,id,'main',color)
+  return true
+}
 export function restoreDyes(look,id,base,overrides){
   const result=resolveDyes(id,base,overrides)
   look.dyes??={}

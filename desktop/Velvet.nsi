@@ -91,6 +91,8 @@ Var staged
 Var backup
 Var problem
 Var appLock
+Var upgradeFrom
+Var reopen
 
 !macro CheckOpen
   System::Call 'kernel32::CreateMutexW(p 0, i 1, w "${GUARD}") p .r0 ?e'
@@ -134,7 +136,44 @@ Var appLock
   ${EndIf}
 !macroend
 
+; A verified in-app upgrade waits for its caller to release WebView and
+; the single-instance mutex. It never terminates a running process.
+Function WaitForCaller
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} "$0" "/VELVETUPDATE=" $1
+  ${If} ${Errors}
+    Return
+  ${EndIf}
+  IfSilent +2
+    Goto invalidCaller
+  IntFmt $2 "%u" $1
+  StrCmp $2 $1 0 invalidCaller
+  StrCmp $1 "0" invalidCaller
+  ClearErrors
+  ${GetOptions} "$0" "/FROM=" $upgradeFrom
+  IfErrors invalidCaller
+  StrCmp $upgradeFrom "" invalidCaller
+  ClearErrors
+  ${GetOptions} "$0" "/REOPEN=" $reopen
+  ClearErrors
+  System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i r1) p .r2'
+  ${If} $2 != 0
+    System::Call 'kernel32::WaitForSingleObject(p r2, i 25000) i .r3'
+    System::Call 'kernel32::CloseHandle(p r2)'
+    ${If} $3 != 0
+      SetErrorLevel 1618
+      Abort
+    ${EndIf}
+  ${EndIf}
+  Return
+  invalidCaller:
+    SetErrorLevel 87
+    Abort
+FunctionEnd
+
 Function .onInit
+  Call WaitForCaller
   !insertmacro CheckOpen
   !insertmacro SetPaths
   ${IfNot} ${RunningX64}
@@ -165,6 +204,27 @@ Function .onInit
   ${EndIf}
   ReadRegStr $oldDir HKCU "${ARP}" "InstallLocation"
   ReadRegStr $0 HKCU "${ARP}" "DisplayVersion"
+  ${If} $upgradeFrom != ""
+    ; Ignore /D in update mode. Do not recreate an uninstalled app or
+    ; overwrite a version installed in the meantime.
+    StrCmp $oldDir "" stale
+    StrCmp $0 $upgradeFrom 0 stale
+    ${VersionCompare} "$upgradeFrom" "${VERSION}" $1
+    StrCmp $1 2 0 stale
+    ReadINIStr $1 "$oldDir\Velvet.install" "App" "Id"
+    StrCmp $1 "${SIGN}" 0 stale
+    ReadINIStr $1 "$oldDir\Velvet.install" "App" "Version"
+    StrCmp $1 $upgradeFrom 0 stale
+    IfFileExists "$oldDir\Velvet.exe" 0 stale
+    IfFileExists "$oldDir\Uninstall.exe" 0 stale
+    StrCpy $INSTDIR $oldDir
+    ReadRegDWORD $desktopFlag HKCU "${ARP}" "Desktop"
+    ReadRegDWORD $loginFlag HKCU "${ARP}" "AutoRun"
+    Return
+    stale:
+      SetErrorLevel 1638
+      Abort
+  ${EndIf}
   ${If} $0 != ""
     ${VersionCompare} "$0" "${VERSION}" $1
     ${If} $1 = 1
@@ -469,6 +529,17 @@ Section "绮遇"
     SetErrorLevel 1603
     Abort
   success:
+    ${If} $upgradeFrom != ""
+    ${AndIf} $reopen == "1"
+      !ifdef TESTID
+        ; The isolated upgrade suite must never launch a player's profile.
+        WriteINIStr "$INSTDIR\reopen.test" "Upgrade" "Target" "$INSTDIR\Velvet.exe"
+      !else
+        Exec '"$INSTDIR\Velvet.exe"'
+        IfErrors 0 +2
+          SetErrorLevel 1603
+      !endif
+    ${EndIf}
 SectionEnd
 
 Function un.onInit

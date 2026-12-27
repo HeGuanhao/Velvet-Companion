@@ -1,5 +1,6 @@
 [CmdletBinding()]
-param([switch]$SkipBuild,[string]$TestId)
+param([switch]$SkipBuild,[string]$TestId,[switch]$SignUpdate)
+if ($TestId -and $SignUpdate) {throw 'Only release builds may be signed.'}
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 $version=(Get-Content -LiteralPath package.json -Encoding UTF8 -Raw|ConvertFrom-Json).version
@@ -28,12 +29,21 @@ $flags=@('/V3','/WX','/INPUTCHARSET','UTF8',"/DVERSION=$version","/DAPP_KB=$kb")
 if($TestId){
   $flags+="/DTESTID=$TestId"
   $dest=".work\SetupTest-$TestId.exe"
+} elseif(Test-Path -LiteralPath 'release\velvet-setup-v2.json') {
+  # Do not leave a stale signature next to a different unsigned rebuild.
+  Remove-Item -LiteralPath 'release\velvet-setup-v2.json'
 }
 & $compiler @flags 'desktop\Velvet.nsi'
 if ($LASTEXITCODE) {throw 'Could not build Windows installer'}
 & "$PSScriptRoot\check-size.ps1" -GameFolder $folder -Installer $dest
 if(!$TestId){
   $hash=(Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash.ToLowerInvariant()
-  "$hash  $(Split-Path -Leaf $dest)" | Set-Content -LiteralPath release\SHA256SUMS.txt -Encoding ASCII
+  $checksums=@("$hash  $(Split-Path -Leaf $dest)")
+  if($SignUpdate) {
+    & "$PSScriptRoot\sign.ps1" -Installer
+    $signatureHash=(Get-FileHash -LiteralPath release\velvet-setup-v2.json -Algorithm SHA256).Hash.ToLowerInvariant()
+    $checksums+="$signatureHash  velvet-setup-v2.json"
+  }
+  $checksums | Set-Content -LiteralPath release\SHA256SUMS.txt -Encoding ASCII
 }
 Get-Item -LiteralPath $dest

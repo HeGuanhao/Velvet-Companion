@@ -42,6 +42,7 @@ internal static class BuildInfo {
 "@ | Set-Content -LiteralPath .work\Version.cs -Encoding UTF8
 $flags+='/win32icon:desktop\velvet.ico','/r:System.IO.Compression.dll','/r:System.Runtime.Serialization.dll','/r:System.Xml.dll','/resource:desktop\UpdateKey.xml,Velvet.UpdateKey'
 $flags+='/r:System.Security.dll','/r:System.Web.Extensions.dll','/resource:.work\rules.json,Velvet.Rules'
-& "$framework\csc.exe" @flags 'desktop\Velvet.cs' 'desktop\Updater.cs' 'desktop\ProfileStore.cs' 'desktop\ProfileRules.cs' 'desktop\GameSession.cs' '.work\Version.cs'
+$flags+='/resource:desktop\UpdateKeyV2.xml,Velvet.UpdateKeyV2'
+& "$framework\csc.exe" @flags 'desktop\Velvet.cs' 'desktop\Updater.cs' 'desktop\SignedSetup.cs' 'desktop\ProfileStore.cs' 'desktop\ProfileRules.cs' 'desktop\GameSession.cs' '.work\Version.cs'
 if($LASTEXITCODE) {throw 'C# build failed'}
 Get-Item -LiteralPath "$dest\Velvet.exe"

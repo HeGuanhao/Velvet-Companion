@@ -1,5 +1,6 @@
 import {Vector3,MathUtils,CatmullRomCurve3} from 'three'
 import {tailoring} from './tailoring.js'
+import {seoulDetails} from './seoulDetails.js'
 
 const {lerp,clamp,smoothstep}=MathUtils
 const tau=Math.PI*2
@@ -36,11 +37,12 @@ function stand(row,pts,cut,vertex,indices){
     // Ease the two shoulders up to a single rear rim, independent of
     // small height variations between the two halves of the opening.
     const crest=lerp(centre.y,heel.y,.81)
-    const rise=cut.collar-pt.y+lerp(crest,lerp(pt.y,centre.y,.46),
-      smoothstep(pt.z,rear+.009,centre.z+.032))
+    const wrap=front&&cut.openStand?smoothstep(Math.abs(pt.x),cut.openStand,cut.openStand+.023):1
+    const rise=(cut.collar-pt.y+lerp(crest,lerp(pt.y,centre.y,.46),
+      smoothstep(pt.z,rear+.009,centre.z+.032)))*wrap-.0015*(1-wrap)
     for(let m=0;m<span;m++){
       const [u,r,light]=course[m]
-      const q=foot.clone().lerp(pt,smoothstep(u,0,.34)).addScaledVector(dir,r+.0017*u)
+      const q=foot.clone().lerp(pt,smoothstep(u,0,.34)).addScaledVector(dir,(r+.0017*u)*(.08+.92*wrap))
       q.z+=nape*smoothstep(u,0,.61)
       q.y+=u*rise-notch*u*u
       const i=vertex(q,source,light,17,dist[j]/dist[n],u)
@@ -195,11 +197,12 @@ export function notions(a,cut,project,vertex,indices){
     let first
     const support=anchor.source
     const slope=clamp(((point(x,y+4)?.z??anchor.z)-(point(x,y-4)?.z??anchor.z))/.008,-.6,.6)
+    const slant=kind===28?clamp(((point(x+4,y)?.z??anchor.z)-(point(x-4,y)?.z??anchor.z))/.008,-.71,.71):0
     for(let j=0;j<n;j++){
       const angle=j*tau/n
       for(const [k,[scale,h,shade]] of rings.entries()){
         const dx=Math.cos(angle)*r*scale,dy=Math.sin(angle)*r*scale
-        const p=V(x+dx,y+dy,anchor.z+(lift+h+dy*slope)*.001)
+        const p=V(x+dx,y+dy,anchor.z+(lift+h+dy*slope+dx*slant)*.001)
         const id=vertex(p,support,shade,kind,.5+dx/(2*r),.5+dy/(2*r))
         if(!j&&!k)first=id
         if(k){
@@ -234,6 +237,7 @@ export function notions(a,cut,project,vertex,indices){
     return Math.min(fallback,Math.max(...heights)*1000+1.7)
   }
   tailoring(name,neck,xScale,{panel,stud})
+  seoulDetails(cut,neck,xScale,{panel,stud,band,hemAt})
   if(name==='polo'||name==='resort'){
     const polo=name==='polo'
     const top=polo?1329:1394,hem=polo?1207:936
@@ -296,9 +300,9 @@ export function notions(a,cut,project,vertex,indices){
         },4.8)
       }
       if(knit)panel(0,9,35,(s,t)=>{
-        const join=smoothstep(t,0,.135)*(1-smoothstep(t,.914,1))
-        const width=17.3+9*join-10*(1-smoothstep(t,0,.12))
-        return [side*((1-t)*87+s*width)*xScale,1488-246*t,join*(2.35+roll(s,1.7))-.14,.76+roll(s,.18)]
+        const join=smoothstep(t,0,.115)*(1-smoothstep(t,.914,1))
+        const width=16+9*join-9*(1-smoothstep(t,0,.145))
+        return [side*((1-t)*76+s*width)*xScale,1456-214*t,join*(2.35+roll(s,1.7))-.6,.76+roll(s,.18)]
       },3.4,4)
       if(name==='boucle'){
         panel(0,13,4,(s,t)=>[(54+s*81)*side*xScale,1180-t*20,2+roll(s,1.9)+3*t,.91-t*.18],6)

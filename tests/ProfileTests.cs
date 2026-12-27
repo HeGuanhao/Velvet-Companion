@@ -71,6 +71,50 @@ internal sealed class ProfileTests {
         Assert(Ask("petCoin",service.PetClick(),1).profile.game.coins==202,"cooldown past midnight");
         Console.WriteLine("Pet reward checks passed: "+checks+" assertions, "+seq+" WebView requests.");
     }
+    // Match is an editor shortcut, not a third paid item. Exercise both
+    // reused bottoms across restarts with the native ownership checks.
+    void TestSeoul(){
+        int coins=1600;
+        Ask("open",new {game=new {coins}});
+        CheckOutfit(1,"top_friday","bottom_wide","tie",95+85,ref coins);
+        CheckOutfit(1,"top_crochet","bottom_wide","accent",90,ref coins);
+        CheckOutfit(1,"top_rider","bottom_tailored","metal",110+80,ref coins);
+        CheckOutfit(1,"top_denim","bottom_indigo","stitch",105+70,ref coins);
+        CheckOutfit(0,"top_tweed","bottom_box","metal",105+70,ref coins);
+        CheckOutfit(0,"top_cherry","bottom_box","accent",85,ref coins);
+        CheckOutfit(0,"top_eclipse","bottom_nuit","trim",90+65,ref coins);
+        CheckOutfit(0,"top_champagne","bottom_satin","sleeves",90+70,ref coins);
+        Console.WriteLine("Seoul catalogue passed: "+checks+" assertions, "+seq+" WebView requests.");
+    }
+    void CheckOutfit(int gender,string top,string bottom,string zone,int price,ref int coins){
+        var current=Ask("open").profile;
+        var both=new[]{top,bottom};
+        var paint=new Row{{"main","#35485b"},{zone,"#dec3a4"}};
+        var dyes=new Row{{top,paint},{bottom,new {main="#463835"}}};
+        var look=new {gender,hair=current.looks[gender]["hair"],topColor="#35485b",bottomColor="#463835",
+            clothes=new[]{top,bottom,gender==0?"shoes05":"shoes03"},dyes};
+        Ask("save",new {look},gender,false);
+        Ask("unlock",both,1-gender,false);
+        bool reuse=current.game.owned.Contains(bottom);
+        if(reuse)Ask("unlock",both,gender,false);
+        var unlocked=Ask("unlock",reuse?new[]{top}:both,gender).profile;
+        coins-=price;
+        Assert(unlocked.game.coins==coins&&both.All(unlocked.game.owned.Contains),top+" purchase total");
+        Ask("save",new {look},gender);
+        paint[zone]="#7495ad";
+        Ask("save",new {look},gender);
+        Ask("collect",look,gender);
+        Restart();
+        var restored=Ask("open").profile;
+        var saved=restored.looks[gender];
+        var colors=(Row)saved["dyes"];
+        var items=(System.Collections.IList)saved["clothes"];
+        var design=restored.game.designs[gender][0];
+        Assert((string)items[0]==top&&(string)items[1]==bottom,top+" wardrobe pair");
+        Assert(restored.game.coins==coins&&(string)((Row)colors[top])[zone]=="#7495ad"
+            &&(string)((Row)colors[bottom])["main"]=="#463835",top+" free recolor and persistence");
+        Assert((string)design["top"]==top&&(string)((Row)design["colors"])[zone]=="#7495ad",top+" design");
+    }
     void Run(){
         var user=new {gender=1,hair="ponytail01",clothes=new[]{"top_tux","bottom_wash","shoes04"},
             skinTint="#ffffff",detail=new {jaw=-.28,earAngle=.31},eyes="green",earrings=false};
@@ -163,6 +207,7 @@ internal sealed class ProfileTests {
         Directory.CreateDirectory(dir);
         try{
             new ProfileTests(dir).Run();
+            new ProfileTests(Path.Combine(dir,"seoul")).TestSeoul();
             new ProfileTests(Path.Combine(dir,"pet-coins")).TestPetCoins();
             var fresh=new ProfileTests(Path.Combine(dir,"fresh"));
             var p=fresh.Ask("open").profile;

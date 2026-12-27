@@ -3,6 +3,7 @@ import {file} from './assets.js'
 import {filterItems,owns,findPiece,pending,totalPrice} from './wardrobe.js'
 import {selectGarment} from './dyes.js'
 import {game} from './profile.js'
+import {garments} from './garments.js'
 
 const icon=g=>createElement(g).outerHTML
 const coins=icon(Coins)
@@ -13,6 +14,17 @@ export function filterBy(gender,tab,tag){
   else f.tag=tag
 }
 const titles=['','发型','上衣','下装','鞋履']
+function pairing(c,btn){
+  const pair=garments[c.clothes[0]]?.match
+  if(!pair)return ''
+  const [id,color]=pair
+  const lower=findPiece(c.gender,3,id)
+  const selected=c.clothes[1]===id&&c.bottomColor===color
+  const cost=owns(game,lower)?'已拥有':'试穿免费 · 解锁 '+lower.price+' 金币'
+  return '<div class="pairing"><img src="'+file('thumbs/'+id+'.webp')+'" alt="">'+
+    '<div><strong><i style="background:'+color+'"></i>'+lower.label+'</strong><small>'+cost+'</small></div>'+
+    btn('match',selected?icon(Check)+'已搭配':'按图搭配',selected?'已搭配推荐下装':'试穿推荐下装及配色，可撤销',selected?'disabled':'')+'</div>'
+}
 export function closet(c,tab,{btn,chosen,tick}){
   const gender=c.gender
   const f=filters[gender][tab]||{}
@@ -30,11 +42,12 @@ export function closet(c,tab,{btn,chosen,tick}){
       label+(unlocked?'':'，试穿，解锁需 '+price+' 金币'),chosen(key===ref)+' data-key="'+key+'"')
   }).join('')
   const count=matches.length+'/'+items.length
+  const compact=tab===2&&matches.length===4&&matches.every(q=>q.label.length<=6)
   return '<div class="stock"><h2>'+titles[tab]+' <small>'+count+'</small></h2>'+
     (tags.length?btn('filter:owned','<i>'+icon(Check)+'</i>已拥有','仅显示已拥有的款式',chosen(f.owned))+
     btn('daily',coins+game.coins,'查看金币和任务'):'')+'</div>'+filtersBar+
-    (cards?'<div class="items pieces">'+cards+'</div>':
-      '<div class="empty">这个分类还没有收藏的款式'+btn('filter:owned','查看可试穿款式')+'</div>')
+    (cards?'<div class="items pieces'+(compact?' compact':'')+'">'+cards+'</div>':
+      '<div class="empty">这个分类还没有收藏的款式'+btn('filter:owned','查看可试穿款式')+'</div>')+(tab===2?pairing(c,btn):'')
 }
 export function trialBar(c,btn){
   const list=pending(game,c)

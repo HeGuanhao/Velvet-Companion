@@ -51,7 +51,9 @@ class Velvet : Window {
     readonly Updater updater;
     readonly bool originalOnly;
     readonly Button updateButton=new Button();
-    readonly MenuItem automatic=new MenuItem {Header="启动时自动检查更新",IsCheckable=true};
+    readonly MenuItem automatic=new MenuItem {Header="自动下载更新，退出时安装",IsCheckable=true};
+    readonly MenuItem updateMenu=new MenuItem();
+    bool installOnExit,ending;
     bool checking,closed;
     GameSession session;
     public Velvet(bool testing,Updater releases,bool original) {
@@ -107,10 +109,15 @@ class Velvet : Window {
         Add("放大",()=>ResizePet(1.15));
         Add("缩小",()=>ResizePet(1/1.15));
         menu.Items.Add(new Separator());
-        Add("检查更新   v"+updater.Current,async ()=>await Updates(true));
+        updateMenu.Header="检查更新   v"+updater.Current;
+        updateMenu.Click+=async (s,e)=>await Updates(true);
+        menu.Items.Add(updateMenu);
         automatic.IsChecked=updater.Automatic;
         automatic.Click+=delegate {
-            try { updater.Automatic=automatic.IsChecked; }
+            try {
+                updater.Automatic=automatic.IsChecked;
+                if(updater.Pending!=null)installOnExit=automatic.IsChecked;
+            }
             catch(Exception) {
                 automatic.IsChecked=updater.Automatic;
                 MessageBox.Show("无法保存更新设置。");
@@ -169,26 +176,60 @@ class Velvet : Window {
             if(pressed)moving=true;
             if(!rightPressed)ResizePet(e.Delta>0?1.08:1/1.08);
         };
+        Application.Current.SessionEnding+=delegate{ending=true;};
         Closed+=delegate{
             closed=true;
             tray.Visible=false;tray.Dispose();
             view.Dispose();
+            if(!check && !ending && installOnExit)StartSetup(false);
         };
         Loaded+=async (s,e)=>await Launch();
     }
 
+    void UpdateLabel(string text) {
+        updateButton.Content=text;
+        updateMenu.Header=text;
+    }
+    bool StartSetup(bool reopen) {
+        installOnExit=false;
+        try { updater.LaunchSetup(reopen);return true; }
+        catch(Exception) {
+            MessageBox.Show("无法验证或启动安装包，已保留当前版本。请重新检查更新。","绮遇 · 版本更新");
+            return false;
+        }
+    }
+    void OfferSetup() {
+        var choice=MessageBox.Show("绮遇 "+updater.Pending+" 已通过验证。现在更新并重新打开游戏吗？\n\n"+
+            "是　关闭游戏，安装后自动打开。请先保存正在编辑的造型。\n"+
+            "否　继续游玩，本次正常退出时安装。\n取消　本次暂不安装。",
+            "绮遇 · 版本更新",MessageBoxButton.YesNoCancel,MessageBoxImage.Information,MessageBoxResult.No);
+        installOnExit=choice==MessageBoxResult.No;
+        if(choice==MessageBoxResult.Yes) {
+            if(StartSetup(true))Close();
+            else {
+                updater.ForgetSetup();
+                UpdateLabel("v"+updater.Current+"   重新检查更新");
+            }
+        }
+    }
     async Task Updates(bool manual) {
         if(check || closed)return;
         if(checking) {
-            if(manual)MessageBox.Show("正在从 GitHub 检查并验证更新，请稍候。","绮遇 · 更新");
+            if(manual)MessageBox.Show("正在检查或下载更新，完成后可以直接安装。","绮遇 · 版本更新");
+            return;
+        }
+        if(updater.Pending!=null) {
+            if(manual)OfferSetup();
             return;
         }
         checking=true;
-        updateButton.Content="正在检查更新…";
+        UpdateLabel("正在检查更新…");
         string text;
-        bool offerPage=false;
         try {
-            text=await Task.Run(()=>updater.Check(manual));
+            IProgress<int> progress=new Progress<int>(n=>{
+                if(!closed && checking)UpdateLabel(n==100?"正在验证安装包…":"下载更新  "+n+"%");
+            });
+            text=await Task.Run(()=>updater.Check(manual,progress.Report));
         } catch (InvalidDataException) {
             text="无法验证更新，已保留当前版本。";
         } catch (System.Net.WebException e) {
@@ -197,22 +238,28 @@ class Velvet : Window {
             if(e.Response!=null)e.Response.Close();
             text=status==403||status==429?"GitHub 暂时限制了更新请求，请稍后再试。":
                 e.Status==System.Net.WebExceptionStatus.Timeout?"连接 GitHub 超时。可稍后重试，存档不受影响。":
-                "暂时无法连接到 GitHub 更新服务。可继续离线游玩。";
-            offerPage=true;
+                "暂时无法连接到更新服务。可继续离线游玩。";
+        } catch (UnauthorizedAccessException) {
+            text="无法访问更新目录，请检查当前 Windows 账户的文件权限。当前版本和存档已保留。";
+        } catch (IOException) {
+            text="更新文件未能保存，请检查磁盘空间后重试。当前版本和存档已保留。";
         } catch (Exception) {
             text="暂时无法获取更新。可继续离线游玩，稍后再试。";
         }
         checking=false;
         if(closed)return;
-        updateButton.Content="v"+updater.Current+"   检查更新";
-        if(manual&&(updater.ManualAvailable||offerPage)){
-            var choice=MessageBox.Show(text+"\n现在打开项目的 GitHub 发布页吗？","绮遇 · 版本更新",
-                MessageBoxButton.YesNo,MessageBoxImage.Information,MessageBoxResult.No);
-            if(choice==MessageBoxResult.Yes){
-                try {System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Updater.ReleasePage){UseShellExecute=true});}
-                catch {MessageBox.Show("请在浏览器中访问 "+Updater.ReleasePage);}
+        if(updater.Pending!=null) {
+            UpdateLabel("安装 v"+updater.Pending+" 并重启");
+            if(manual)OfferSetup();
+            else {
+                installOnExit=automatic.IsChecked;
+                tray.ShowBalloonTip(6000,"绮遇 · 更新就绪",text+
+                    (installOnExit?"正常退出时自动安装，也可以在菜单中立即更新。":"可在菜单中选择安装。"),Forms.ToolTipIcon.Info);
             }
-        }else if(manual)MessageBox.Show(text,"绮遇 · 版本更新");
+            return;
+        }
+        UpdateLabel("v"+updater.Current+"   检查更新");
+        if(manual)MessageBox.Show(text,"绮遇 · 版本更新");
         else if(updater.Downloaded||updater.ManualAvailable)tray.ShowBalloonTip(4500,"绮遇 · 版本更新",text,Forms.ToolTipIcon.Info);
     }
 
@@ -342,6 +389,7 @@ class Velvet : Window {
                 await Verify();
             }else if(!originalOnly){
                 try { updater.Ready(root); } catch(Exception) { /* Safe to return to the previous build. */ }
+                try { updater.CleanSetup(); } catch(Exception) { /* Installer may still be releasing its file. */ }
                 if(updater.Automatic)await Updates(false);
             }
         }catch(Exception e){Error(e);}

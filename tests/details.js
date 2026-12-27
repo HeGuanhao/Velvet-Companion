@@ -136,6 +136,51 @@ function sleeveContinuity(g,id){
   assert(samples>=3,id+' missing elbow section')
 }
 
+// Compare the imported pattern with its own trimmed index. Subdividing a
+// sleeve can add thousands of triangles without bringing back a single
+// retired collar face. Inspect the visible UV islands independently.
+function checkRetired(actor,top){
+  const {g,full}=actor.facingSource
+  assert(full.count>g.index.count,top+' original facing still attached')
+  const shown=actor.fabric[0].g,uv=shown.attributes.uv,ids=shown.index.array
+  const inside=(i,[x0,x1,y0,y1])=>uv.getX(i)>=x0&&uv.getX(i)<=x1&&uv.getY(i)>=y0&&uv.getY(i)<=y1
+  for(const rect of garments[top].retired){
+    for(let i=0;i<ids.length;i+=3){
+      if(!inside(ids[i],rect))continue
+      assert(!inside(ids[i+1],rect)||!inside(ids[i+2],rect),top+' retired facing in the fitted mesh')
+    }
+  }
+}
+
+function checkTapers(actor,top){
+  const {p,g}=actor.fabric[0],sleeve=g.attributes.sleevePanel,ids=g.index.array
+  // Intersect the cloth rather than relying on a particular ring of vertices.
+  function width(level,at,across,keep){
+    let min=Infinity,max=-Infinity
+    for(let i=0;i<ids.length;i+=3)for(let j=0;j<3;j++){
+      const a=ids[i+j],b=ids[i+(j+1)%3]
+      if(!keep(a)||!keep(b))continue
+      const start=at(a),end=at(b)
+      if(start===end||level<Math.min(start,end)||level>Math.max(start,end))continue
+      const x=across(a)+(across(b)-across(a))*(level-start)/(end-start)
+      min=Math.min(min,x)
+      max=Math.max(max,x)
+    }
+    assert(max>min,top+' no section at '+level)
+    return max-min
+  }
+  const hip=actor.rest.Hips.point.y
+  const [hem,waist,rib]=[-.024,.117,.246].map(h=>width(hip+h,i=>p.getY(i),i=>p.getX(i),
+    i=>sleeve.getW(i)<.18&&Math.abs(p.getX(i))<.239))
+  assert(waist+.012<hem&&waist+.034<rib,top+' waist '+[hem,waist,rib])
+  if(!garments[top].wrist)return
+  for(const side of [-1,1]){
+    const [cuff,lower,bicep]=[.025,.135,.345].map(h=>width(h,i=>sleeve.getX(i),
+      i=>sleeve.getY(i),i=>sleeve.getW(i)>.62&&p.getX(i)*side>0))
+    assert(cuff>.048&&cuff+.009<lower&&lower+.008<bicep,top+' sleeve '+side+' '+[cuff,lower,bicep])
+  }
+}
+
 // Restore the full waist after a coat and fit it again. These switches
 // reuse proxy geometry in the renderer, unlike loading a fresh avatar.
 export async function checkWardrobe(actor,i){
@@ -195,7 +240,8 @@ export async function checkWardrobe(actor,i){
       actor.pose(.82)
       if(!garments[top].shortSleeve)sleeveContinuity(actor.fabric[0].g,top)
     }
-    if(garments[top].retired)assert(actor.facingSource.full.count>actor.fabric[0].g.index.count)
+    if(garments[top].retired)checkRetired(actor,top)
+    if(garments[top].waistInset)checkTapers(actor,top)
     if(garments[top].sleeveless){
       const g=actor.root.getObjectByName('clothes-'+top).geometry
       assert.equal(g.userData.openings.filter(o=>o.neck).length,1)

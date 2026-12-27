@@ -1,3 +1,5 @@
+import {seoulFinish} from './seoulFinish.js'
+
 // Decorative construction lines are tied to bind-space coordinates.
 // They stay on the same panel through a gesture, a seated correction or a dye.
 const box=`
@@ -19,7 +21,7 @@ const zip=`
 const end=`
   c*=1.-.18*welt;
   c+=vec3(.09)*metal;
-  glossy=max(glossy,metal*.31);
+  if(metal>0.)glossy=max(glossy,metal*.31);
   clothHeight+=.0019*piping-.0012*welt+.0025*metal;
   diffuseColor.rgb=c;
   protectedArea=max(protectedArea,metal*.91);
@@ -105,10 +107,10 @@ const cardi=`
   float gap=(y-1.244)*.357+.001;
   float roll=ax-gap;
   float inset=(1.-smoothstep(-.0015,.0015,roll))*front;
-  float shoulder=smoothstep(-.039,.05,original.z);
-  float neckRoll=1.484+.014*smoothstep(.024,.106,ax)-.037*shoulder;
-  float stand=smoothstep(-.001,.0011,y-neckRoll);
-  float collar=stand*(1.-smoothstep(.082,.085,ax));
+  // Only the real shirt stand is ivory behind the V. A horizontal height
+  // mask also dyed pieces of the knitted shoulder on both sides.
+  float collar=step(.438,uvCloth.x)*step(uvCloth.x,.474)*step(.297,uvCloth.y)
+    *step(uvCloth.y,.552)*step(1.39,y)*step(ax,.11);
   float crossBand=abs(sleeveCoord.x+.094);
   float aa=clamp(.56*fwidth(crossBand),.00056,.0025);
   float wrist=(1.-smoothstep(.017-aa,.017+aa,crossBand))*arm;
@@ -131,8 +133,7 @@ const cardi=`
   float seam=ridgeAt(roll-.024,.0025)*front;
   // Buttons and buttonholes follow the raised placket mesh.
   piping=edge*1.6+band*.6;
-  float backStitch=rowOfStitching(y-neckRoll-.0035,x*161.,.0008);
-  welt=seam+(1.-shoulder)*collar*(.31*backStitch+.55*ridgeAt(y-neckRoll,.003));
+  welt=seam;
   protectedArea=max(shirt,.59*wrist);
 `
 
@@ -192,6 +193,7 @@ const runner=`
   piping=band+.48*stripe;
 `
 export const panelFinish=Object.fromEntries(Object.entries({
+  ...seoulFinish,
   varsity:baseball,apex:racing(true),circuit:racing(false),cardigan:cardi,
   boucle,marina:sailor,cargo,runner,
   resort:`

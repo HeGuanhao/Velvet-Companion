@@ -5,9 +5,45 @@ import {wardrobe,findPiece,owns,pending,filterItems,garmentTags,totalPrice} from
 import {presets} from '../src/looks.js'
 import {faces,faceChoice,sculptFace} from '../src/faces.js'
 import {restoreProfile} from '../src/profile.js'
-import {selectGarment,dye,hexDye,currentColors,palettes,paletteColors,resetDye,outfitSamples} from '../src/dyes.js'
+import {garments} from '../src/garments.js'
+import {selectGarment,matchGarment,dye,hexDye,currentColors,palettes,paletteColors,resetDye,outfitSamples} from '../src/dyes.js'
 import {readdir} from 'node:fs/promises'
 import {thumbnailKeys,verifyThumbnails} from '../tools/thumbnail-keys.js'
+
+test('首尔穿搭按图试穿可以拆开解锁，已有下装和配色不重复收费',()=>{
+  for(const gender of [0,1]){
+    const state=createGame(),initial=structuredClone(state)
+    const items=filterItems(state,gender,2,'首尔').matches
+    assert.equal(items.length,4)
+    assert.equal(matchGarment(structuredClone(presets[gender])),false)
+    for(const {key,price} of items){
+      const [id,color]=garments[key].match
+      const lower=findPiece(gender,3,id)
+      assert(lower&&lower.price>0)
+      const look=structuredClone(presets[gender])
+      selectGarment(look,0,key)
+      dye(look,key,'main','#543210')
+      assert(matchGarment(look))
+      assert.equal(matchGarment(look),false)
+      assert.equal(look.clothes[1],id)
+      assert.equal(look.bottomColor,color)
+      assert.equal(look.topColor,'#543210')
+      assert.deepEqual(pending(state,look).map(p=>p.code),[key,id])
+      assert.deepEqual(state,initial)
+      const result=transact({...state,coins:500},'unlock',[id],gender)
+      assert(result.ok)
+      assert.equal(result.state.coins,500-lower.price)
+      assert.equal(totalPrice(pending(result.state,look)),price)
+      const other=items.find(p=>p.key!==key&&garments[p.key].match[0]===id)
+      if(other){
+        selectGarment(look,0,other.key)
+        assert(matchGarment(look))
+        assert.equal(totalPrice(pending(result.state,look)),other.price)
+        assert.equal(look.bottomColor,garments[other.key].match[1])
+      }
+    }
+  }
+})
 
 test('离线衣橱打包清单覆盖所有脸型与实机缩略图',async()=>{
   const files=await readdir(new URL('../public/thumbs/',import.meta.url))

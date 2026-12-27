@@ -107,8 +107,8 @@ for(const [i,a] of actors.entries()){
       a.pose()
       for(const c of prior)c.visible=layers.has(c)
       const bbox=new T.Box3(),p=new T.Vector3()
-      for(const v of new Set(m.geometry.index.array)){
-        m.getVertexPosition(v,p).applyMatrix4(m.matrixWorld)
+      for(const piece of layers)if(piece)for(const v of new Set(piece.geometry.index.array)){
+        piece.getVertexPosition(v,p).applyMatrix4(piece.matrixWorld)
         bbox.expandByPoint(p)
       }
       const center=bbox.getCenter(new T.Vector3()),size=bbox.getSize(p)

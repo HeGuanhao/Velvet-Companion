@@ -27,6 +27,54 @@ function Invoke-SetupCheck([string]$ProgramPath,[string]$Options,[switch]$Expect
         if (!$launch.ExitCode) {throw "Unsafe installation was not rejected: $Options"}
     } elseif ($launch.ExitCode) {throw "Exit code $($launch.ExitCode) on $ProgramPath $Options"}
 }
+function Test-VelvetHandoff {
+    # Only the redirected NSIS installer is signed, with an ephemeral key.
+    # No publisher secret, real registration or user's app is used here.
+    $signed=Join-Path $here "Velvet-Setup-$version-x64.exe"
+    Copy-Item -LiteralPath $installer -Destination $signed
+    $format='velvet-win-setup-x64-v2'
+    $hash=(Get-FileHash -LiteralPath $signed -Algorithm SHA256).Hash.ToLowerInvariant()
+    $size=(Get-Item -LiteralPath $signed).Length
+    $utf8=[Text.UTF8Encoding]::new($false)
+    $keyFile=Join-Path $here 'test-public.xml'
+    $csp=[Security.Cryptography.CspParameters]::new(24)
+    $csp.Flags=[Security.Cryptography.CspProviderFlags]::CreateEphemeralKey
+    $rsa=[Security.Cryptography.RSACryptoServiceProvider]::new(3072,$csp)
+    try {
+        $rsa.PersistKeyInCsp=$false
+        $payload=$utf8.GetBytes("$format`n$version`n$size`n$hash`n")
+        $sig=$rsa.SignData($payload,[Security.Cryptography.CryptoConfig]::MapNameToOID('SHA256'))
+        [IO.File]::WriteAllText($keyFile,$rsa.ToXmlString($false),$utf8)
+        $manifest=[ordered]@{format=$format;version=$version;bytes=$size;sha256=$hash;signature=[Convert]::ToBase64String($sig)}
+        [IO.File]::WriteAllText((Join-Path $here 'velvet-setup-v2.json'),($manifest|ConvertTo-Json),$utf8)
+    } finally {$rsa.Dispose()}
+    $probeProgram=Join-Path $here 'TestSignedSetup.exe'
+    $flags=@('/nologo','/target:exe','/platform:x64','/codepage:65001','/optimize+','/define:SETUP_FIXTURE',
+        "/out:$probeProgram","/resource:$keyFile,Velvet.UpdateKeyV2",'/resource:desktop\UpdateKey.xml,Velvet.UpdateKey',
+        '/r:System.dll','/r:System.Core.dll','/r:System.IO.Compression.dll','/r:System.Runtime.Serialization.dll','/r:System.Xml.dll')
+    & 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' @flags desktop\Updater.cs desktop\SignedSetup.cs tests\SetupUpdateTests.cs
+    if ($LASTEXITCODE) {throw 'Handoff fixture compile failed'}
+    # Neither a malformed command line nor a replay of a completed upgrade
+    # may enter the ordinary installation wizard.
+    Invoke-SetupCheck $installer "/S /VELVETUPDATE=0 /FROM=$version" -ExpectError
+    Invoke-SetupCheck $installer "/S /VELVETUPDATE=2147483647 /FROM=$version" -ExpectError
+    $marker=Join-Path $dest 'Velvet.install'
+    $priorMarker=[IO.File]::ReadAllText($marker)
+    $from='0.3.3'
+    Assert-VelvetSetup ($priorMarker.Contains("Version=$version")) 'installer has a readable version marker'
+    foreach($reopen in 0,1) {
+        Set-ItemProperty -LiteralPath $arp -Name DisplayVersion -Value $from
+        Invoke-SetupCheck $installer "/S /VELVETUPDATE=2147483647 /FROM=$from" -ExpectError
+        [IO.File]::WriteAllText($marker,$priorMarker.Replace("Version=$version","Version=$from"),[Text.Encoding]::ASCII)
+        Set-Content -LiteralPath "$dest\README.txt" -Encoding ASCII -Value 'prior release payload'
+        & $probeProgram $here $dest $from $reopen
+        if($LASTEXITCODE) {throw 'Handoff fixture failed'}
+        Test-VelvetPayload
+        $registration=Get-ItemProperty -LiteralPath $arp
+        Assert-VelvetSetup ($registration.DisplayVersion -eq $version -and $registration.InstallLocation -eq $dest) 'in-place signed upgrade registration'
+        Assert-VelvetSetup ($registration.AutoRun -eq 1 -and $registration.Desktop -eq 0 -and !(Test-Path -LiteralPath "$dest\Desktop.lnk")) 'signed upgrade preserves installation settings'
+    }
+}
 function Test-VelvetPayload {
     foreach($file in Get-ChildItem 'release\Velvet' -File -Recurse) {
         $relative=$file.FullName.Substring((Resolve-Path 'release\Velvet').Path.Length+1)
@@ -110,6 +158,7 @@ try {
     Invoke-SetupCheck $installer '/S'
     Assert-VelvetSetup ((Get-ItemPropertyValue -LiteralPath $arp -Name InstallLocation) -eq $dest -and (Get-ItemPropertyValue -LiteralPath $arp -Name AutoRun) -eq 1) 'upgrade remembers previous options'
     Assert-VelvetSetup (!(Test-Path -LiteralPath "$dest\Desktop.lnk") -and !(Test-Path -LiteralPath "$dest\Start.lnk")) 'upgrade respects desktop opt-out'
+    Test-VelvetHandoff
     # A user may have replaced the link with another shortcut since install.
     $custom=$links.CreateShortcut("$dest\Start.lnk")
     $custom.TargetPath="$dest\私人笔记.txt"

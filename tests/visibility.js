@@ -58,14 +58,14 @@ function depth({out,tri,used,cull},angle,buffer){
 // Trace the top silhouette of the front panel near the collar. A V-shaped
 // opening intentionally exposes skin higher than this line. The traced
 // position is computed before posing, independently of the depth check.
-function neckline(g){
+function neckline(g,span=60){
   const p=g.attributes.clothOrigin,ix=g.index.array
-  const height=new Float32Array(121)
+  const height=new Float32Array(2*span+1)
   for(let i=0;i<ix.length;i+=3)for(let j=0;j<3;j++){
     const a=ix[i+j],b=ix[i+(j+1)%3]
-    const u=p.getX(a)*1000+60,v=p.getX(b)*1000+60
+    const u=p.getX(a)*1000+span,v=p.getX(b)*1000+span
     if(Math.abs(v-u)<.00001)continue
-    const first=Math.max(0,Math.ceil(Math.min(u,v))),last=Math.min(120,Math.floor(Math.max(u,v)))
+    const first=Math.max(0,Math.ceil(Math.min(u,v))),last=Math.min(span*2,Math.floor(Math.max(u,v)))
     for(let x=first;x<=last;x++){
       const t=(x-u)/(v-u)
       if(p.getZ(a)*(1-t)+p.getZ(b)*t<.034)continue
@@ -74,8 +74,8 @@ function neckline(g){
   }
   // At a three-quarter angle skin beside a V can be seen through the
   // opening. Keep the lower of its centre and local edges within the bib.
-  const tip=height[60]||Infinity
-  return x=>Math.min(Math.abs(x)<.049?tip:Infinity,height[Math.round(x*1000)+60]||Infinity)
+  const tip=height[span]||Infinity
+  return x=>Math.min(Math.abs(x)<.049?tip:Infinity,height[Math.round(x*1000)+span]||Infinity)
 }
 
 // Looking straight up a sleeve shows skin by design. Instead cast from
@@ -148,7 +148,22 @@ export async function checkVisibility(a){
       await a.dress({...c,build,waistFit:-build,clothes:[top,...c.clothes.slice(1)]})
       const y=a.rest.Neck.point.y
       const low=cut.cut==='crop'&&!cut.extend?1.181:y-.295
-      const rim=neckline(a.fabric[0].g)
+      // An asymmetric neckline extends past the old 60 mm central bib.
+      // Trace the entire front including the exposed shoulder.
+      const rim=neckline(a.fabric[0].g,cut.neckShape?135:60)
+      if(cut.sleeve){
+        // A closed, wrist-length jacket can have no torso skin left to
+        // sample. Also check the opaque garment itself for missing faces.
+        a.config.pose='idle'
+        a.pose(.25)
+        const shell=bake(a.fabric[0].mesh)
+        for(const yaw of [0,Math.PI]){
+          cover.fill(-Infinity)
+          depth(shell,yaw,cover)
+          for(let j=84;j<=157;j++)for(let i=n/2-46;i<=n/2+46;i++)
+            assert(cover[j*n+i]>.004,top+' opening through the bodice '+[build,yaw,i,j].join('/'))
+        }
+      }
       if(cut.openChest){
         // Depth against masked skin alone cannot catch a missing strip of
         // chest: both meshes could be absent, exposing the dark inner back.
@@ -191,7 +206,7 @@ export async function checkVisibility(a){
       }
     }
     assert.equal(worst,0,top+' exposed torso, '+label+' ('+worst+' pixels)')
-    if(cut.layer==='short')assert(hits>0,top+' no exposed-body test samples')
+    if(cut.layer==='short'&&!cut.sleeve)assert(hits>0,top+' no exposed-body test samples')
     rays+=hits
     leaks+=lit
   }

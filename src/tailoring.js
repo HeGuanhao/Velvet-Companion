@@ -9,10 +9,7 @@ const bell=x=>Math.exp(-x*x)
 // The top edge follows the shirt opening. The tip moves out over the fabric.
 const collars={
   top_blazer:[3, 2,-17, 45,-35, 39,49],
-  top_suit:[3, 7,34, 46,13, 45,92],
-  top_shirt:[6,27,38, 76,5, 76,95],
   blouse:[6,29,23, 65,2, 62,82],
-  cardigan:[3,26,38, 74,6, 69,93],
   polo:[0,14,62, 64,31, 65,130],
   resort:[0,37,63, 78,21, 80,126],
 }

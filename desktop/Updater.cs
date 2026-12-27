@@ -30,19 +30,33 @@ internal sealed class UpdateManifest {
     }
     // Only the four canonical fields are signed. No server-provided URL,
     // file name or command is ever used to select an executable.
+    public const int SetupLimit = 499999999;
     public static UpdateManifest Parse(byte[] json) {
-        if (json == null || json.Length > HeaderLimit) throw new InvalidDataException();
-        UpdateManifest m;
-        using (var data = new MemoryStream(json,false)) {
-            m = (UpdateManifest)new DataContractJsonSerializer(typeof(UpdateManifest)).ReadObject(data);
+        return Verify(json,"velvet-win-x64-v1","Velvet.UpdateKey",Limit);
+    }
+    public static UpdateManifest ParseSetup(byte[] json) {
+        return Verify(json,"velvet-win-setup-x64-v2","Velvet.UpdateKeyV2",SetupLimit);
+    }
+    // A proxy can return an error page with HTTP 200. Treat invalid JSON and
+    // missing required fields as verification errors in both transports.
+    internal static T Decode<T>(byte[] json,int limit) {
+        if (json == null || json.Length == 0 || json.Length > limit) throw new InvalidDataException();
+        try {
+            using (var data = new MemoryStream(json,false))
+                return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(data);
+        } catch (SerializationException ex) {
+            throw new InvalidDataException("更新信息格式无效",ex);
         }
-        if (m == null || m.format != "velvet-win-x64-v1" || m.bytes <= 0 || m.bytes > Limit ||
+    }
+    static UpdateManifest Verify(byte[] json,string expected,string resource,int limit) {
+        var m = Decode<UpdateManifest>(json,HeaderLimit);
+        if (m == null || m.format != expected || m.bytes <= 0 || m.bytes > limit ||
             !Regex.IsMatch(m.version??"", @"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ||
             m.Number.ToString(3) != m.version || !Regex.IsMatch(m.sha256??"", @"\A[a-f0-9]{64}\z") ||
-            (m.signature??"").Length != 512) throw new InvalidDataException();
+            !Regex.IsMatch(m.signature??"", @"\A[A-Za-z0-9+/]{512}\z")) throw new InvalidDataException();
         byte[] payload = Encoding.UTF8.GetBytes(m.format+"\n"+m.version+"\n"+
             m.bytes.ToString(CultureInfo.InvariantCulture)+"\n"+m.sha256+"\n");
-        using (var key = Assembly.GetExecutingAssembly().GetManifestResourceStream("Velvet.UpdateKey"))
+        using (var key = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
         using (var reader = new StreamReader(key))
         using (var rsa = new RSACryptoServiceProvider(new CspParameters(24))) {
             rsa.PersistKeyInCsp = false;
@@ -72,7 +86,7 @@ internal sealed class PublicRelease {
     [DataMember(IsRequired=true)] public ReleaseAsset[] assets { get; private set; }
 }
 
-internal sealed class Updater {
+internal sealed partial class Updater {
     internal const string Package = "Velvet-Windows-x64.zip";
     internal const string Header = "velvet-update.json";
     const string Releases = "https://github.com/HeGuanhao/Velvet-Companion/releases/";
@@ -146,6 +160,11 @@ internal sealed class Updater {
         return next;
     }
     static byte[] Get(string address,long limit,bool metadata=false) {
+        byte[] result=null;
+        Fetch(address,limit,metadata,(stream,length)=>result=ReadLimited(stream,limit));
+        return result;
+    }
+    static void Fetch(string address,long limit,bool metadata,Action<Stream,long> consume) {
         var url = new Uri(address);
         for (int hop=0;hop<6;hop++) {
             int timeout=metadata?9000:limit<=UpdateManifest.HeaderLimit?7500:url.Host=="github.com"?18000:45000;
@@ -157,7 +176,8 @@ internal sealed class Updater {
                     continue;
                 }
                 if (status!=200 || response.ContentLength>limit) throw new InvalidDataException();
-                using (var input = response.GetResponseStream()) return ReadLimited(input,limit);
+                using (var input = response.GetResponseStream()) consume(input,response.ContentLength);
+                return;
             }
         }
         throw new InvalidDataException();
@@ -272,17 +292,22 @@ internal sealed class Updater {
     }
     // The public API is a fallback transport, never a source of trust.
     // Construct a fixed-repository URL with a numeric asset ID only.
-    internal static long SelectAsset(byte[] data,UpdateManifest m) {
-        PublicRelease r;
-        using (var s=new MemoryStream(data,false)) {
-            r=(PublicRelease)new DataContractJsonSerializer(typeof(PublicRelease)).ReadObject(s);
-        }
+    static PublicRelease Release(byte[] data,UpdateManifest m) {
+        var r=UpdateManifest.Decode<PublicRelease>(data,256*1024);
         if(r==null || r.assets==null || r.draft || r.prerelease ||
             !Regex.IsMatch(r.tag_name??"", @"\Av[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ||
             (m!=null && r.tag_name!="v"+m.version)) throw new InvalidDataException();
-        string name=m==null?Header:Package;
-        var item=r.assets.SingleOrDefault(a=>a!=null && a.name==name);
-        if(item==null || item.id<=0 || item.state!="uploaded" || item.size<=0 ||
+        if("v"+Version.Parse(r.tag_name.Substring(1))!=r.tag_name)throw new InvalidDataException();
+        return r;
+    }
+    internal static long SelectAsset(byte[] data,UpdateManifest m) {
+        return AssetId(Release(data,m),m==null?Header:Package,m);
+    }
+    static long AssetId(PublicRelease r,string name,UpdateManifest m) {
+        var matches=r.assets.Where(a=>a!=null && a.name==name).Take(2).ToArray();
+        if(matches.Length!=1)throw new InvalidDataException("更新文件缺失或重名");
+        var item=matches[0];
+        if(item.id<=0 || item.state!="uploaded" || item.size<=0 ||
             (m==null ? item.size>UpdateManifest.HeaderLimit : item.size!=m.bytes)) throw new InvalidDataException();
         return item.id;
     }
@@ -303,14 +328,9 @@ internal sealed class Updater {
     // A setup-only release is a notification, never a program to fetch
     // or execute here. A signed package always takes the verification path.
     internal static Version SetupVersion(byte[] json) {
-        PublicRelease r;
-        using(var s=new MemoryStream(json,false))
-            r=(PublicRelease)new DataContractJsonSerializer(typeof(PublicRelease)).ReadObject(s);
-        if(r==null||r.assets==null||r.prerelease||r.draft||
-            !Regex.IsMatch(r.tag_name??"", @"\Av[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z"))throw new InvalidDataException();
-        if(r.assets.Any(x=>x!=null&&x.name==Header))return null;
+        var r=Release(json,null);
+        if(r.assets.Any(x=>x!=null&&(x.name==Header||x.name==SetupHeader)))return null;
         var version=Version.Parse(r.tag_name.Substring(1));
-        if("v"+version!=r.tag_name)throw new InvalidDataException();
         var expected=InstallerName(version);
         if(r.assets.Count(x=>x!=null&&x.name==expected&&x.id>0&&x.state=="uploaded"&&x.size>0&&x.size<500000000)!=1)
             throw new InvalidDataException();
@@ -368,24 +388,24 @@ internal sealed class Updater {
     }
     internal static Version Discover(Func<byte[]> metadata,Func<byte[]> direct,Func<Version> installer,out byte[] json) {
         json=null;
-        try { return SetupVersion(metadata()); }
-        catch(WebException e) {
+        try {
+            var data=metadata();
+            if(data!=null)return SetupVersion(data);
+        } catch(WebException e) {
             if(e.Response!=null)e.Response.Close();
-            // Avoid asking a rate-limited API twice. A signed manifest
-            // always wins, including when it is present but malformed.
-            json=direct();
-            return json==null?installer():null;
         }
+        // Avoid asking a rate-limited API twice. A signed manifest
+        // always wins, including when it is present but malformed.
+        json=direct();
+        return json==null?installer():null;
     }
-    internal string Check(bool manual) {
-        Downloaded=false;
-        ManualAvailable=false;
+    string CheckLegacy(bool manual,byte[] metadata) {
         byte[] json;
-        Version setup=Discover(()=>Get(ReleaseApi+"latest",256*1024,true),DirectHeader,WebSetup,out json);
+        Version setup=Discover(()=>metadata,DirectHeader,WebSetup,out json);
         if(setup!=null) {
             if(setup<=Current)return "当前已是最新版本  "+Current;
             ManualAvailable=true;
-            return "绮遇 "+setup+" 提供 Windows 安装包，覆盖安装可保留本机存档。";
+            return "发现绮遇 "+setup+"，但该版本未发布可验证的自动更新包，已保留当前版本。";
         }
         if(json==null)json=RemoteHeader();
         var m=UpdateManifest.Parse(json);

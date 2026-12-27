@@ -5,7 +5,7 @@ import {pending,owns,findPiece} from './wardrobe.js'
 import {filterBy,closet,trialBar,cancelTrial,checkout} from './closet.js'
 import {products} from './game.js'
 import {productLook} from './product-look.js'
-import {colorSlots,dye,hexDye,resetDye,selectGarment,restoreDyes} from './dyes.js'
+import {colorSlots,dye,hexDye,resetDye,selectGarment,restoreDyes,matchGarment} from './dyes.js'
 import {dyePanel,syncDyePanel} from './dye-panel.js'
 import {recolor} from './materials.js'
 import { studio } from './studio.js'
@@ -525,6 +525,16 @@ document.addEventListener('click',async e=>{
     checkpoint()
     c[s]=v
     c[s==='earStyle'?'earrings':'necklace']=true
+    update(active)
+    return options()
+  }
+  if(action==='match'&&tab===2&&!preview){
+    const look=structuredClone(c)
+    if(!matchGarment(look))return
+    checkpoint()
+    looks[active]=look
+    selectView('full')
+    controls()
     update(active)
     return options()
   }

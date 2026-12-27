@@ -2,16 +2,20 @@
 
 和伊芙、祁川一起试穿、拍照。选好造型，把喜欢的 3D 搭档放到 Windows 桌面。
 
-**[下载绮遇 0.3.3 · Windows 64 位安装包 · 17.27 MB](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.3/Velvet-Setup-0.3.3-x64.exe)**　·　[更新说明](https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.3.3)　·　[安装包校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.3/SHA256SUMS.txt)
+**[下载绮遇 0.3.4 · Windows 64 位安装包 · 17.57 MB](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.4/Velvet-Setup-0.3.4-x64.exe)**　·　[更新说明](https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.3.4)　·　[安装包校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.4/SHA256SUMS.txt)
 
-[![绮遇 0.3.3 试衣间的午后，点击观看 48 秒有声实机演示](docs/media/studio-033.jpg)](docs/media/studio-033.mp4)
+[![绮遇 0.3.4 首尔衣橱，祁川穿周五松领衬衫，伊芙穿黑金花呢外套。点击看 48 秒实机演示](docs/media/studio-034.jpg)](docs/media/studio-034.mp4)
 
-[观看 48 秒实机演示](docs/media/studio-033.mp4)　·　[下载 1080p 视频](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.3/Velvet-Studio-0.3.3.mp4)　·　[试听试衣间音乐《午后窗边》](public/audio/afternoon-window.mp3)
+[观看 48 秒实机演示](docs/media/studio-034.mp4)　·　[下载 1080p 视频](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.4/Velvet-Studio-0.3.4.mp4)　·　[下载首尔衣橱图册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.4/Velvet-Seoul-034.html)　·　[试听《午后窗边》](public/audio/afternoon-window.mp3)
 
-0.3.3 里，金币不够也能预览商城套装。视频第 4 秒看祁川试穿「夜幕星光」，第 12 秒看两套衣服的袖身印花，第 17 秒看伊芙换上「蔷薇花园」再恢复原搭配。第 24 秒开始对比「松影卷烫」的近景、半身和全身。第 35 秒可以看到桌宠挥手时掉落的金币。
+0.3.4 新增「首尔」系列。视频第 4 秒演示按图搭配，第 12 秒对比衬衫的收袖和网织衫的腰线，第 24 秒开始展示伊芙的四套新装。第 36 秒可以看到花呢外套换色、撤销和试穿清单。
 
 <details>
-<summary>更多实机演示与造型手册（0.3.2）</summary>
+<summary>往期实机演示与造型手册（0.3.3、0.3.2）</summary>
+
+[0.3.3 试衣间的午后](docs/media/studio-033.mp4)　·　[下载 1080p 视频](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.3/Velvet-Studio-0.3.3.mp4)
+
+第 4 秒看「夜幕星光」试穿，第 12 秒看袖身印花，第 17 秒看「蔷薇花园」。第 24 秒开始对比「松影卷烫」的近景、半身和全身。第 35 秒看桌宠挥手时掉落的金币。
 
 [![绮遇 0.3.2 实机片段，点击观看一分钟演示](docs/media/gameplay.gif)](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Gameplay.mp4)
 
@@ -25,13 +29,15 @@
 
 ## 安装与升级
 
-1. 运行与版本对应的 Windows 安装包。升级前先右击托盘图标选择「退出绮遇」，再沿用原安装目录。
+**从 0.3.3 或更早版本升级，需要手动安装一次。** 旧版无法识别新的安装包签名。先从托盘菜单选择「退出绮遇」，再运行上方的安装包，沿用原 Windows 账户和安装目录。0.3.4 正式安装版可以在游戏内接收后续签名更新。
+
+1. 运行安装包。首次安装可点「浏览」选择安装位置。
 2. 首次安装只预选「创建桌面快捷方式」，可按需勾选「登录 Windows 时自动启动」。安装器不创建开始菜单快捷方式。原目录升级时沿用桌面快捷方式与自启偏好。
 3. 完成页默认勾选「打开绮遇」。首次进入时选择伊芙或祁川，已有桌面搭档的用户会回到上次的角色。
 
 **从解压版升级**时，请使用原 Windows 账户，将程序装到独立文件夹。第一次启动会尝试导入旧桌面版的本机造型、金币、收藏、已购内容与工作进度。旧存档里正在穿的单品和收藏的上衣会保留使用资格。确认数据后再整理旧程序，旧版后续的改动不会再次合并。
 
-支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。下载后可用 PowerShell 运行 `Get-FileHash .\Velvet-Setup-0.3.3-x64.exe`，将输出的 SHA-256 与[本版校验文件](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.3/SHA256SUMS.txt)对照。
+支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。下载后可用 PowerShell 运行 `Get-FileHash .\Velvet-Setup-0.3.4-x64.exe`，将输出的 SHA-256 与[本版校验文件](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.4/SHA256SUMS.txt)对照。
 
 ## 桌面操作
 
@@ -70,12 +76,29 @@
 
 | 角色 | 上衣 | 下装 | 可试的搭配 |
 | --- | ---: | ---: | --- |
-| 伊芙 | 12 | 9 | 海盐学院衫配风琴褶裙、蔷薇花呢配高腰阔腿裤、疾风短外套配双线运动裤 |
-| 祁川 | 10 | 8 | 正装外套配修身西裤、学院棒球服配靛蓝原牛、海湾翻领衫配双褶百慕大裤 |
+| 伊芙 | 16 | 12 | 海盐学院衫配风琴褶裙、蔷薇花呢配高腰阔腿裤、疾风短外套配双线运动裤 |
+| 祁川 | 14 | 8 | 正装外套配修身西裤、学院棒球服配靛蓝原牛、海湾翻领衫配双褶百慕大裤 |
 
 可以按休闲、正装、运动、夏日等风格筛选，也可直接找短裤、长裤、裙装、修身或阔腿版型。勾选「已拥有」只看可直接穿出门的款式。两位角色都能选用 5 双鞋、3 款耳饰和 3 款项链。
 
 「体型」里可以分别调整胸围、腰围、大腿和小腿粗细。换装后可切到坐姿或叉腰，旋转角色检查衣领、袖口和下摆。
+
+### 首尔衣橱
+
+进入「上衣 → 首尔」试穿一件上衣，点「按图搭配」即可换上推荐的下装及主色。发型、鞋履和下装的分区配色会保留。可撤销这一步，也可以只买上衣或下装。确认试穿清单后才扣金币，解锁后换色免费。
+
+| 祁川 | 推荐下装 | 伊芙 | 推荐下装 |
+| --- | --- | --- | --- |
+| 01 夜行机车衣 | 修身西裤 | 01 月蚀斜肩衫 | 月蚀叠片裙 |
+| 05 周五松领衬衫 | 垂感阔腿裤 | 04 黑金花呢外套 | 学院箱褶裙 |
+| 09 雾蓝水洗夹克 | 靛蓝原牛 | 05 香槟飘带上衣 | 香槟束腰裙 |
+| 11 奶油网织衫 | 垂感阔腿裤 | 08 樱桃格纹衫 | 学院箱褶裙 |
+
+[祁川四套实拍](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.4/Velvet-Seoul-QiChuan.png)　·　[伊芙四套实拍](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.4/Velvet-Seoul-Eve.png)　·　[64 张实机图册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.4/Velvet-Seoul-034.html)
+
+用浏览器打开离线图册，可对比正面、侧面、背面和动作。[男 05 与男 11 同步转身](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.4/Velvet-Fit-360.html)使用同一体型和镜头，拖动任一角色即可旋转两件上衣，切换叉腰可观察袖肘和侧缝。
+
+另有[西装、衬衫与礼服领口对照](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.4/Velvet-Tailoring-0.3.4.png)和[夹克、开衫与短袖对照](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.4/Velvet-Knit-0.3.4.png)。
 
 ### 套装的袖身印花
 
@@ -149,7 +172,8 @@
 
 - Windows 版将数据保存在 `%LOCALAPPDATA%\VelvetCompanion`。退出游戏后可备份整个目录。保留旧版的 `WebView` 文件夹，以及 `Saves` 中的主档、备份和迁移标记。
 - 主档损坏时会尝试从有效备份恢复。两份均无法验证时进入只读预览，请先备份并核对 Windows 账户和文件权限。存档受当前用户保护，跨账户复制可能无法读取。离线保护无法杜绝本机回滚或有权限的程序修改。
-- 从旧版升级请先退出托盘里的绮遇，手动运行 [0.3.3 安装包](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.3/Velvet-Setup-0.3.3-x64.exe)。如果旧版提示「暂时无法获取更新」，可以直接用上面的链接下载。新版遇到 GitHub 接口限流时会尝试从项目正式发行页核对版本。右键菜单可检查更新或关闭启动时自动检查。程序不会静默运行下载的安装包。
+- 正式安装版默认在启动时检查更新。发现受信任的新版后，游戏会下载并校验安装包，正常退出时在原目录安装。右键菜单可取消勾选「自动下载更新，退出时安装」。
+- 要立刻更新，先保存造型，再点「检查更新」。准备就绪后选「是」会安装并重新打开游戏，选「否」会在正常退出时安装，选「取消」可暂缓。网络中断或校验失败时可继续用现有版本。
 - 先退出游戏，在 Windows「设置 → 应用 → 已安装的应用」或「应用和功能」中找到「绮遇 Velvet」卸载。也可运行安装目录中的 `Uninstall.exe`。卸载移除游戏程序、快捷方式与开机启动项，保留本机个人存档和设置。更换安装目录时先卸载再重装。
 
 ## 开发与扩展
@@ -173,6 +197,7 @@ npm.cmd run dev
 | `npm.cmd run test:profile` / `npm.cmd run test:setup` | 测试本机存档和隔离安装流程 |
 | `npm.cmd run test:migration` | 构建 Windows 应用后，检查 0.2.0 存档导入与二次启动 |
 | `powershell.exe -File desktop/test-updates.ps1 -Installer` | 离线验证版本识别、限流回退及异常响应处理 |
+| `powershell.exe -File desktop/test-updates.ps1 -SignedSetup` | 发布者核对签名清单、本地安装包和下载缓存 |
 
 浏览器试衣间使用独立的浏览器存档。透明窗口、托盘、受保护的存档和更新检查由 Windows 版提供。
 

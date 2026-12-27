@@ -21,13 +21,13 @@ npm.cmd run test:setup
 
 ## 安装、升级、卸载
 
-[Velvet.nsi](../desktop/Velvet.nsi) 使用 [NSIS](https://nsis.sourceforge.io/Docs/Chapter4.html) 为当前用户安装。默认目录为 `%LOCALAPPDATA%\Programs\Velvet Companion`，可用「浏览」更改位置。首次安装只勾选「创建桌面快捷方式」，「登录 Windows 时自动启动」默认关闭。完成页预先勾选「打开绮遇」，静默安装不会打开游戏。原目录升级时沿用上次的桌面快捷方式和自启选择。
+[Velvet.nsi](../desktop/Velvet.nsi) 使用 [NSIS](https://nsis.sourceforge.io/Docs/Chapter4.html) 为当前用户安装。默认目录为 `%LOCALAPPDATA%\Programs\Velvet Companion`，可用「浏览」更改位置。首次安装只勾选「创建桌面快捷方式」，「登录 Windows 时自动启动」默认关闭。完成页预先勾选「打开绮遇」，普通静默安装不会打开游戏。用户选择立即更新并重启时，游戏会在更新成功后打开。原目录升级时沿用上次的桌面快捷方式和自启选择。
 
 - 向导不再提供开始菜单选项。旧版登记过的开始菜单快捷方式，只有在目标仍指向本次安装的 `Velvet.exe` 且没有额外参数时才会清理。用户替换过的快捷方式会保留。
 - Windows「已安装的应用」登记在当前用户的 `Software\Microsoft\Windows\CurrentVersion\Uninstall\VelvetCompanion`，包含版本、安装路径、图标、常规与静默卸载命令。
 - 程序仍在运行时，先从托盘退出。旧解压目录和无关文件不接管。已安装的程序需要原路径覆盖升级，更换目录前先卸载。
 - 升级先准备完整文件，再替换程序。出现锁定或只读文件时，保留可重试的状态。卸载按清单移除应用文件、选中的快捷方式和本应用的开机启动项，保留玩家数据及其他文件。
-- [test-setup.ps1](../desktop/test-setup.ps1) 重新生成使用临时注册表键、独立安装路径和快捷方式位置的测试包。覆盖中文和空格路径、默认选项、重复安装、损坏与占用、重新选择快捷方式、卸载和重装。测试不触碰玩家实际安装记录。
+- [test-setup.ps1](../desktop/test-setup.ps1) 重新生成使用临时注册表键、独立安装路径和快捷方式位置的测试包。覆盖中文和空格路径、默认选项、重复安装、损坏与占用、重新选择快捷方式、卸载和重装。测试还使用临时密钥模拟签名升级，核对退出安装、立即重开和更新前后的安装选项。测试不触碰玩家实际安装记录。
 
 ## 旧版数据与保护范围
 
@@ -55,19 +55,41 @@ if ($test.ExitCode -ne 0) { throw '桌面版检查失败' }
 Get-Content -LiteralPath .work\native-check\check.log -Tail 10
 ```
 
-## 发布安装包
+## 游戏内更新
 
-从旧安装版升级请先退出托盘应用，再装回原目录。旧解压版请使用同一 Windows 账户，安装到独立目录，首次启动时检查已导入的造型和进度。安装器没有 Authenticode 证书，系统可能提示未知发布者。仅提供安装包时，旧版客户端仍按原有签名策略检查更新。
+从 0.3.3 及更早版本升级到 0.3.4 需要手动运行一次安装包。旧版只认识早期的更新签名。原安装版先退出托盘里的绮遇，在同一账户下装回原目录。解压版请安装到独立目录，确认造型和进度已导入后再整理旧程序。
 
-在对应版本的 GitHub Release 草稿中放入安装包与 `SHA256SUMS.txt`。演示视频和 `Velvet-Hair-<版本>.html` 单独提供。核对标签与构建版本、附件大小和摘要，检查安装、卸载、恢复存档以及 README 下载链接。图册可在开发服务的 `/tools/hairbook.html` 重新生成。
+从 0.3.4 开始，右键菜单中的「自动下载更新，退出时安装」默认开启。安装版在启动时检查正式版。想立即安装时，先保存造型，再点「检查更新」或菜单中的安装并重启选项。选「是」会退出并在升级成功后重新打开，选「否」在正常退出时安装，选「取消」保留当前版本。断网可以离线玩。
 
-## 后续更新
+1. [SignedSetup.cs](../desktop/SignedSetup.cs) 先从本项目的 `releases/latest/download/velvet-setup-v2.json` 读取清单。请求失败时尝试 GitHub Releases API。更新清单必须通过内置的 [v2 公钥](../desktop/UpdateKeyV2.xml) 验证。清单格式为 `velvet-win-setup-x64-v2`，签名覆盖格式、版本、字节数和 SHA-256。清单内容无效时停止更新。
+2. 对于更高版本，程序先核对当前用户的安装登记、运行目录、版本和 `Velvet.install`。下载地址由固定仓库和已验证的版本号构成。安装包暂存到 `%LOCALAPPDATA%\VelvetCompanion\Updates\setup-v2.exe.part`，校验大小与内容后替换缓存。中断后下次检查会清理临时文件，完整缓存经重新核验后可以复用。
+3. 启动安装前会再检查已安装版本和文件摘要。安装器等游戏退出后在原路径更新，保留快捷方式与自启偏好。上次更新未完成时，同一版本需手动点「检查更新」重试。安装成功后，新版首次运行会清理缓存和尝试标记。
+4. 旧包更新仍由 [Updater.cs](../desktop/Updater.cs) 和 [原公钥](../desktop/UpdateKey.xml) 校验 `velvet-update.json` 与最大 96 MiB 的 `Velvet-Windows-x64.zip`。仅有普通安装包、没有受信任更新清单的版本只显示提示。
 
-[Updater.cs](../desktop/Updater.cs) 的检查流程区分两种发布方式。默认启动后在后台检查，用户可在右键菜单关闭。离线也能使用本地游戏。
+## 发布 Windows 版本
 
-1. 若最新正式版只有安装器，程序核对官方仓库的版本标签、附件名称、状态与大小。GitHub API 连接失败时，会先尝试直连签名清单。仅当官方仓库对清单明确返回 404 时，才用 `HEAD` 核对 `/releases/latest` 的正式版本标签及对应安装包的大小。此路径只提供版本提示。手动检查时可由玩家选择打开发布页，不会自动执行安装包。
-2. 若发布含 `velvet-update.json`，优先进入原有验签流程。程序验证内置公钥签名、版本、摘要、包大小、文件清单和 EXE 版本。更新压缩包 `Velvet-Windows-x64.zip` 单独受 96 MiB 限制。更新缓存位于 `%LOCALAPPDATA%\VelvetCompanion\Updates`，从安装目录运行 `Velvet.exe --base` 可跳过本次更新。
+普通构建运行 `npm.cmd run setup`。发布游戏内更新时，由持有匹配密钥的 Windows 用户完成以下步骤。
 
-用 `desktop/test-updates.ps1 -Installer` 离线测试安装包提示、重定向与异常响应。当最新发行版仅提供安装器时，加上 `-Online` 可模拟 REST 限流并核对真实的发布页与附件响应头。
+```powershell
+.\desktop\build.ps1
+.\desktop\test-setup.ps1 -SkipBuild
+.\desktop\setup.ps1 -SkipBuild -SignUpdate
+.\desktop\test-updates.ps1 -SignedSetup
+```
 
-自动更新清单需使用与 [UpdateKey.xml](../desktop/UpdateKey.xml) 对应的原发布身份。发布者在已有该身份的环境运行 `desktop/sign.ps1` 和 `desktop/test-updates.ps1 -Release -Launch`，再将清单与匹配的压缩包放在同一个正式版本。在没有原签名身份的环境保留安装包发布方式。不要替换原公钥，不要提交私钥、令牌、存档或个人资料。清单签名和 Windows Authenticode 属于不同用途。
+[签名脚本](../desktop/sign.ps1) 在本机使用当前 Windows 账户保护的密钥文件 `%LOCALAPPDATA%\VelvetPublisher\windows-v2.dpapi`，先核对公钥，再签署安装包清单。项目已有发布身份，后续发版请沿用。仅分发公钥，私钥、凭据和用户存档都应留在本机。更新签名用于绮遇的内置校验，安装包尚未使用 Windows Authenticode 证书，系统可能提示未知发布者。
+
+在对应标签的 GitHub Release 草稿中上传同一次构建生成的三个文件。
+
+| 文件 | 用途 |
+| --- | --- |
+| `Velvet-Setup-<版本>-x64.exe` | 手动安装和游戏内更新共用 |
+| `velvet-setup-v2.json` | 客户端验证的签名清单，使用固定文件名 |
+| `SHA256SUMS.txt` | 安装包和清单的 SHA-256 |
+
+重新构建会使旧清单失效。发布前比较标签、安装包版本、字节数和校验值，再核对 README 里的下载、演示与图册链接。发布为最新正式版后，用下面两条命令核对公开下载和 API 两条路径。测试在独立目录中下载和校验，不会运行网络下载的安装程序。
+
+```powershell
+.\desktop\test-updates.ps1 -SignedSetup -Online
+.\desktop\test-updates.ps1 -SignedSetup -Api
+```

@@ -4,7 +4,7 @@ import {currentColors} from './dyes.js'
 import {poseFor} from './poses.js'
 import {tailor,foldCloth} from './drape.js'
 import {garments,lowerCut,bareCalf,legOpening} from './garments.js'
-import {fitPleats,pleatSides,foldAngle,foldHeight} from './pleats.js'
+import {fitPleats,pleatSides,foldAngle,foldHeight,skirtHem} from './pleats.js'
 import {releasePatterns} from './subdivide.js'
 import {sealHem} from './lining.js'
 import {legProfile} from './legFit.js'
@@ -569,7 +569,7 @@ export function fitLayers(actor){
   fitPleats(actor,bottom,lower)
   sealHem(actor,lower)
   if(lower.closed)tailorSkirt(actor,warp)
-  if(upper.cropBelow)restoreMidriff(actor,base.geometry,upper)
+  if(upper.cropBelow&&upper.layer==='short')restoreMidriff(actor,base.geometry,upper)
   if(visibleCalf){
     const g=base.geometry,p=g.attributes.position,kept=[],idx=g.index.array
     // Bodies and skirt fronts bend with different joints when seated.
@@ -637,7 +637,7 @@ function tailorSkirt(a,warp){
   const rim=Math.max(...belt.map(p=>p.y))
   const rounded=x=>Math.sign(x)*Math.pow(Math.abs(x),.61)
   for(let i=0;i<n;i++){
-    const angle=pleated?foldAngle(i):i*2*Math.PI/n
+    const angle=pleated?foldAngle(i,pleated):i*2*Math.PI/n
     // Follow the same waist samples as the standing skirt. A raised
     // thigh does not widen the belt or expose the inside of the garment.
     let sum=0,measure=0
@@ -679,7 +679,7 @@ function tailorSkirt(a,warp){
       // the folded silhouette at the side and across the free hem.
       const palm=smoothstep(p.y,.985,1.045)*smoothstep(p.z,.132,.24)
         *smoothstep(p.x,-.065,.015)*(1-smoothstep(p.x,.131,.195))
-      const r=.0034*fold*band+strength*(.007+.018*lerp(foldHeight(i),.47,.90*palm))
+      const r=.0034*fold*band+strength*(.007+.018*lerp(foldHeight(i,pleated),.47,.90*palm))
       p.x+=r*Math.sin(angle)
       p.y+=r*Math.cos(angle)*smoothstep(p.y,.821,.912)
       p.z+=r*Math.cos(angle)*(1-smoothstep(t,.36,.72))
@@ -687,8 +687,8 @@ function tailorSkirt(a,warp){
       uv.push(i/n,t*.46)
       frame.push((1-t)*.41,Math.abs(p.x)-.112,p.z-.126,1)
       pts.push(p.x,p.y,p.z)
-      if(pleated)originCloth.push(p.x,1.005-t*.458,p.z)
-      const shade=j>m?.44:j===m?.49:j===m-1||j===3?.64:.86+.078*fold*band-.34*strength*(1-foldHeight(i))
+      if(pleated)originCloth.push(p.x,lerp(1.005,skirtHem(pleated),t),p.z)
+      const shade=j>m?.44:j===m?.49:j===m-1||j===3?.64:.86+.078*fold*band-.34*strength*(1-foldHeight(i,pleated))
       col.push(shade,shade,shade)
       if(j>0)tri.push(k-1,l-1,k,k,l-1,l)
     }

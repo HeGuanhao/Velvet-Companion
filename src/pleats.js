@@ -9,8 +9,24 @@ export const pleatCount=24
 const ridge=[0,.07,.14,.73,.8,.89,.95,1]
 const height=[.08,.12,.33,.90,1,.94,.44,.12]
 export const pleatSides=pleatCount*ridge.length
-export const foldAngle=i=>tau*(Math.floor(i/ridge.length)+ridge[i%ridge.length])/pleatCount
-export const foldHeight=i=>height[i%ridge.length]
+// Ten soft gores on the satin skirt, twelve opposed pairs on the
+// school skirt. All profiles retain the same ring order for sitting.
+const boxAngles=[0,.09,.102,.129,.166,.186,.246,.39,.5,.61,.754,.814,.834,.871,.898,.91]
+const boxDepth=[.06,.08,.31,.84,.97,1,.97,.94,.94,.94,.97,1,.97,.84,.31,.08]
+export function foldAngle(i,cut){
+  if(cut==='gore')return tau*i/pleatSides
+  if(cut==='box')return tau*(Math.floor(i/16)+boxAngles[i%16])/12
+  return tau*(Math.floor(i/ridge.length)+ridge[i%ridge.length])/pleatCount
+}
+export function foldHeight(i,cut){
+  if(cut==='gore'){
+    const phase=10*tau*i/pleatSides
+    return .54+.39*Math.cos(phase)-.064*Math.cos(2*phase)
+  }
+  if(cut==='box')return boxDepth[i%16]
+  return height[i%ridge.length]
+}
+export const skirtHem=cut=>cut==='gore'?.374:cut==='box'?.604:.547
 
 // Slice the lining after body fitting. Carry both endpoints of each edge
 // through the angular interpolation, preserving the weights on both legs.
@@ -53,29 +69,31 @@ export function fitPleats(a,mesh,cut){
   }
   const pos=[],uv=[],shade=[],weights=[],indices=[],ids=[],frames=[]
   const rows=24,n=pleatSides
-  const hem=.547,top=.906
+  const profile=cut.pleat,hem=skirtHem(profile),top=profile===true?.906:.925
+  const spread=profile==='gore'?.132:profile==='box'?.056:.051
+  const amplitude=profile==='gore'?.046:profile==='box'?.028:.019
   for(let j=0;j<=rows+2;j++){
     const t=Math.min(1,j/rows),y=lerp(top,hem,t)
-    const ring=section(g,edges,Math.max(y,.614))
+    const ring=section(g,edges,Math.max(y,profile==='box'?.692:.614))
     if(!ring)return
     let k=1
     const flare=smoothstep(t,0,.28)*.31+t*.69
     const strength=smoothstep(t,0,.31)*.60+t*.40
     for(let i=0;i<n;i++){
-      const angle=foldAngle(i)
+      const angle=foldAngle(i,profile)
       while(k<ring.length-1&&ring[k].angle<angle)k++
       const l=ring[k-1],r=ring[k]
       const blend=(angle-l.angle)/Math.max(r.angle-l.angle,.000001)
-      const fold=foldHeight(i)
-      const depth=.002+.051*flare*t+.019*fold*strength-(j>rows?(j-rows)*.0023:0)
+      const fold=foldHeight(i,profile)
+      const depth=.002+spread*flare*t+amplitude*fold*strength-(j>rows?(j-rows)*.0023:0)
       const xx=lerp(l.x,r.x,blend)+Math.sin(angle)*depth
       const zz=lerp(l.z,r.z,blend)+Math.cos(angle)*depth
       const yy=y+t*.002*(1-fold)+(j===rows+2?.015:0)
-      const s=j>rows?.39:.86-.48*(1-fold)**2*strength
+      const s=j>rows?.39:.86-(profile==='gore'?.28:.48)*(1-fold)**2*strength
       shade.push(s,s,s)
       pos.push(xx,yy,zz)
       frames.push(y-.45,xx,zz-.024,1)
-      uv.push(angle/tau,t*.36)
+      uv.push(angle/tau,t*(top-hem))
       const influence=new Map()
       for(const [q,v] of [[l,1-blend],[r,blend]])for(const [id,f] of [[q.a,1-q.t],[q.b,q.t]]){
         for(let m=id*4;m<id*4+4;m++){

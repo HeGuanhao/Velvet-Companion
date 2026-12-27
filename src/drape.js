@@ -1,7 +1,8 @@
 import {BufferAttribute,MathUtils,Vector3} from 'three'
 import {resetClearance,unskin} from './clearance.js'
 import {garments,lowerCut,legOpening} from './garments.js'
-import {finishEdges,settleDetails} from './edging.js'
+import {finishEdges,settleDetails,openings} from './edging.js'
+import {longSleeves,neckAllowance,restoreShoulder,cuffSeam} from './sleeves.js'
 import {legCut,cutLeg,foldLeg} from './trousers.js'
 import {subdivide,relaxPattern} from './subdivide.js'
 
@@ -132,6 +133,37 @@ function blendArmholes(a,g,indices,cropped,narrow,short){
   ids.needsUpdate=w.needsUpdate=true
 }
 
+// A structured front hangs as a broad panel across the darts. Derive
+// its centre line from the fitted garment at this chest/waist setting.
+// Keep the armhole, shoulder, hem and sleeves on their original support.
+function pressFront(g,neck,build){
+  const p=g.attributes.position
+  const span=.135*(1+.108*build)
+  const samples=Array.from(new Set(g.index.array)).filter(i=>
+    Math.abs(p.getX(i))<span*.39&&p.getZ(i)>.067&&p.getY(i)>neck-.433)
+  const centre=[]
+  for(let j=0;j<=44;j++){
+    const y=neck-j*.01
+    let sum=0,weight=0
+    for(const i of samples){
+      const k=bell((p.getY(i)-y)/.049)
+      sum+=p.getZ(i)*k
+      weight+=k
+    }
+    centre.push(sum/Math.max(.00001,weight))
+  }
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+    const d=neck-y,u=Math.abs(x)/span
+    const w=s(d,.070,.158)*(1-s(d,.304,.408))*s(z,.050,.103)*(1-s(u,.84,1.24))
+    if(!w)continue
+    const j=Math.floor(d*100)
+    const front=lerp(centre[j],centre[j+1],d*100-j)
+    const taper=.031+.014*s(d,.172,.267)
+    p.setZ(i,lerp(z,front+.0016-taper*u**2.36,.92*w))
+  }
+}
+
 function prepare(a,mesh,top){
   const {geometry:g,material}=mesh
   const cut=garments[mesh.name.slice(8)],[bodyEase,limbEase]=cut.ease
@@ -206,6 +238,41 @@ function prepare(a,mesh,top){
       const gap=core*edge*band*cuff*(bodyEase*.001*droop+roll)
       vec.x+=gap*x/radius
       vec.z+=gap*(z-.027)/radius
+      if(cut.sleeve||cut.finish==='cherry'){
+        const jacket=cut.finish==='tweed',fitted=cut.sleeve==='fitted'
+        const waist=bell((h-.176)/.119)*(1-s(u,.122,.187))
+        const front=s(z,.041,.131)*(1-s(u,.12,.167))
+        vec.x+=Math.sign(x)*s(u,.06,.136)*waist*(jacket?.011:fitted?.004:.006)
+        if(!jacket)vec.z+=front*bell((h-.241)/.086)*(fitted?.013:.018)
+        if(cut.layer==='short'){
+          const hem=1-s(h,.061,.124)
+          vec.x*=1-(jacket?.053:.044)*hem*core
+          if(jacket){
+            const hang=s(h,.055,.118)*(1-s(h,.225,.336))
+            // Hold the jacket away from the waist without adding a second
+            // chest on top of the wearer's fitted bust. Roll towards the
+            // armhole instead of pulling the dart out with the sleeve.
+            vec.x+=Math.sign(x)*.006*core*hang*s(u,.055,.114)
+            vec.z+=front*(.008*hang+.008*bell((h-.291)/.083)*bell(x/.064))
+            vec.z-=s(z,.062,.11)*s(u,.074,.148)*.010*bell((h-.278)/.087)
+          }
+        }
+      }
+      if(cut.hemInset){
+        // Taper the fronts and side seams together. Ease out at the ribs
+        // and leave the sleeves independent of the waist measurement.
+        const dart=(cut.waistInset||0)*bell((h-.126)/.124)
+        const pull=.001*(cut.hemInset*(1-s(y,low+.038,hip+.162))+dart)*core
+        vec.x-=pull*x/radius
+        vec.z-=pull*.21*(z-.027)/radius
+      }
+      if(cut.hemSweep){
+        // Flare only below the natural waist. Move pockets, flaps and the
+        // shell together before taking the seated and contact snapshots.
+        const spread=cut.hemSweep*.001*(1-s(y,low+.022,hip+.124))*core
+        vec.x+=spread*x/radius
+        vec.z+=.19*spread*(z-.027)/radius
+      }
       // A raised collar needs room for the base of the neck and the
       // shoulder blades even where the ordinary torso allowance ends.
       // Apply this before binding the folded band and its seam.
@@ -214,6 +281,16 @@ function prepare(a,mesh,top){
         const back=s(.012-z,.006,.034)
         const front=s(z,.046,.073)
         vec.z+=upper*(front*.0032-back*.0096)
+      }
+      if(cut.finish==='top_tux'&&y>neck-.168&&u>.038&&z>.018){
+        // Tuck the edge of the separate shirt bib under the satin. Its
+        // outside corners previously surfaced through the shoulder roll.
+        const uv=g.attributes.uv
+        if(uv.getX(i)>.47&&uv.getX(i)<.592&&uv.getY(i)>.425&&uv.getY(i)<.595){
+          const inside=s(u,.044,.093)*s(y,neck-.168,neck-.084)
+          vec.x-=side*.014*inside
+          vec.z-=.009*inside
+        }
       }
       if(cut.finish==='varsity'){
         const armhole=u+.042*(1.46-y)+.095*Math.abs(z-.02)-.190
@@ -250,7 +327,34 @@ function prepare(a,mesh,top){
       const t=along+.23*rel-.28*depth
       const buckling=.35*bell((t+.108)/.028)-.13*bell((t+.069)/.023)
         +.26*bell((t-.035)/.033)+.22*bell((t+.185)/.031)
-      vec.addScaledVector(off,free*limbEase*.001*(.91+buckling)/r)
+      // A lightweight shirt tapers all the way from bicep to cuff. Vary
+      // ease along the sleeve axis, independent of its bend and pose.
+      const ease=cut.wrist?lerp(cut.wrist.ease,limbEase,s(along,-f.length+.014,.163)):limbEase
+      vec.addScaledVector(off,free*ease*.001*(.91+buckling)/r)
+      if(cut.finish==='cherry'){
+        const puff=s(along,.038,.105)*(1-s(along,.158,.216))
+        const peak=bell((along-.137)/.047)
+        const pinch=1-s(along,.046,.10)
+        vec.addScaledVector(off,arm*(.016*puff+.006*peak-.003*pinch)/r)
+        vec.addScaledVector(f.up,.014*arm*(1-s(along,.06,.207)))
+      }
+      if(cut.wrist){
+        // Bring the facing and the outside of the cuff in together. The
+        // shirt block already includes the cloth at the wrist.
+        const pinch=1-s(along+f.length,.036,.171)
+        vec.addScaledVector(off,-cut.wrist.taper*pinch)
+      }
+      if(cut.cuffFit){
+        // Grade around the upper-arm axis, keeping the opening length,
+        // facing and stripes together. The underarm sits inside the torso
+        // X envelope, so use the actual sleeve weights there.
+        let sleeveWeight=0
+        for(let j=i*4;j<i*4+4;j++)if(armBones[skinIndex.array[j]])sleeveWeight+=skinWeight.array[j]
+        const alongArm=f.up.dot(off.subVectors(vec,f.pivot))
+        off.addScaledVector(f.up,-alongArm)
+        const taper=1-s(alongArm,.121,.211)
+        vec.addScaledVector(off,-cut.cuffFit*taper*s(sleeveWeight,.1,.64))
+      }
     }
     // Apply local girths after grading the pattern. Otherwise cutLeg
     // restores its stock width and a thickened knee can outgrow the cloth.
@@ -274,13 +378,29 @@ function prepare(a,mesh,top){
       const course=side>0?.193*lateral+.428*depth:.116*lateral+.498*depth
       let weight=0
       for(let j=i*4;j<i*4+4;j++)if(armBones[skinIndex.array[j]])weight+=skinWeight.array[j]
-      sleeve.setXYZW(i,band?up+course:up,lateral,depth,weight)
+      const level=cut.wrist?up+f.length:band?up+course:up
+      sleeve.setXYZW(i,level,lateral,depth,weight)
     }
     p.setXYZ(i,vec.x,vec.y,vec.z)
-    if(outer&&y<hip+.308&&u<.265){
-      rows.push([i,vec.x,vec.y,vec.z,...seatHem(a,vec.x,vec.y,vec.z,low)])
-    }
+    if(outer&&y<hip+.308&&u<.265)rows.push(i)
   }
+  if(top&&(cut.sleeve||cut.finish==='cherry')){
+    relaxPattern(g,13,(x,y,z)=>{
+      const panel=s(z,.039,.121)*(1-s(Math.abs(x),.10,.16))*s(y,neck-.373,neck-.299)
+        *(1-s(y,neck-.16,neck-.116))
+      const arm=s(Math.abs(x),.179,.247)*(1-s(Math.abs(x),.312,.375))
+      return Math.max(arm*.63,panel*.92)
+    })
+  }
+  if(cut.waistInset){
+    relaxPattern(g,5,(x,y,z)=>{
+      const side=s(Math.abs(x),.086,.15)*(1-s(Math.abs(x),.189,.23))
+      const dart=side*(1-s(y,hip+.168,hip+.286))*s(y,low+.005,low+.045)
+      const sleeve=cut.wrist?s(Math.abs(x),.18,.246)*(1-s(Math.abs(x),.48,.552)):0
+      return Math.max(dart,.89*sleeve)
+    })
+  }
+  if(cut.structured)pressFront(g,neck,a.config.build||0)
   if(top&&cut.cut==='blouse'){
     // Take the point off the end of the dart. Relax across welded UV
     // seams but keep the zip tape, hem, armholes and neckline in place.
@@ -292,6 +412,12 @@ function prepare(a,mesh,top){
     // Set the warp direction on the pressed panel. A rib projected from
     // the uneven source cage would zigzag at every other side-seam vertex.
     origin.copyArray(p.array)
+  }
+  // Snapshot both poses after shaping. Restoring a pre-press hem would
+  // undo the tailored waist the first time the character stood back up.
+  for(let k=0;k<rows.length;k++){
+    const i=rows[k],x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+    rows[k]=[i,x,y,z,...seatHem(a,x,y,z,low)]
   }
   cloth.needsUpdate=origin.needsUpdate=p.needsUpdate=true
   if(outer)skinIndex.needsUpdate=skinWeight.needsUpdate=true
@@ -343,18 +469,28 @@ function fitSleeves(actor,cloth){
 
 export function tailor(a,garment,bottom){
   const lower=lowerCut(a.config)
-  if(legCut(lower)){
+  if(lower.finish==='box'){
+    // A short lining under the box pleats stops inside the turned hem.
+    subdivide(a,bottom,.036,1,(x,y,z)=>y-.669)
+  }else if(legCut(lower)){
     const cut=lower.aboveKnee
     const plane=cut?(x,y,z)=>y-legOpening(a,lower,x,z):null
     subdivide(a,bottom,cut?.019:.028,3,plane)
   }
   const upper=garments[a.config.clothes[0]]
-  if(upper.cropBelow){
-    const hem=a.rest.Neck.point.y-upper.cropBelow
-    // The cut rises under the torso only. Keep both wrists and cuffs.
-    subdivide(a,garment,.018,2,(x,y)=>y-hem+.93*Math.max(0,Math.abs(x)-.219))
-  }else if(upper.finish==='varsity')subdivide(a,garment,.017,2)
-  else if(upper.cut==='blouse')subdivide(a,garment,.022,2)
+  if(upper.cropBelow||upper.sleeve){
+    const neck=a.rest.Neck.point.y,hem=neck-upper.cropBelow
+    const cuff=upper.sleeve&&cuffSeam(a)
+    subdivide(a,garment,.018,2,(x,y,z)=>{
+      let edge=upper.cropBelow?y-hem+.93*Math.max(0,Math.abs(x)-.219):1
+      if(cuff)edge=Math.min(edge,cuff(x,y,z))
+      return upper.neckShape?Math.min(edge,neckAllowance(upper.neckShape,neck,x,y,z)):edge
+    })
+  }
+  else if(upper.finish==='varsity')subdivide(a,garment,.017,2)
+  else if(upper.cut==='blouse'||upper.wrist)subdivide(a,garment,.022,2)
+  if(upper.neckShape)restoreShoulder(a,a.root.getObjectByName('body').geometry,upper)
+  if(upper.sleeve)longSleeves(a,garment.geometry,openings(garment.geometry,upper),upper.sleeve)
   a.fabric=[prepare(a,garment,true),prepare(a,bottom,false)]
   finishEdges(a,garment)
   if(upper.shortSleeve)fitSleeves(a,garment.geometry)

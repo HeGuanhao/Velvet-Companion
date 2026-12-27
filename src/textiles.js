@@ -194,7 +194,9 @@ const finishing={
     diffuseColor.rgb=mix(velvet,vec3(.009,.007,.014)+source*.19,satin);
     diffuseColor.rgb=mix(diffuseColor.rgb,dye_shirt*(.72+.14*luma),shirt);
     diffuseColor.rgb=mix(diffuseColor.rgb,dye_bow*(.79+min(.79,luma*3.7)),bow);
-    float underCollar=smoothstep(1.466,1.483,y)*(1.-smoothstep(1.512,1.514,y))*(1.-smoothstep(-.011,.02,original.z))*(1.-smoothstep(.063,.1,ax));
+    // The roll is sewn in 3D around the neck. Only shade the welt that
+    // sits underneath it, leaving the entire shirt stand the same colour.
+    float underCollar=smoothstep(1.466,1.482,y)*(1.-smoothstep(1.484,1.49,y))*(1.-smoothstep(-.02,.0,original.z))*(1.-smoothstep(.063,.1,ax));
     diffuseColor.rgb=mix(diffuseColor.rgb,dye_lapel*.72,underCollar);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.412,.112),brass);
     float stripe=threadLine(uvCloth.x*103.,.035)*satin;
@@ -357,8 +359,9 @@ export function fabric(mat,id,color,pattern=0,colors={}) {
   const denim=kind==='denim'
   const keep=cut.retain
   mat.color.set('#ffffff')
-  mat.roughness=kind==='silk'?cut.cut==='tux'?.63:.695:rough
+  mat.roughness=cut.sheen??(kind==='silk'?cut.cut==='tux'?.63:.695:rough)
   if(mat.normalScale&&(cut.lapel||['shirt','blouse'].includes(cut.cut)))mat.normalScale.setScalar(.22)
+  if(cut.grain!=null&&mat.normalScale)mat.normalScale.setScalar(cut.grain*.27)
   const female=!cut.gender
   mat.userData.compression??={value:new T.Vector4()}
   if(mat.userData.garment!==id){
@@ -451,7 +454,7 @@ export function fabric(mat,id,color,pattern=0,colors={}) {
         }
       `:''}
       float outerLayer=1.-protectedArea;
-      float relief=${relief.toFixed(2)}*outerLayer*${['polo','resort'].includes(name)?'.44':cut.sleeveless?'.39':cut.lapel?'.43':kind==='silk'?'.47':kind==='cotton'?'.70':'1.'};
+      float relief=${relief.toFixed(2)}*outerLayer*${cut.grain?.toFixed(2)??(['polo','resort'].includes(name)?'.44':cut.sleeveless?'.39':cut.lapel?'.43':kind==='silk'?'.47':kind==='cotton'?'.70':'1.')};
       crease*=outerLayer;
       clothHeight*=outerLayer;
       float lint=1.+relief*((woven.r-.5)*.78+(spun.r-.5)*.36+lintLevel*.60);

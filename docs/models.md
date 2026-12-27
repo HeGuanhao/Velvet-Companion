@@ -20,6 +20,9 @@ garment('bottom_city','都市直筒裤','#514c48',1,'trousers','cotton',{
 | `id`、`gender`、`source` | 上衣用 `top_`，下装用 `bottom_`。0 为伊芙，1 为祁川。基础分件见 [pieces.json](../public/human/pieces.json)。沿用原 ID 会影响现有存档和所有权，新增款要用唯一 ID。 |
 | `cut`、`layer` | 从版型继承衣身和腰头的关系。`outer` 覆盖腰头，`tucked` 收入腰头，`short` 留出腰腹，`lower` 属于下装。 |
 | `ease`、`fold`、`yarn` | 双值数组分别为衣身和袖管或裤管的放量，单位毫米。`fold` 调褶量，`yarn` 提供织纹、粗糙度和接触间距。新增面料时同时维护 [clearance.js](../src/clearance.js) 的面料参数。 |
+| `wrist`、`sleeve` | 已有长袖可以像周五松领衬衫一样用 `wrist:{ease:2,taper:.125}`。前者是腕部放量（毫米），后者是按半径收窄的比例。袖口车线随手腕定位。需要把短袖接成长袖时，在 [sleeves.js](../src/sleeves.js) 复用袖口环并沿肘腕延伸，可选 `fitted`、`straight` 和 `lantern`。 |
+| `hemInset`、`waistInset`、`hemSweep` | 下摆内收和腰省配合使用，单位为毫米。只放宽下摆时用 `hemSweep`。侧缝改动应在 [drape.js](../src/drape.js) 记录站、坐姿之前完成，避免切换动作后回到旧轮廓。 |
+| `structured`、`poloCollar` | 短外套可用 `structured:true` 将胸省过渡到两侧袖窿，避免胸前局部隆起。网织衫用 `poloCollar:true` 沿领口做翻领。领座、驳领和肩线可参考 [collars.js](../src/collars.js)。 |
 | `leg`、`aboveKnee` | 在 [trousers.js](../src/trousers.js) 中按裤脚、小腿、膝盖、大腿分别定义半宽和半深。`pressed` 是修身西裤，`parallel` 是垂感阔腿，`utility` 是工装，`track` 是束脚。`aboveKnee` 按膝关节上方的毫米数裁短。 |
 | `openChest`、`cropBelow` | 开领可指定从颈部向下补回的身体表面深度，短外套可指定从颈部向下的裁切距离。两者单位为米。 |
 | `finish`、`edge`、`lapel` | 指定面料细节和立体部件。平驳领用 `notch`，戗驳领用 `peak`。纽扣、门襟、翻领和袖口见 [trimmings.js](../src/trimmings.js)、[tailoring.js](../src/tailoring.js) 与 [edging.js](../src/edging.js)。 |
@@ -27,7 +30,10 @@ garment('bottom_city','都市直筒裤','#514c48',1,'trousers','cotton',{
 | `sleevePanel` | 纵向拼袖设为 `true`，沿手臂的弯折方向插值。横条设为 `'band'`，用前臂局部平面。两者都从 [drape.js](../src/drape.js) 获取坐标，在 [collection.js](../src/collection.js) 里定义颜色与车线。 |
 | 面料图案 | 所有有袖上衣都在绑定姿势下计算袖管坐标。袖子的两条径向轴决定环向角度，骨骼权重区分衣身和袖片，弯肘后仍沿用布料上的坐标。[textiles.js](../src/textiles.js) 按局部周长调整星光与蔷薇的宽度。新增交错印花时请用偶数列，使内侧接缝两边的大小和节奏连续。 |
 | `zones`、`zoneNames` | 只向玩家展示已有几何或材质通道的区域。先在 [collection.js](../src/collection.js) 或部件材质中接入通道，再给默认色和中文名。自定义 `zones` 会替代版型默认区域。 |
+| `match` | 上衣可指定推荐下装和主色，例如 `match:['bottom_wide','#343039']`。下装须属于同一角色。[按图搭配](../src/dyes.js) 在编辑器中只替换下装与主色，保留其他分区。用户可撤销，清单对未解锁单品分别计价。 |
 | `tags`、`price` | 一个单品可属于多个分类。无标签时 [wardrobe.js](../src/wardrobe.js) 按版型和面料推导。未指定价格时按版型计价。初始穿搭与鞋履免费。 |
+
+首尔系列的立体零件见 [seoulDetails.js](../src/seoulDetails.js)，布面花纹、缝线和颜色通道见 [seoulFinish.js](../src/seoulFinish.js)。给新系列的上衣和下装加上同名标签即可筛选。测试试穿时也要试一次从有自定义配色的下装切到推荐款，再撤销并保存。
 
 若需要全新拓扑，保留身体顶点引用、骨骼权重、UV、遮罩与原始索引。按 [tailor.js](../tools/tailor.js) 的 `options` 组织基础套装，执行 `npm.cmd run tailor` 会重写分件清单和对应的压缩 GLB。改动前先保存源文件。新分件的 ID 应在清单中存在，派生款通过 `source` 复用它。
 
@@ -64,7 +70,7 @@ node -e "const f=require('node:fs'), z=require('node:zlib'); f.mkdirSync('.work'
 
 1. 执行 `npm.cmd run dev`，在本地地址打开 `/tools/thumbs.html`。等预览生成，点击「导出衣柜缩略图」，执行 `npm.cmd run thumbs -- "下载的 thumbs.json 路径"`。
 2. [预览清单](../tools/thumbnail-keys.js) 由目录、发型、脸型和眉形生成，导入与离线打包共用。移除单品时同步处理旧存档迁移和废弃图片。运行 `npm.cmd test` 复查目录、游戏币、体型与穿搭。
-3. [装配测试](../tests/fit.js) 在 0.3.3 中覆盖 8,460 组搭配与体型、67,680 次定格姿势和 13,536 次互动检查。另有[躯干深度检查](../tests/visibility.js)、[裙摆视线检查](../tests/coverage.js)、[项链检查](../tests/pendant.js)与[手臂动作检查](../tests/motion.js)。 [领口与拼袖测试](../tests/cloth.js)检查三档体型下的前领开口、斜口袋、白色袖条和平行拼片，并在八个定格姿势下比较后领与身体的深度。
+3. [装配测试](../tests/fit.js) 在 0.3.4 中覆盖 13,680 组搭配与体型、109,440 次定格姿势和 21,888 次互动检查。[版型检查](../tests/details.js)还会比较袖管收窄幅度、腰部和下摆间距，以及坐下再站起后的衣身轮廓。另有[躯干深度检查](../tests/visibility.js)、[裙摆视线检查](../tests/coverage.js)、[项链检查](../tests/pendant.js)与[手臂动作检查](../tests/motion.js)。[领口与拼袖测试](../tests/cloth.js)检查三档体型下的前领开口、斜口袋、白色袖条和平行拼片，并在八个定格姿势下比较后领与身体的深度。
 4. 执行 `npm.cmd run portable`，离线打开 `preview/Velvet.html`。依次试男女两套捏脸、发型、服装、鞋履和动作。再按 [Windows 构建说明](windows.md) 测试桌面窗口。本机的购买和存档规则从目录生成，改过目录后要重建客户端。
 
 ## 造型参考
@@ -72,3 +78,18 @@ node -e "const f=require('node:fs'), z=require('node:zlib'); f.mkdirSync('.work'
 [男士西装](https://www.julesb.com/product/boss-virgin-wool-h-jeckson-2pcs-224-suit-844968)、[女款单排扣西装](https://www.marksandspencer.com/single-breasted-blazer-with-wool/p/clp60690151)和[戗驳领礼服](https://cadandthedandy.com/products/single-breasted-peak-lapel-dinner-suit-in-black-barthea-1)用于观察领面宽度、领尖方向和口袋位置。运动、夏日款参考了[打褶短裤](https://www.lyst.com/clothing/krost-pleated-shorts/)、[运动裤](https://www.nordstrom.com/s/loose-fit-nylon-track-pants/9041353)、[短袖翻领衫](https://www.neimanmarcus.com/p/onia-mens-linen-knit-short-sleeve-camp-shirt-prod287440171)与[罗纹背心](https://www.reddress.com/products/z-supply-white-cotton-jaidynn-whipstitch-rib-tank)的剪裁。
 
 权重与遮挡的设计也参考了 ZEPETO 的[服装绑定](https://docs.zepeto.me/studio-guide/3d-rigging-clothing)和[遮罩指南](https://docs.zepeto.me/studio-guide/3d-masking)。这些公开资料用于观察和学习，发行包内的模型与素材来源见[素材记录](../ASSETS.md)和[第三方声明](THIRD-PARTY.txt)。
+
+### 首尔衣橱参考
+
+点击上衣名称可查看选款时参考的商品页。编号沿用选款图册。下装是游戏内的推荐搭配，图案和结构在项目内制作。
+
+| 款式与参考 | 游戏内搭配 | 设计细节 |
+| --- | --- | --- |
+| [男01 夜行机车衣](https://www.cozi-ness.com/shop_view/?idx=2287) | 修身西裤 | 偏襟拉链、金属揿扣和黑色内搭 |
+| [男05 周五松领衬衫](https://www.lookpin.co.kr/products/3054736) | 垂感阔腿裤 | 细条纹衬衫配松领带和银色领带夹 |
+| [男09 雾蓝水洗夹克](https://www.musinsa.com/products/6154033) | 靛蓝原牛 | 水洗蓝短夹克，立领和胸前拉链 |
+| [男11 奶油网织衫](https://global.musinsa.com/us/goods/4644611) | 垂感阔腿裤 | 小翻领，网眼织带和罗纹袖边 |
+| [女01 月蚀斜肩衫](https://global.musinsa.com/jp/goods/5646796) | 月蚀叠片裙 | 偏肩镂空，侧排扣与斜向叠片 |
+| [女04 黑金花呢外套](https://dunststudio.com/product/classic-tweed-jacket-black/7481) | 学院箱褶裙 | 短花呢外套配金边珠扣和贴袋 |
+| [女05 香槟飘带上衣](https://www.babathe.com/goods/indexGoodsDetail?goodsId=GC58856041) | 香槟束腰裙 | 双层飘带、灯笼袖和宽摆束腰裙 |
+| [女08 樱桃格纹衫](https://sttmall.hk/products/wa358) | 学院箱褶裙 | 细格纹泡泡袖，滚边和小珠扣 |
