@@ -47,16 +47,10 @@ const baseball=`
   clothHeight+=.0031*seam+.00063*stitch-.00074*ridgeAt(channel,.0011);
   float placket=(1.-smoothstep(.014,.016,ax))*front;
   c=mix(c,dye_trim,placket);
-  float center=mod(y-1.008+.04,.080)-.04;
-  vec2 p=vec2(x,center)/.007;
-  float button=1.-smoothstep(.86,1.08,length(p));
-  metal=front*button*(.82-.17*p.x+.15*p.y);
-  c=mix(c,mix(dye_accent,dye_trim,.29+dot(p,p)*.34),front*button);
+  // The snaps and slant pockets are cut and sewn onto the shell in
+  // trimmings.js. A second mark in the print would drift as the waist moves.
   piping=placket+band*.56;
-  float slit=ax-.145+(y-1.10)*.43;
-  float pocket=smoothstep(1.033,1.039,y)*(1.-smoothstep(1.171,1.177,y))*front;
-  c=mix(c,dye_sleeves,pocket*(1.-smoothstep(.006,.009,abs(slit))));
-  welt=pocket*ridgeAt(slit,.004)+seam+.56*ridgeAt(ax-.014,.0014)*front;
+  welt=seam+.56*ridgeAt(ax-.014,.0014)*front;
   // Two stitched chevrons on the left chest.
   vec2 emblem=vec2(x-.097,y-1.342);
   float chevron=abs(emblem.x)-.48*(emblem.y+.034);
@@ -72,18 +66,23 @@ const racing=male=>`
   float down=neckY-y;
   float yoke=down-.073+.42*ax-.835*pow(ax,2.);
   float accent=(1.-smoothstep(.023,.025,abs(yoke)))*(1.-smoothstep(.21,.27,ax));
-  // A single mirrored insert on the outer arm. Normalize for taper so
-  // the piping keeps its place from the shoulder to the narrow cuff.
+  // Both arms use the same outward-facing angular sector. The piping
+  // follows its edge in millimetres even as the sleeve narrows at the wrist.
   vec2 radial=sleeveCoord.yz/max(.001,length(sleeveCoord.yz));
   float outer=dot(radial,vec2(.9165,.4));
-  float stripe=smoothstep(.803,.84,outer)*arm;
-  float stripe2=ridgeAt(outer-.764,.029)*arm;
+  float seamDist=(outer-.824)*length(sleeveCoord.yz)*1.76;
+  float aa=clamp(.56*fwidth(seamDist),.00068,.003);
+  float insert=smoothstep(-aa,aa,seamDist);
+  float stripe=insert*arm;
+  float stripe2=(1.-smoothstep(.0018,.0018+aa,abs(seamDist+.0046)))*arm;
   float cap=ridgeAt(abs(yoke)-.031,.0029)*(1.-arm);
   float panel=ax-.152-.033*cos((down-.25)*15.);
-  float flank=smoothstep(-.001,.001,panel)*(1.-arm)*smoothstep(.139,.195,down);
-  float sidePanel=flank*(1.-smoothstep(.106,.134,abs(z-.022)));
-  float spine=1.-smoothstep(.006,.009,abs(ax-.019));
-  float border=ridgeAt(panel+.004,.0026)*smoothstep(.142,.16,down)*(1.-arm);
+  // The side insert belongs to the trunk. End it below the armhole
+  // instead of letting the light fabric wrap around the inner biceps.
+  float gusset=(1.-smoothstep(${male?'.171,.211':'.148,.178'},ax))*smoothstep(.20,.251,down);
+  float flank=smoothstep(-.001,.001,panel)*gusset;
+  float sidePanel=flank*(1.-smoothstep(.09,.126,abs(z-.022)));
+  float border=ridgeAt(panel+.004,.0025)*gusset;
   float collar=1.-smoothstep(.023,.026,rimGap.x);
   float cuff=1.-smoothstep(.044,.048,rimGap.y);
   float hem=(1.-smoothstep(${male?'.980,.985':'1.012,1.017'},y))*(1.-arm);
@@ -91,8 +90,11 @@ const racing=male=>`
   c=mix(c,dye_panel*.76,max(accent,max(stripe,sidePanel)));
   c=mix(c,dye_accent,clamp(stripe2+cap+border,0.,1.));
   c=mix(c,dye_trim,shield);
-  welt=border+cap*.27+.5*stripe2;
-  piping=shield+stripe*.48;
+  float stitch=rowOfStitching(seamDist-.004,sleeveCoord.x*172.,.00078)*arm*(1.-shield);
+  c*=1.-.22*stitch;
+  clothHeight+=.00052*stitch+.00112*stripe2-.00074*ridgeAt(seamDist,.00154)*arm;
+  welt=border+cap*.27+.23*stripe2;
+  piping=shield+stripe*.27;
   // Two offset, tipped zipper pockets with a bar tack at the end.
   ${zip}
 `
@@ -107,27 +109,31 @@ const cardi=`
   float neckRoll=1.484+.014*smoothstep(.024,.106,ax)-.037*shoulder;
   float stand=smoothstep(-.001,.0011,y-neckRoll);
   float collar=stand*(1.-smoothstep(.082,.085,ax));
-  // One straight, constant-width band normal to each forearm.
-  // Grade the reference plane for the bend in the source sleeve.
-  // Both edges use the same plane, independent of folds or the open seam.
-  float crossBand=abs(sleeveCoord.x+.505*sleeveCoord.z+.093);
-  float wrist=(1.-smoothstep(.0165,.018,crossBand))*arm;
-  float shirt=max(max(inset,collar),wrist);
+  float crossBand=abs(sleeveCoord.x+.094);
+  float aa=clamp(.56*fwidth(crossBand),.00056,.0025);
+  float wrist=(1.-smoothstep(.017-aa,.017+aa,crossBand))*arm;
+  float phase=atan(sleeveCoord.y,sleeveCoord.z)*84.;
+  float cable=cos(phase)*(1.-smoothstep(1.13,3.2,fwidth(phase)));
+  // The base shirt has an extra internal edge at the elbow. Follow the
+  // wrist along the forearm instead of treating that overlap as a cuff.
+  float cuff=(1.-smoothstep(-.216,-.213,frameCloth.x))*arm;
+  float selvedge=ridgeAt(crossBand-.017,.00115)*arm;
+  float lineIn=ridgeAt(crossBand-.013,.00094)*arm;
+  float shirt=max(inset,collar);
   float lapel=1.-smoothstep(.023,.026,abs(roll-.012));
   float edge=mix(1.-smoothstep(.017,.02,ax),lapel,smoothstep(1.243,1.270,y))*front;
   float band=(1.-smoothstep(.99,.998,y))*(1.-arm);
-  c=mix(c,dye_trim,max(edge,band));
+  c=mix(c,dye_trim*(1.+.11*cable*cuff),max(cuff,max(edge,band)));
   c=mix(c,dye_shirt*.701,shirt);
+  c=mix(c,dye_shirt*(.726+.035*cable),wrist);
+  c*=1.-.15*selvedge-.048*lineIn;
+  clothHeight+=.00084*wrist-.00065*selvedge+.00022*lineIn+.00136*cuff;
   float seam=ridgeAt(roll-.024,.0025)*front;
-  float line=mod(y-.974+.038,.077)-.038;
-  vec2 b=vec2(x,line)/.0084;
-  float stud=(1.-smoothstep(.78,1.,length(b)))*front*(1.-smoothstep(1.23,1.25,y));
-  c=mix(c,dye_metal*(.84+.16*b.y),stud);
-  metal=stud;
+  // Buttons and buttonholes follow the raised placket mesh.
   piping=edge*1.6+band*.6;
   float backStitch=rowOfStitching(y-neckRoll-.0035,x*161.,.0008);
   welt=seam+(1.-shoulder)*collar*(.31*backStitch+.55*ridgeAt(y-neckRoll,.003));
-  protectedArea=shirt;
+  protectedArea=max(shirt,.59*wrist);
 `
 
 const boucle=`

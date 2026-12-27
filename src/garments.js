@@ -73,7 +73,7 @@ const collection=[
     ease:[28,20],fold:.88,collar:.016,notch:[.017,.010],zones:{sleeves:'#e5decf',trim:'#16233b',accent:'#e6c891'}}),
   garment('top_apex','疾速短夹克','#20242c',1,'knit','jersey',{source:'top_cable',finish:'apex',sleevePanel:true,
     ease:[19,14],fold:.93,collar:.035,zones:{panel:'#e8e1d8',trim:'#13161d',accent:'#ad3533'}}),
-  garment('top_cardigan','叠穿开衫','#423b35',1,'shirt','rib',{source:'top_shirt',finish:'cardigan',sleevePanel:true,
+  garment('top_cardigan','叠穿开衫','#423b35',1,'shirt','rib',{source:'top_shirt',finish:'cardigan',sleevePanel:'band',
     ease:[18,13],fold:.94,zones:{shirt:'#f6f2e9',trim:'#332e2c',metal:'#b79b6a'}}),
   garment('top_resort','海湾翻领衫','#eadfc9',1,'crew','cotton',{source:'top_crew',price:85,
     finish:'resort',repair:'neckline',neckDrop:61,ease:[26,18],edge:'jersey',fold:.83,

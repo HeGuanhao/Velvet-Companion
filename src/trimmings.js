@@ -7,11 +7,54 @@ const vec=(x,y,z)=>new Vector3(x,y,z)
 
 // Facing channels share one draw call. 0 outer binding, 1 lapel, 2 return,
 // 3 shirt, 4 contrast, 5 metal, 6 shell, 7 zipper teeth, 8 dyed snaps.
-// Roll a second, folded strip from the actual sleeve/neck opening. Its
-// inside wall turns under the lip so a side view shows the material depth.
+// The shell follows the exact cut edge, including irregular spacing at
+// UV seams. Ease the outside fold over it, keeping the stitching anchored
+// to the original vertices and the back of the stand outside the nape.
+function stand(row,pts,cut,vertex,indices){
+  const centre=pts.reduce((q,p)=>q.add(p),vec()).divideScalar(pts.length)
+  const heel=pts.reduce((a,b)=>a.z<b.z?a:b)
+  const rear=heel.z
+  const curve=new CatmullRomCurve3(pts,true)
+  const n=row.length*4,dist=curve.getLengths(n)
+  const course=[[0,0,.58],[.06,.0026,.67],[.14,.0041,.86],[.28,.0044,.95],
+    [.77,.0045,.94],[.91,.0044,.91],[.975,.0036,.99],[1,.0021,1.04],
+    [1,.0003,.84],[.946,-.0012,.64],[.8,-.0016,.48],[.22,-.0023,.39]]
+  const span=course.length
+  for(let j=0;j<=n;j++){
+    const t=j/n,k=Math.floor(j/4)%row.length,f=(j%4)/4
+    const a=pts[k],b=pts[(k+1)%row.length]
+    const source=[[row[k],1-f],[row[(k+1)%row.length],f]]
+    const foot=a.clone().lerp(b,f)
+    const pt=curve.getPoint(t)
+    const dir=pt.clone().sub(centre).setY(0).normalize()
+    const front=pt.z>centre.z
+    // Span the dimple over the spine with one continuous, shallow arc.
+    // Roll the inside fold and outside wall into the same notch.
+    const back=(1-smoothstep(Math.abs(pt.x),.033,.063))*(1-smoothstep(pt.z,rear+.016,rear+.036))
+    const nape=Math.min(0,rear-.001+5.6*pt.x*pt.x-pt.z)*back
+    const notch=front&&cut.notch?cut.notch[1]*Math.max(0,1-Math.abs(pt.x)/cut.notch[0]):0
+    // Ease the two shoulders up to a single rear rim, independent of
+    // small height variations between the two halves of the opening.
+    const crest=lerp(centre.y,heel.y,.81)
+    const rise=cut.collar-pt.y+lerp(crest,lerp(pt.y,centre.y,.46),
+      smoothstep(pt.z,rear+.009,centre.z+.032))
+    for(let m=0;m<span;m++){
+      const [u,r,light]=course[m]
+      const q=foot.clone().lerp(pt,smoothstep(u,0,.34)).addScaledVector(dir,r+.0017*u)
+      q.z+=nape*smoothstep(u,0,.61)
+      q.y+=u*rise-notch*u*u
+      const i=vertex(q,source,light,17,dist[j]/dist[n],u)
+      if(j&&m)indices.push(i-span-1,i-1,i-span,i-span,i-1,i)
+    }
+  }
+}
+
+// Return the cuff around the true sleeve opening at grazing angles.
 export function turnback(row,pts,neck,cut,vertex,indices){
-  const high=neck?cut.collar:0
-  if(neck&&!high)return
+  if(neck){
+    if(cut.collar)stand(row,pts,cut,vertex,indices)
+    return
+  }
   const centre=pts.reduce((q,v)=>q.add(v),vec()).divideScalar(pts.length)
   const curve=new CatmullRomCurve3(pts,true)
   const n=pts.length*3
@@ -22,29 +65,19 @@ export function turnback(row,pts,neck,cut,vertex,indices){
   }
   axis.normalize()
   if(axis.x*centre.x<0)axis.negate()
-  const radius=neck?.0048:cut.edge?.0036:.0027
+  const radius=cut.edge?.0036:.0027
   let first
-  const course=neck?
-    [[0,0,.66],[.15,1,.81],[.8,1,.91],[.94,.89,.95],[1,.43,1],[1,-.16,.79],[.94,-.76,.52],[.4,-.85,.46]]:
-    [[-.75,0,.54],[-.72,.85,.77],[-.42,1,.86],[.16,1,.95],[.29,.69,.94],[.32,.0,.79],[.24,-.87,.58],[-.45,-.77,.42]]
+  const course=[[-.75,0,.54],[-.72,.85,.77],[-.42,1,.86],[.16,1,.95],[.29,.69,.94],[.32,.0,.79],[.24,-.87,.58],[-.45,-.77,.42]]
   for(let j=0;j<n;j++){
     const t=j/n,a=Math.floor(j/3),f=(j%3)/3
     const pt=curve.getPoint(t)
     const dir=pt.clone().sub(centre)
-    if(neck)dir.y=0
-    else dir.addScaledVector(axis,-dir.dot(axis))
+    dir.addScaledVector(axis,-dir.dot(axis))
     dir.normalize()
     const source=[[row[a],1-f],[row[(a+1)%row.length],f]]
     for(const [k,[u,v,shade]] of course.entries()){
       const q=pt.clone().addScaledVector(dir,radius*v)
-      if(neck){
-        // Lower both lips and the inside return of the roll at the
-        // placket, fading to zero at the seam sewn to the sweater.
-        const notch=cut.notch&&pt.z>centre.z?
-          cut.notch[1]*Math.max(0,1-Math.abs(pt.x)/cut.notch[0]):0
-        q.y+=u*(high+.46*(centre.y-pt.y))-notch*u*u
-        q.addScaledVector(dir,u*(cut.finish==='varsity'?.002:.004))
-      }else q.addScaledVector(axis,u*(cut.edge?.011:.009))
+      q.addScaledVector(axis,u*(cut.edge?.011:.009))
       const kind=cut.lapel||cut.finish==='cardigan'?3:0
       const id=vertex(q,source,shade,kind,t,u)
       if(!j&&!k)first=id
@@ -179,6 +212,27 @@ export function notions(a,cut,project,vertex,indices){
   const roll=(u,a=1)=>a*Math.sin(u*Math.PI)
   const band=(kind,x0,x1,top,base,lift=2)=>panel(kind,6,Math.ceil((top-base)/9),
     (u,t)=>[lerp(x0,x1,u),lerp(top,base,t),lift+roll(u),.76+roll(u,.17)],lift+1.1)
+  // Continue an exposed tape to the actual lower edge. Sample the centre
+  // and both corners, leaving the bottom just inside the turn of the hem.
+  function hemAt(width,fallback){
+    const {p,g}=a.fabric[0],ids=g.index.array
+    const heights=[Infinity,Infinity,Infinity]
+    for(let i=0;i<ids.length;i+=3){
+      const start=ids[i]
+      if(p.getY(start)>1.15||p.getZ(start)<.046||Math.abs(p.getX(start))>.145)continue
+      for(let j=0;j<3;j++){
+        const a=ids[i+j],b=ids[i+(j+1)%3]
+        const xa=p.getX(a),dx=p.getX(b)-xa
+        if(Math.abs(dx)<1e-7)continue
+        for(let k=0;k<3;k++){
+          const t=((k-1)*width*.001-xa)/dx
+          if(t<0||t>1)continue
+          heights[k]=Math.min(heights[k],lerp(p.getY(a),p.getY(b),t))
+        }
+      }
+    }
+    return Math.min(fallback,Math.max(...heights)*1000+1.7)
+  }
   tailoring(name,neck,xScale,{panel,stud})
   if(name==='polo'||name==='resort'){
     const polo=name==='polo'
@@ -217,7 +271,7 @@ export function notions(a,cut,project,vertex,indices){
     const sport=name==='varsity',knit=name==='cardigan'
     const start=sport?neck-36:knit?1242:1276,end=sport?958:knit?954:1000
     const width=sport?15:knit?18:12
-    band(0,-width,width,start,end,2.7)
+    band(0,-width,width,start,sport||knit?hemAt(width,end):end,2.7)
     if(knit){
       // Inner poplin shirt has its own raised button stand. Taper the
       // hidden end into the knit V instead of painting lines across it.
@@ -230,7 +284,17 @@ export function notions(a,cut,project,vertex,indices){
     for(let y=sport?start-13-6*76:knit?974:1048;y<start;y+=sport?76:knit?77:62)
       stud(0,y,knit?8.6:7.5,5.5,sport?4:5,!knit)
     for(const side of [-1,1]){
-      if(sport)panel(6,6,22,(s,t)=>[(107+t*59+(s-.5)*21)*side*xScale,1171-t*137,2.9+roll(s,1.3),.81+roll(s,.16)])
+      if(sport){
+        // Project a double welt, its recessed opening and two folded lips
+        // from one centreline. The end stitches share these anchors.
+        const pocket=(u,t,lift,shade)=>[
+          side*(104+58*t+u*23)*xScale,1170-134*t+u*9,lift,shade]
+        panel(18,8,22,(s,t)=>pocket(s-.5,t,1.95,.64),3.1)
+        for(const half of [-1,1])panel(19,5,24,(s,t)=>{
+          const slit=.045*smoothstep(t,0,.043)*(1-smoothstep(t,.957,1))
+          return pocket(half*(slit+(.50-slit)*s),t,3.4+roll(s,1.1),.76+roll(s,.20))
+        },4.8)
+      }
       if(knit)panel(0,9,35,(s,t)=>{
         const join=smoothstep(t,0,.135)*(1-smoothstep(t,.914,1))
         const width=17.3+9*join-10*(1-smoothstep(t,0,.12))
@@ -244,7 +308,8 @@ export function notions(a,cut,project,vertex,indices){
   }
   if(name==='apex'||name==='circuit'||name==='sprint'){
     const high=name==='apex',crop=!!cut.cropBelow
-    const top=high?neck-34:neck-(crop?124:119),bottom=high?947:crop?neck-cut.cropBelow*1000+4:1024
+    const top=high?neck-34:neck-(crop?124:119)
+    const bottom=high?hemAt(11,947):crop?neck-cut.cropBelow*1000+4:1024
     if(crop)for(const side of [-1,1]){
       const collar=(u,t,lift=0)=>[side*(3+60*t+u*(17+8*t))*xScale,top-4+116*t+5*t*u,
         3.6+roll(u,1.9)+t*.9+lift,.78+roll(u,.15)]
@@ -266,6 +331,7 @@ export function notions(a,cut,project,vertex,indices){
       panel(0,5,21,(s,t)=>[side*(x(t)+15*(s-.5))*xScale,y(t),2.3+roll(s,1.6),.87],4.2,4)
       panel(7,3,20,(s,t)=>[side*(x(t)+2*(s-.5))*xScale,y(t),4.28+roll(s,.5),.66],3.8,4)
     }
+    if(high)panel(7,5,4,(u,t)=>[(u-.5)*9,bottom+7.4-t*7,4.8+roll(u,.6),.67+.17*t],3)
     const y=top-8
     // Slider and a small open-ended metal handle tilted away from the tape.
     panel(7,6,6,(s,t)=>[15*(s-.5),y+7-15*t,7+roll(s,2.7),.81+roll(s,.17)],6)

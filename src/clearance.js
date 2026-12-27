@@ -155,7 +155,11 @@ function measure(a,pose){
   const skin=new Shell(origin,axis,-.24,neck-hip+.14,144)
   const {skinIndex:ids,skinWeight:w}=body.geometry.attributes
   const reach=body.skeleton.bones.map(b=>/Arm|Hand|Finger/.test(b.name))
-  skin.add(body,(p,i)=>{
+  // The hips-to-chest axis runs behind the nape when extended past the
+  // shoulder blades. A stand needs a local axis through the actual neck.
+  // Otherwise the rear seam gets pushed *into* the neck as the chest turns.
+  const neckShell=upper.collar?new Shell(axis,bone('Neck'),.018,.286,96):null
+  const torso=(p,i)=>{
     if(Math.abs(p.x)>=.235||p.y<hip-.19||p.y>=neck+.095)return false
     // A torso ray may otherwise strike the near arm first, especially
     // with a bare shoulder or a hand on the hip. These triangles belong
@@ -163,7 +167,9 @@ function measure(a,pose){
     let influence=0
     for(let j=i*4;j<i*4+4;j++)if(reach[ids.array[j]])influence+=w.array[j]
     return influence<.14
-  })
+  }
+  skin.add(body,torso)
+  neckShell?.add(body,(p,i)=>p.y>neck-.221&&torso(p,i))
   // Only the lower shell near the seat can actually cross a coat hem.
   // Exclude the lifted knee in front and the free hanging arms at the side.
   const belt=upper.layer==='outer'?new Shell(origin,axis,-.24,.31):null
@@ -180,7 +186,8 @@ function measure(a,pose){
     if(top.g.attributes.clothFrame.getW(i)>.32)return false
     if(upper.layer==='tucked'&&h<.057)return false
     top.mesh.getVertexPosition(i,probe)
-    const gap=skin.gap(probe)
+    const patch=neckShell&&q.y>neck-.116&&x<.141?neckShell:skin
+    const gap=patch.gap(probe)
     let amount=gap>-.018?cloth.skin-gap:0
     if(belt&&h<.201){
       const depth=belt.gap(probe)
@@ -189,7 +196,7 @@ function measure(a,pose){
     }
     if(amount>0){
       const taper=1-smoothstep(x,.185,.237)
-      skin.radial(probe,d).multiplyScalar(amount*taper)
+      patch.radial(probe,d).multiplyScalar(amount*taper)
     }
     return true
   },stats)

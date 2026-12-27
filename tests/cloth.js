@@ -124,25 +124,74 @@ function checkPanel(mesh,cut){
   assert(pairs>100,'insufficient mirrored arm samples')
 }
 
+// Read the actual fold, including the inner lip. Either side going
+// straight across the V would close it when seen from slightly above.
+function checkNotch(actor,cut){
+  const {position:p,facing:f}=actor.edging.geometry.attributes
+  const [width,depth]=cut.notch,outer=[],inner=[]
+  const welts=[0,0],lips=[0,0]
+  for(let i=0;i<f.count;i++){
+    const side=+(p.getX(i)>0)
+    if(f.getY(i)===18)welts[side]++
+    if(f.getY(i)===19)lips[side]++
+    if(f.getY(i)!==17||f.getW(i)!==1||p.getZ(i)<.045)continue
+    const x=Math.abs(p.getX(i))
+    if(x<.002)inner.push(p.getY(i))
+    if(x>width&&x<width+.006)outer.push(p.getY(i))
+  }
+  const dip=Math.min(...outer)-Math.max(...inner)
+  assert(dip>depth*.66&&dip<depth*1.35,'lost centre V')
+  for(const counts of [welts,lips])assert(counts[0]>100&&counts[0]===counts[1],'missing mirrored welt')
+}
+
+// Intersect both sewn edges with the actual posed triangles. In the
+// wardrobe's half-length view, a line across the front of either forearm
+// must be straight even where the original shirt has an overlap.
+function checkBand(actor){
+  const {mesh,g}=actor.fabric[0],ids=g.index.array
+  const {sleevePanel:s,clothOrigin:p}=g.attributes
+  const distance=.946/(2*Math.tan(19*Math.PI/360))
+  for(const side of [-1,1])for(const level of [-.111,-.077]){
+    const line=[]
+    for(let k=0;k<ids.length;k+=3)for(let j=0;j<3;j++){
+      const a=ids[k+j],b=ids[k+(j+1)%3]
+      const t=(level-s.getX(a))/(s.getX(b)-s.getX(a))
+      if(!(t>=0&&t<1)||side*p.getX(a)<.26)continue
+      const q=mesh.getVertexPosition(a,new Vector3()).lerp(mesh.getVertexPosition(b,new Vector3()),t)
+      const scale=distance/(distance-q.z)
+      line.push({x:q.x*scale,y:(q.y+1.585-actor.eyeY-1.285)*scale,z:q.z})
+    }
+    const zs=line.map(v=>v.z),mid=(Math.min(...zs)+Math.max(...zs))/2
+    const front=line.filter(v=>v.z>=mid).sort((a,b)=>a.x-b.x)
+    assert(front.length>16,'missing armband')
+    const l=front[0],r=front.at(-1)
+    assert(r.x-l.x>.084,'incomplete armband')
+    const slope=(r.y-l.y)/(r.x-l.x)
+    assert(Math.abs(slope)<.13,'crooked sleeve stripe')
+    for(const p of front)assert(Math.abs(p.y-l.y-(p.x-l.x)*slope)<.004,'wavy sleeve stripe')
+  }
+}
+
 export async function checkTrims(actor){
   let samples=0
-  for(const build of [-1,0,1]){
-    const look=structuredClone(presets[1])
-    look.clothes[0]='top_varsity'
-    await actor.dress({...look,build,chestFit:build,taper:(build+1)/2})
-    for(const {id} of poses){
-      actor.config.pose=id
+  for(const cut of Object.values(garments).filter(c=>c.collar||c.sleevePanel)){
+    const look=structuredClone(presets[cut.gender])
+    look.clothes[0]=cut.id
+    for(const build of [-1,0,1]){
+      await actor.dress({...look,build,chestFit:build,taper:(build+1)/2,pose:'idle'})
       actor.pose(.32)
-      actor.root.updateMatrixWorld(true)
-      samples+=checkNape(actor,build+'/'+id)
+      if(cut.notch)checkNotch(actor,cut)
+      if(cut.sleevePanel)checkPanel(actor.fabric[0].mesh,cut.id)
+      if(cut.sleevePanel==='band')checkBand(actor)
+      if(!cut.collar)continue
+      for(const {id} of poses){
+        actor.config.pose=id
+        actor.pose(.32)
+        actor.root.updateMatrixWorld(true)
+        samples+=checkNape(actor,cut.id+'/'+build+'/'+id)
+      }
     }
   }
   assert(samples>10000,'missing collar depth samples')
-  for(const cut of Object.values(garments).filter(c=>c.sleevePanel)){
-    const look=structuredClone(presets[cut.gender])
-    look.clothes[0]=cut.id
-    await actor.dress(look)
-    checkPanel(actor.fabric[0].mesh,cut.id)
-  }
   console.log('Stand collar',samples,'depth samples')
 }

@@ -258,10 +258,17 @@ function prepare(a,mesh,top){
       off.subVectors(vec,f.pivot)
       const up=off.dot(f.down)
       const h=off.dot(f.axis)
-      bendAxis.lerpVectors(f.down,f.up,s(h,-.08,.082)).normalize()
-      const across=f.across.crossVectors(f.front,bendAxis).normalize()
-      const around=f.around.crossVectors(bendAxis,across)
-      sleeve.setXYZ(i,up,-side*off.dot(across),off.dot(around))
+      // A horizontal knit stripe uses just one rigid forearm frame. A
+      // longitudinal panel takes the curve through the elbow onto the arm.
+      const band=cut.sleevePanel==='band'
+      const axis=band?f.down:bendAxis.lerpVectors(f.down,f.up,s(h,-.08,.082)).normalize()
+      const across=f.across.crossVectors(f.front,axis).normalize()
+      const around=f.around.crossVectors(axis,across)
+      const lateral=-side*off.dot(across),depth=off.dot(around)
+      // The two resting forearms have different rakes. Cut each stripe
+      // on one plane, then let the bones carry both edges through a pose.
+      const course=side>0?.193*lateral+.428*depth:.116*lateral+.498*depth
+      sleeve.setXYZ(i,band?up+course:up,lateral,depth)
     }
     p.setXYZ(i,vec.x,vec.y,vec.z)
     if(outer&&y<hip+.308&&u<.265){

@@ -345,6 +345,25 @@ function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
         float hole=length(abs(edge.zw-.5)-vec2(.129,.087));
         diffuseColor.rgb*=.13+.87*smoothstep(.048,.082,hole);
       }
+      if(abs(edge.y-17.)<.5){
+        // Follow the circumference so the ribs turn around the neck and
+        // the topstitch dips at the V with the folded rim.
+        float course=edge.z*128.;
+        float rib=cos(6.283*course)*(1.-smoothstep(.21,.63,fwidth(course)));
+        float lip=abs(edge.w-.808);
+        float thread=(1.-smoothstep(.013,.028+.42*fwidth(edge.w),lip))*smoothstep(.27,.42,fract(edge.z*104.));
+        float join=1.-smoothstep(.024,.068,abs(edge.w-.165));
+        diffuseColor.rgb*=.99+.126*rib+.26*(facingWeave.r-.5)-.17*join;
+        diffuseColor.rgb=mix(diffuseColor.rgb,contrastTint,.134*thread);
+      }
+      if(abs(edge.y-18.)<.5)diffuseColor.rgb=outerTint*.32;
+      if(abs(edge.y-19.)<.5){
+        float seam=1.-smoothstep(.034,.102+fwidth(edge.z)*.51,abs(edge.z-.72));
+        float ends=1.-smoothstep(.006,.015,min(edge.w,1.-edge.w));
+        float thread=seam*step(.31,fract(edge.w*27.));
+        diffuseColor.rgb=mix(diffuseColor.rgb,outerTint,.32);
+        diffuseColor.rgb=mix(diffuseColor.rgb,contrastTint,.233*max(ends,thread));
+      }
       if(abs(edge.y-15.)<.5){
         float phase=edge.z*144.;
         float wave=cos(phase*6.283)*(1.-smoothstep(.17,.53,fwidth(phase)));
