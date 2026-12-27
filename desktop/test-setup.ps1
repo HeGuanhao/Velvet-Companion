@@ -49,7 +49,7 @@ function Uninstall-VelvetFixture {
     }
     Assert-VelvetSetup (!(Test-Path -LiteralPath $reg)) 'test records and startup registration removed'
     Assert-VelvetSetup (!(Test-Path -LiteralPath $program) -and !(Test-Path -LiteralPath $uninstaller)) 'game and uninstaller removed'
-    Assert-VelvetSetup (!(Test-Path -LiteralPath "$dest\Desktop.lnk") -and !(Test-Path -LiteralPath "$dest\Start.lnk")) 'both shortcuts removed'
+    Assert-VelvetSetup (!(Test-Path -LiteralPath "$dest\Desktop.lnk")) 'desktop link removed'
 }
 # The test build redirects registration, autorun and both shortcuts. Never
 # install into the real game folder or use its saved data during a test.
@@ -68,10 +68,14 @@ try {
     Assert-VelvetSetup ($info.InstallLocation -eq $dest) 'custom path with spaces and Chinese characters'
     Assert-VelvetSetup ($info.AutoRun -eq 0 -and !(Test-Path -LiteralPath $auto)) 'no automatic launch by default'
     $links=New-Object -ComObject WScript.Shell
-    foreach($link in @('Desktop.lnk','Start.lnk')){
-        $shortcut=$links.CreateShortcut("$dest\$link")
-        Assert-VelvetSetup ($shortcut.TargetPath -ieq $program -and $shortcut.WorkingDirectory -ieq $dest) "$link default target and working directory"
-    }
+    Assert-VelvetSetup ((Test-Path -LiteralPath "$dest\Desktop.lnk") -and !(Test-Path -LiteralPath "$dest\Start.lnk")) 'only the desktop shortcut is created by default'
+    Assert-VelvetSetup ($null -eq $info.StartMenu) 'fresh install has no Start menu option'
+    $shortcut=$links.CreateShortcut("$dest\Desktop.lnk")
+    Assert-VelvetSetup ($shortcut.TargetPath -ieq $program -and $shortcut.WorkingDirectory -ieq $dest) 'desktop target and working directory'
+    # Recreate the managed link written by 0.3.1. Failed upgrades and
+    # failed uninstalls must leave it in place until the files are safe.
+    Copy-Item -LiteralPath "$dest\Desktop.lnk" -Destination "$dest\Start.lnk"
+    New-ItemProperty -LiteralPath $arp -Name StartMenu -Value 1 -PropertyType DWord | Out-Null
     # A separate executable plus _?= waits for the real uninstall section
     # rather than the stub that normally relaunches itself under TEMP.
     $probe=Join-Path $here 'RemoveTest.exe'
@@ -97,20 +101,32 @@ try {
     try{Invoke-SetupCheck $installer "/S /D=$dest" -ExpectError}
     finally{$lock.Dispose()}
     Assert-VelvetSetup ((Get-Content -LiteralPath "$dest\README.txt" -Encoding UTF8) -eq 'old build' -and (Test-Path -LiteralPath $program)) 'rollback after locked file'
-    Invoke-SetupCheck $installer "/S /DESKTOP=0 /STARTMENU=0 /AUTORUN=1 /D=$dest"
+    Assert-VelvetSetup (Test-Path -LiteralPath "$dest\Start.lnk") 'failed upgrade preserved legacy shortcut'
+    Invoke-SetupCheck $installer "/S /DESKTOP=0 /AUTORUN=1 /D=$dest"
     Test-VelvetPayload
-    Assert-VelvetSetup (!(Test-Path -LiteralPath "$dest\Desktop.lnk") -and !(Test-Path -LiteralPath "$dest\Start.lnk")) 'opt out of both shortcuts'
+    Assert-VelvetSetup (!(Test-Path -LiteralPath "$dest\Desktop.lnk") -and !(Test-Path -LiteralPath "$dest\Start.lnk")) 'desktop opt-out and legacy link removal'
+    Assert-VelvetSetup ($null -eq (Get-ItemProperty -LiteralPath $arp).StartMenu) 'legacy shortcut preference retired'
     Assert-VelvetSetup ((Get-ItemPropertyValue -LiteralPath $auto -Name VelvetCompanion) -ceq ('"'+$program+'"')) 'optional startup is quoted'
     Invoke-SetupCheck $installer '/S'
     Assert-VelvetSetup ((Get-ItemPropertyValue -LiteralPath $arp -Name InstallLocation) -eq $dest -and (Get-ItemPropertyValue -LiteralPath $arp -Name AutoRun) -eq 1) 'upgrade remembers previous options'
+    Assert-VelvetSetup (!(Test-Path -LiteralPath "$dest\Desktop.lnk") -and !(Test-Path -LiteralPath "$dest\Start.lnk")) 'upgrade respects desktop opt-out'
+    # A user may have replaced the link with another shortcut since install.
+    $custom=$links.CreateShortcut("$dest\Start.lnk")
+    $custom.TargetPath="$dest\私人笔记.txt"
+    $custom.Save()
+    New-ItemProperty -LiteralPath $arp -Name StartMenu -Value 1 -PropertyType DWord | Out-Null
+    $prior=(Get-FileHash -LiteralPath "$dest\Start.lnk").Hash
+    Invoke-SetupCheck $installer '/S'
+    Assert-VelvetSetup ((Get-FileHash -LiteralPath "$dest\Start.lnk").Hash -eq $prior) 'replaced shortcut preserved on upgrade'
     Uninstall-VelvetFixture
+    Assert-VelvetSetup ((Get-FileHash -LiteralPath "$dest\Start.lnk").Hash -eq $prior) 'replaced shortcut preserved on uninstall'
     Assert-VelvetSetup ((Get-Content -LiteralPath "$dest\私人笔记.txt" -Encoding UTF8) -eq 'keep' -and (Get-Content -LiteralPath "$dest\assets\my-file.dat" -Encoding UTF8) -eq 'keep') 'unmanaged files preserved on uninstall'
     $dest=Join-Path $here '重装 B'
     $program="$dest\Velvet.exe"
     $uninstaller="$dest\Uninstall.exe"
-    Invoke-SetupCheck $installer "/S /DESKTOP=0 /D=$dest"
+    Invoke-SetupCheck $installer "/S /DESKTOP=0 /STARTMENU=1 /D=$dest"
     Test-VelvetPayload
-    Assert-VelvetSetup (!(Test-Path -LiteralPath "$dest\Desktop.lnk") -and (Test-Path -LiteralPath "$dest\Start.lnk")) 'independent shortcuts on reinstall'
+    Assert-VelvetSetup (!(Test-Path -LiteralPath "$dest\Desktop.lnk") -and !(Test-Path -LiteralPath "$dest\Start.lnk")) 'retired STARTMENU switch cannot create a link'
     Uninstall-VelvetFixture
     Assert-VelvetSetup (!(Test-Path -LiteralPath $dest)) 'clean install leaves no program files'
     Write-Output "Verified $checks setup assertions"

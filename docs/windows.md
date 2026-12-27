@@ -21,8 +21,9 @@ npm.cmd run test:setup
 
 ## 安装、升级、卸载
 
-[Velvet.nsi](../desktop/Velvet.nsi) 使用 [NSIS](https://nsis.sourceforge.io/Docs/Chapter4.html) 为当前用户安装。默认目录是 `%LOCALAPPDATA%\Programs\Velvet Companion`。首次安装创建桌面、开始菜单快捷方式，登录时自动启动默认关闭。三个选项都能独立修改，原目录升级时沿用上次选择。
+[Velvet.nsi](../desktop/Velvet.nsi) 使用 [NSIS](https://nsis.sourceforge.io/Docs/Chapter4.html) 为当前用户安装。默认目录为 `%LOCALAPPDATA%\Programs\Velvet Companion`，可用「浏览」更改位置。首次安装只勾选「创建桌面快捷方式」，「登录 Windows 时自动启动」默认关闭。完成页预先勾选「打开绮遇」，静默安装不会打开游戏。原目录升级时沿用上次的桌面快捷方式和自启选择。
 
+- 向导不再提供开始菜单选项。旧版登记过的开始菜单快捷方式，只有在目标仍指向本次安装的 `Velvet.exe` 且没有额外参数时才会清理。用户替换过的快捷方式会保留。
 - Windows「已安装的应用」登记在当前用户的 `Software\Microsoft\Windows\CurrentVersion\Uninstall\VelvetCompanion`，包含版本、安装路径、图标、常规与静默卸载命令。
 - 程序仍在运行时，先从托盘退出。旧解压目录和无关文件不接管。已安装的程序需要原路径覆盖升级，更换目录前先卸载。
 - 升级先准备完整文件，再替换程序。出现锁定或只读文件时，保留可重试的状态。卸载按清单移除应用文件、选中的快捷方式和本应用的开机启动项，保留玩家数据及其他文件。
@@ -52,11 +53,11 @@ if ($test.ExitCode -ne 0) { throw '桌面版检查失败' }
 Get-Content -LiteralPath .work\native-check\check.log -Tail 10
 ```
 
-## 发布 0.3.1
+## 发布安装包
 
-本版本使用 Windows 安装包发行。从 0.3.0 升级请先退出托盘应用，再装回原目录。旧解压版请使用同一 Windows 账户，安装到独立目录，首次启动时检查已导入的造型和进度。安装器没有 Authenticode 证书，系统可能提示未知发布者。本次不发布签名清单和自动更新压缩包，旧版客户端按原有签名策略检查更新。
+从旧安装版升级请先退出托盘应用，再装回原目录。旧解压版请使用同一 Windows 账户，安装到独立目录，首次启动时检查已导入的造型和进度。安装器没有 Authenticode 证书，系统可能提示未知发布者。仅提供安装包时，旧版客户端仍按原有签名策略检查更新。
 
-在对应版本的 GitHub Release 草稿中上传安装包、`SHA256SUMS.txt`、`Velvet-Gameplay.mp4`、`Velvet-Hair-0.3.1.html`、`Velvet-Hair-Compare-0.3.1.mp4` 和 `Velvet-Compare-0.3.1.png`。核对标签与构建版本、附件大小和摘要，检查安装、卸载、恢复存档以及 README 下载链接。图册可在开发服务的 `/tools/hairbook.html` 重新生成。对照图和竖屏视频使用两个版本的同机位渲染结果。
+在对应版本的 GitHub Release 草稿中放入安装包与 `SHA256SUMS.txt`。演示视频和 `Velvet-Hair-<版本>.html` 单独提供。核对标签与构建版本、附件大小和摘要，检查安装、卸载、恢复存档以及 README 下载链接。图册可在开发服务的 `/tools/hairbook.html` 重新生成。
 
 ## 后续更新
 

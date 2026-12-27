@@ -13,6 +13,7 @@ CRCCheck force
 !include "WordFunc.nsh"
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
+!include "Win\COM.nsh"
 !define APP "绮遇 Velvet"
 !define EXE "Velvet.exe"
 !define BASE "..\release\Velvet"
@@ -53,6 +54,8 @@ VIAddVersionKey "LegalCopyright" "HeGuanhao"
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_HEADERIMAGE_BITMAP "..\.work\header.bmp"
 !define MUI_HEADERIMAGE_UNBITMAP "..\.work\header.bmp"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "..\.work\finish.bmp"
+!define MUI_TEXTCOLOR "48232F"
 !ifndef TESTID
   !define MUI_ABORTWARNING
 !endif
@@ -60,7 +63,10 @@ VIAddVersionKey "LegalCopyright" "HeGuanhao"
 !define MUI_FINISHPAGE_TEXT "打开绮遇，选择伊芙或祁川，开始搭配。$\r$\n$\r$\n左键拖动移动角色，右键横拖调整角度。轻按右键打开菜单，返回试衣间。"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Velvet.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "打开绮遇"
-!define MUI_FINISHPAGE_RUN_NOTCHECKED
+!ifdef TESTID
+  ; A test wizard must never launch with the player's real profile.
+  !define MUI_FINISHPAGE_RUN_PARAMETERS "--check"
+!endif
 !define MUI_FINISHPAGE_NOREBOOTSUPPORT
 !define MUI_UNCONFIRMPAGE_TEXT_TOP "卸载将移除游戏程序、快捷方式和开机启动项。你的角色、金币、进度和设置会保留在本机，重装后可以继续使用。"
 !define MUI_UNCONFIRMPAGE_TEXT_LOCATION "将卸载此文件夹中的绮遇程序"
@@ -74,13 +80,11 @@ SetFont /LANG=2052 "Microsoft YaHei UI" 9
 
 Var destEdit
 Var desktopBox
-Var menuBox
 Var loginBox
 Var desktopFlag
-Var menuFlag
 Var loginFlag
 Var desktopPath
-Var menuPath
+Var legacyMenuPath
 Var oldDir
 Var staged
 Var backup
@@ -106,10 +110,10 @@ Var appLock
   SetRegView 64
   !ifdef TESTID
     StrCpy $desktopPath "$INSTDIR\Desktop.lnk"
-    StrCpy $menuPath "$INSTDIR\Start.lnk"
+    StrCpy $legacyMenuPath "$INSTDIR\Start.lnk"
   !else
     StrCpy $desktopPath "$DESKTOP\${APP}.lnk"
-    StrCpy $menuPath "$SMPROGRAMS\${APP}.lnk"
+    StrCpy $legacyMenuPath "$SMPROGRAMS\${APP}.lnk"
   !endif
 !macroend
 
@@ -169,7 +173,6 @@ Function .onInit
     ${EndIf}
   ${EndIf}
   !insertmacro LoadFlag desktopFlag "Desktop" 1 "DESKTOP"
-  !insertmacro LoadFlag menuFlag "StartMenu" 1 "STARTMENU"
   !insertmacro LoadFlag loginFlag "AutoRun" 0 "AUTORUN"
 FunctionEnd
 
@@ -191,13 +194,10 @@ Function Choices
   ${NSD_CreateCheckbox} 0 45u 100% 13u "创建桌面快捷方式"
   Pop $desktopBox
   ${NSD_SetState} $desktopBox $desktopFlag
-  ${NSD_CreateCheckbox} 0 64u 100% 13u "创建开始菜单快捷方式"
-  Pop $menuBox
-  ${NSD_SetState} $menuBox $menuFlag
-  ${NSD_CreateCheckbox} 0 83u 100% 13u "登录 Windows 时自动启动"
+  ${NSD_CreateCheckbox} 0 64u 100% 13u "登录 Windows 时自动启动"
   Pop $loginBox
   ${NSD_SetState} $loginBox $loginFlag
-  ${NSD_CreateLabel} 0 108u 100% 26u "仅为当前用户安装。可在 Windows「已安装的应用」中卸载，卸载后保留存档。"
+  ${NSD_CreateLabel} 0 92u 100% 26u "仅为当前用户安装。可在 Windows「已安装的应用」中卸载，卸载后保留存档。"
   Pop $1
   SetCtlColors $1 73575C transparent
   !ifdef TESTID
@@ -226,7 +226,6 @@ FunctionEnd
 Function LeaveChoices
   ${NSD_GetText} $destEdit $INSTDIR
   ${NSD_GetState} $desktopBox $desktopFlag
-  ${NSD_GetState} $menuBox $menuFlag
   ${NSD_GetState} $loginBox $loginFlag
   Call ValidateDir
   ${If} $problem != ""
@@ -339,14 +338,35 @@ FunctionEnd
 !macro ClearOne path
   Delete "$staged\${path}"
 !macroend
-!macro Shortcut flag path key
-  ReadRegDWORD $0 HKCU "${ARP}" "${key}"
-  ${If} $${flag} = 1
-    CreateShortcut "$${path}" "$INSTDIR\Velvet.exe" "" "$INSTDIR\Velvet.exe" 0 SW_SHOWNORMAL "" "打开绮遇"
-  ${ElseIf} $0 = 1
-    Delete "$${path}"
+; Earlier installers recorded ownership of a Start menu link. Check its
+; current target before retiring it so a user replacement is left alone.
+!macro RetireStartMenuLink
+  ReadRegDWORD $0 HKCU "${ARP}" "StartMenu"
+  ${If} $0 = 1
+  ${AndIf} ${FileExists} "$legacyMenuPath"
+    !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
+    ${If} $0 P<> 0
+      ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
+      ${If} $1 P<> 0
+        ${IPersistFile::Load} $1 '("$legacyMenuPath",0).r2'
+        ${IUnknown::Release} $1 ""
+        ${If} $2 = 0
+          ${IShellLink::GetPath} $0 '(.r3,${NSIS_MAX_STRLEN},0,0).r2'
+          ${If} $2 = 0
+          ${AndIf} $3 == "$INSTDIR\${EXE}"
+            ${IShellLink::GetArguments} $0 '(.r3,${NSIS_MAX_STRLEN}).r2'
+            ${If} $2 = 0
+            ${AndIf} $3 == ""
+              Delete "$legacyMenuPath"
+            ${EndIf}
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+      ${IUnknown::Release} $0 ""
+    ${EndIf}
   ${EndIf}
-  WriteRegDWORD HKCU "${ARP}" "${key}" $${flag}
+  DeleteRegValue HKCU "${ARP}" "StartMenu"
+  ClearErrors
 !macroend
 
 Section "绮遇"
@@ -401,8 +421,14 @@ Section "绮遇"
   WriteRegDWORD HKCU "${ARP}" "NoRepair" 1
   WriteRegDWORD HKCU "${ARP}" "EstimatedSize" ${APP_KB}
   IfErrors rollback
-  !insertmacro Shortcut desktopFlag desktopPath "Desktop"
-  !insertmacro Shortcut menuFlag menuPath "StartMenu"
+  ReadRegDWORD $0 HKCU "${ARP}" "Desktop"
+  ${If} $desktopFlag = 1
+    CreateShortcut "$desktopPath" "$INSTDIR\Velvet.exe" "" "$INSTDIR\Velvet.exe" 0 SW_SHOWNORMAL "" "打开绮遇"
+  ${ElseIf} $0 = 1
+    Delete "$desktopPath"
+  ${EndIf}
+  WriteRegDWORD HKCU "${ARP}" "Desktop" $desktopFlag
+  !insertmacro RetireStartMenuLink
   ${If} $loginFlag = 1
     WriteRegStr HKCU "${RUN}" "VelvetCompanion" '"$INSTDIR\Velvet.exe"'
   ${Else}
@@ -468,9 +494,7 @@ Section "Uninstall"
   ReadRegDWORD $0 HKCU "${ARP}" "Desktop"
   StrCmp $0 1 0 +2
     Delete "$desktopPath"
-  ReadRegDWORD $0 HKCU "${ARP}" "StartMenu"
-  StrCmp $0 1 0 +2
-    Delete "$menuPath"
+  !insertmacro RetireStartMenuLink
   ReadRegStr $0 HKCU "${RUN}" "VelvetCompanion"
   StrCmp $0 '"$INSTDIR\Velvet.exe"' 0 +2
     DeleteRegValue HKCU "${RUN}" "VelvetCompanion"

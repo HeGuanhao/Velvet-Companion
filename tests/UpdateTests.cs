@@ -25,11 +25,11 @@ class UpdateTests {
         }
     }
     static void Run(string[] args) {
-        var v="{\"tag_name\":\"v0.3.1\",\"draft\":false,\"prerelease\":false,\"assets\":["+
-            "{\"id\":1,\"name\":\"Velvet-Setup-0.3.1-x64.exe\",\"size\":15000000,\"state\":\"uploaded\"}]}";
-        Expect(Updater.SetupVersion(Encoding.UTF8.GetBytes(v))==new Version(0,3,1),"manual installer notice");
-        Expect(Updater.SetupVersion(Encoding.UTF8.GetBytes(v.Replace("Velvet-Setup-0.3.1-x64.exe",Updater.Header)))==null,"signed manifest takes priority");
-        foreach(var damaged in new[]{v.Replace("false","true"),v.Replace("v0.3.1","v0.4.0"),v.Replace("uploaded","pending"),v.Replace("15000000","500000000")})
+        var v="{\"tag_name\":\"v0.3.2\",\"draft\":false,\"prerelease\":false,\"assets\":["+
+            "{\"id\":1,\"name\":\"Velvet-Setup-0.3.2-x64.exe\",\"size\":15000000,\"state\":\"uploaded\"}]}";
+        Expect(Updater.SetupVersion(Encoding.UTF8.GetBytes(v))==new Version(0,3,2),"manual installer notice");
+        Expect(Updater.SetupVersion(Encoding.UTF8.GetBytes(v.Replace("Velvet-Setup-0.3.2-x64.exe",Updater.Header)))==null,"signed manifest takes priority");
+        foreach(var damaged in new[]{v.Replace("false","true"),v.Replace("v0.3.2","v0.4.0"),v.Replace("uploaded","pending"),v.Replace("15000000","500000000")})
             Reject(()=>Updater.SetupVersion(Encoding.UTF8.GetBytes(damaged)),"ignore invalid installer release");
         if(args.Contains("--installer"))return;
         bool online=args.Contains("--online");
