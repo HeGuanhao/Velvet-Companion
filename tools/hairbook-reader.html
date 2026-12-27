@@ -18,13 +18,28 @@ header span,.hint,footer{color:var(--muted);font-size:12px}
 header span{font:12px Georgia;letter-spacing:1.4px}
 main{display:grid;grid-template-columns:minmax(400px,1.05fr) 1fr;gap:clamp(26px,4vw,68px);align-items:start;padding:32px 0}
 figure{margin:0;position:sticky;top:16px}
-#canvas{display:block;width:100%;max-height:calc(100vh - 225px);min-height:340px;aspect-ratio:472/560;object-fit:contain;border-radius:24px;user-select:none;touch-action:pan-y;cursor:ew-resize}
+#canvas{display:block;width:100%;max-height:calc(100vh - 287px);min-height:340px;aspect-ratio:472/560;object-fit:contain;border-radius:24px;user-select:none;touch-action:pan-y;cursor:ew-resize}
+#canvas.near{object-fit:cover;object-position:center 48%}
+#canvas.near+em{background:#fffbf1eb;border-radius:14px;padding:4px 11px;top:14px;left:14px}
 em{position:absolute;left:24px;top:22px;letter-spacing:1.3px;font:italic 15px Georgia;color:#69454c}
 button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
 button:hover,a:hover{color:var(--red)}
 :focus-visible{outline:3px solid var(--red);outline-offset:1px}
 .tools{width:100%;margin:14px auto 6px;gap:3px;padding:5px;border-radius:24px;background:#eee8e2}
 .tools button{flex:1;white-space:nowrap;padding:7px 0;font-size:13px;border-radius:18px}
+.ears{min-height:40px;display:flex;justify-content:center;align-items:center}
+.ears button{color:var(--red);font-size:13px;border-radius:18px;padding:7px 17px}
+.ears button:hover{background:#f0e4de}
+#sizes:not([hidden]){display:flex;align-items:center;gap:3px}
+#sizes span{color:var(--muted);font-size:13px;letter-spacing:1px;margin-right:10px}
+#sizes [aria-pressed=true]{background:#8a3349;color:white}
+#compare{letter-spacing:1px}
+#zoom{margin-left:12px;padding:6px 11px;border:1px solid #bd969b}
+#zoom[aria-pressed=true]{background:#422c32;color:white}
+@media(max-width:360px){
+ #sizes span{margin-right:1px;font-size:12px}
+ #zoom{margin-left:4px}
+}
 button[aria-pressed=true]{background:#422c32;color:white}
 .hint{text-align:center;margin:10px 0}
 .lead small{display:block;color:var(--red);letter-spacing:3px}
@@ -53,13 +68,19 @@ footer button{padding:5px;color:var(--red)}
  figure{position:relative;top:auto}
  #canvas{height:45vh;min-height:260px;width:100%}
  .hint,footer span{display:none}
- .tools{margin:8px 0 18px;gap:1px}
+ .tools{margin:8px 0 2px;gap:1px}
+ .ears{margin-bottom:11px}
+ #sizes button{padding:8px 12px}
  .tools button{font-size:12px}
  #styles{grid-template-columns:repeat(4,1fr);gap:7px}
  #styles button{font-size:11px}
  #detail{margin-bottom:14px}
  .lead small{display:none}
  h1{margin-top:0}
+}
+@media(max-width:360px){
+ header strong{letter-spacing:1px;font-size:12px;white-space:nowrap}
+ header span{font-size:9px;letter-spacing:.6px}
 }
 </style>
 </head>
@@ -70,6 +91,11 @@ footer button{padding:5px;color:var(--red)}
   <img id="canvas" draggable="false" alt="">
   <em></em>
   <div class="tools" role="group" aria-label="旋转查看"></div>
+  <div class="ears">
+    <button id="compare" type="button">看鬓角与耳型 →</button>
+    <div id="sizes" role="group" aria-label="耳朵大小" hidden><span>耳朵大小</span></div>
+    <button id="zoom" type="button" aria-pressed="false" hidden>耳周特写</button>
+  </div>
   <p class="hint">左右拖动或按 ← → 切换角度，按 ↑ ↓ 换发型</p>
 </figure>
 <section>
@@ -89,7 +115,7 @@ const $=s=>document.querySelector(s)
 const {shots,version,names}=JSON.parse($('#data').textContent)
 const angles=['正面','右前','右侧','右后','背面','左后','左侧','左前','发顶']
 const photo=$('#canvas'),credit=$('#credit')
-let current=0,angle=0,pointer=null
+let current=0,angle=0,ear=1,near=false,pointer=null
 function group(selector,items,select,label){
   const root=$(selector)
   return items.map((item,i)=>{
@@ -104,6 +130,14 @@ const styleButtons=group('#styles',shots,pick,s=>s.title)
 const tabs=group('.tabs',names.map((n,i)=>n+'　'+shots.filter(s=>s.i===i).length+' 款').reverse(),
   i=>pick(shots.findIndex(s=>s.i===1-i)),s=>s)
 const tools=group('.tools',angles,turn,s=>s)
+const earLabels=['小','默认','大']
+const sizes=group('#sizes',earLabels,i=>{ear=i;turn(angle)},s=>s)
+const zoom=$('#zoom')
+zoom.onclick=()=>{near=!near;turn(angle)}
+$('#compare').onclick=()=>{
+  turn(angle>=5&&angle<8?6:2)
+  sizes[ear].focus({preventScroll:true})
+}
 $('header span').textContent='VOL. '+version+'  /  '+shots.length+' STYLES'
 styleButtons.forEach((b,i)=>{
   const t=new Image()
@@ -126,12 +160,25 @@ function pick(index){
   tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===1-s.i))
   photo.style.background=s.i?'#e5dfd9':'#ecded6'
   turn(angle)
+  if(matchMedia('(max-width:760px)').matches&&photo.getBoundingClientRect().top<-8){
+    photo.scrollIntoView({block:'start'})
+  }
 }
 function turn(n){
   angle=n
   const s=shots[current]
-  photo.src=s.frames[n]
-  photo.alt=s.name+'的'+s.title+'，'+angles[n]
+  const side=s.ears[n]
+  $('#sizes').hidden=!side
+  $('#compare').hidden=!!side
+  sizes.forEach((b,i)=>b.setAttribute('aria-pressed',i===ear))
+  if(!side)near=false
+  zoom.hidden=!side
+  zoom.setAttribute('aria-pressed',near)
+  zoom.textContent=near?'查看全貌':'耳周特写'
+  photo.classList.toggle('near',near)
+  const whole=side&&ear!==1?side[ear/2]:s.frames[n]
+  photo.src=near?s.close[n][ear]:whole
+  photo.alt=s.name+'的'+s.title+'，'+angles[n]+(near?'耳周特写':'')+(side?'，耳朵大小为'+earLabels[ear]:'')
   $('em').textContent=String(current+1).padStart(2,'0')+' / '+shots.length
   tools.forEach((b,i)=>b.setAttribute('aria-pressed',i===angle))
 }

@@ -2,21 +2,23 @@
 
 和伊芙、祁川一起试穿、拍照。选好造型，把喜欢的 3D 搭档放到 Windows 桌面。
 
-**[下载 Windows 64 位安装包 · v0.3.0](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.0/Velvet-Setup-0.3.0-x64.exe)**　·　[60 秒实机演示](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.0/Velvet-Gameplay.mp4)　·　[离线发型图册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.0/Velvet-Hair-0.3.0.html)　·　[发行记录与校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.3.0)
+本项目的定制建模全部由 GPT-6.3 Astra 使用 JavaScript 和 Three.js 完成。人体底模和形变数据来自 HumanForge / MakeHuman，画面由 WebGL 2 实时渲染。详见[模型制作说明](docs/models.md)和[素材来源](ASSETS.md)。
 
-[![绮遇 0.3.0 实机预览，点击查看完整视频](docs/media/gameplay.gif)](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.0/Velvet-Gameplay.mp4)
+**[下载 Windows 64 位安装包 · v0.3.1](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Setup-0.3.1-x64.exe)**　·　[60 秒实机演示](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Gameplay.mp4)　·　[离线发型图册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Hair-0.3.1.html)　·　[发行记录与校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.3.1)
 
-视频按 1080p、30 帧录制，无声。试衣间展示实际操作，造型对照和桌面段使用游戏渲染器与演示背景。
+[![绮遇 0.3.1 实机预览，点击查看完整视频](docs/media/gameplay.gif)](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Gameplay.mp4)
+
+视频为 1080p、30 帧无声演示。第 10 至 13 秒可对比祁川的耳型与鬓角。试衣间展示实际操作，造型对照和桌面段使用游戏渲染器与演示背景。
 
 ## 安装与升级
 
-1. 下载并运行 `Velvet-Setup-0.3.0-x64.exe`。如正在使用旧版，先右击托盘图标，选择「退出绮遇」。
+1. 下载 `Velvet-Setup-0.3.1-x64.exe`。从 0.3.0 升级时，先右击托盘图标选择「退出绮遇」，再运行安装包，沿用原安装目录。
 2. 选择安装目录。首次安装默认创建桌面和开始菜单快捷方式，可分别取消。登录 Windows 时自动启动默认关闭。
 3. 启动「绮遇 Velvet」，选择伊芙或祁川。已有桌面搭档的用户会直接回到上次的角色。
 
 **从解压版升级**时，请使用原 Windows 账户，将程序装到独立文件夹。第一次启动会尝试导入旧桌面版的本机造型、金币、收藏、已购内容与工作进度。旧存档里正在穿的单品和收藏的上衣会保留使用资格。确认数据后再整理旧程序，旧版后续的改动不会再次合并。
 
-支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。请从项目发行页获取安装包，可用 PowerShell 的 `Get-FileHash` 对照 [SHA256SUMS.txt](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.0/SHA256SUMS.txt)。
+支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。请从项目发行页获取安装包，可用 PowerShell 的 `Get-FileHash` 对照 [SHA256SUMS.txt](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/SHA256SUMS.txt)。
 
 ## 桌面操作
 
@@ -33,8 +35,14 @@
 ![伊芙的清冷五官与冷莓妆，祁川的清俊五官与松影卷烫](docs/media/portraits.jpg)
 
 - 伊芙可从明艳、清冷、柔和三种五官开始，祁川可选清俊、英挺、温润。套用预设会保留妆容、耳朵、发型和穿搭。脸型、轮廓、眉眼、鼻子和嘴唇都能继续细调。
-- 12 款眉形支持改眉色和浓度。唇色、腮红和眼影各有颜色与浓度控制。调整耳朵大小、朝向和耳垂时，可切换左右侧面看耳饰跟随效果。
-- 男款 11 种，女款 10 种。发型页可一键看正面、左右侧、背面和发顶。选择主色和副色，切换混色、挑染或渐变，再拖动占比与蓬松度。查看[逐款说明和参考来源](docs/hairstyles.md)，或下载页首的 HTML 图册，在浏览器离线查看 189 张实机图。
+- 12 款眉形支持改眉色和浓度。唇色、腮红和眼影各有颜色与浓度控制。调整耳朵大小、朝向和耳垂时，鬓角和耳饰会跟着移动。切到左侧或右侧，可近看耳廓上方的头发。
+- 男款 11 种，女款 10 种。发型页可一键看正面、左右侧、背面和发顶。选择主色和副色，切换混色、挑染或渐变，再拖动占比与蓬松度。
+
+**v0.3.1 发型对照**　[30 秒竖屏视频](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Hair-Compare-0.3.1.mp4)　·　[同机位前后对照图](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Compare-0.3.1.png)
+
+对比祁川的分缝微卷、三七侧分、侧分刘海和伊芙的飒爽高马尾，可以看到分缝处露出的额头变少了。转到侧后方，男款短发从耳后斜向后颈收边，束发沿后脑的弧度汇入发结。
+
+[离线发型图鉴](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.1/Velvet-Hair-0.3.1.html)包含 399 张实机图。下载后用浏览器打开，选「看鬓角与耳型」，切换小耳、默认耳型和大耳，再点「耳周特写」。图鉴单独下载，不占安装包空间。另有[逐款说明和造型参考](docs/hairstyles.md)。
 
 ## 衣橱与配色
 
@@ -82,12 +90,12 @@
 
 - Windows 版将数据保存在 `%LOCALAPPDATA%\VelvetCompanion`。退出游戏后可备份整个目录。保留旧版的 `WebView` 文件夹，以及 `Saves` 中的主档、备份和迁移标记。
 - 主档损坏时会尝试从有效备份恢复。两份均无法验证时进入只读预览，请先备份并核对 Windows 账户和文件权限。存档受当前用户保护，跨账户复制可能无法读取。离线保护无法杜绝本机回滚或有权限的程序修改。
-- 升级到 0.3.0 请手动运行安装包。后续版本可在右键菜单检查更新，或关闭「启动时自动检查更新」。仅提供安装包的版本需要手动安装，程序不会静默运行下载的 EXE。
+- 本次升级请手动运行 0.3.1 安装包。右键菜单可检查更新，也可关闭「启动时自动检查更新」。仅提供安装包的版本需要手动安装，程序不会静默运行下载的 EXE。
 - 先退出游戏，在 Windows「设置 → 应用 → 已安装的应用」或「应用和功能」中找到「绮遇 Velvet」卸载。也可运行安装目录中的 `Uninstall.exe`。卸载移除游戏程序、快捷方式与开机启动项，保留本机个人存档和设置。更换安装目录时先卸载再重装。
 
 ## 开发与扩展
 
-项目使用 Three.js、HumanForge、Vite、WPF 和 WebView2。安装 Node.js 22 后，在 PowerShell 中运行以下命令。
+发型和衣物细节由 JavaScript 生成三维几何，Three.js 和 GLSL 负责发丝、材质与渲染。Vite 打包前端，WPF 与 WebView2 提供 Windows 桌面窗口。安装 Node.js 22 后，在 PowerShell 中运行以下命令。
 
 ```powershell
 git clone https://github.com/HeGuanhao/Velvet-Companion.git

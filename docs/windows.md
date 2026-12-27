@@ -52,11 +52,11 @@ if ($test.ExitCode -ne 0) { throw '桌面版检查失败' }
 Get-Content -LiteralPath .work\native-check\check.log -Tail 10
 ```
 
-## 发布 0.3.0
+## 发布 0.3.1
 
-本版本使用 Windows 安装包发行。从 0.2.0 升级请直接下载安装包。安装器没有 Authenticode 证书，系统可能提示未知发布者。没有发布签名清单和自动更新压缩包。旧版客户端仍按原来的签名策略检查更新，无法自行安装本版。
+本版本使用 Windows 安装包发行。从 0.3.0 升级请先退出托盘应用，再装回原目录。旧解压版请使用同一 Windows 账户，安装到独立目录，首次启动时检查已导入的造型和进度。安装器没有 Authenticode 证书，系统可能提示未知发布者。本次不发布签名清单和自动更新压缩包，旧版客户端按原有签名策略检查更新。
 
-在对应版本的 GitHub Release 草稿中上传安装包、`SHA256SUMS.txt`、`Velvet-Gameplay.mp4` 和 `Velvet-Hair-0.3.0.html`。核对标签与构建版本、附件大小和摘要，检查安装、卸载、恢复存档以及 README 下载链接。图册可在开发服务的 `/tools/hairbook.html` 重新生成。
+在对应版本的 GitHub Release 草稿中上传安装包、`SHA256SUMS.txt`、`Velvet-Gameplay.mp4`、`Velvet-Hair-0.3.1.html`、`Velvet-Hair-Compare-0.3.1.mp4` 和 `Velvet-Compare-0.3.1.png`。核对标签与构建版本、附件大小和摘要，检查安装、卸载、恢复存档以及 README 下载链接。图册可在开发服务的 `/tools/hairbook.html` 重新生成。对照图和竖屏视频使用两个版本的同机位渲染结果。
 
 ## 后续更新
 
