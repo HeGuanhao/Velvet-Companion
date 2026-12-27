@@ -3,6 +3,7 @@ import {fibreMap} from './fibres.js'
 import {hairTint} from './vanity.js'
 import {rootField} from './rootDensity.js'
 import {combSampler} from './strandPath.js'
+import {earUniforms,earShader,fitEars} from './earContour.js'
 
 // The groom is a set of space curves. Each instance is a small group of
 // fibres or a single flyaway, never the solid outer wall of a tube.
@@ -23,8 +24,7 @@ uniform float pixelMM;
 uniform float volume;
 attribute vec4 fibre;
 attribute vec4 growth;
-uniform vec3 earFit[4];
-attribute float anchor;
+${earShader}
 varying float softness;
 varying vec3 axis;
 varying vec3 viewVector;
@@ -59,13 +59,12 @@ void main(){
   p.z+=headFit.z*smoothstep(23.,76.,p.y)*smoothstep(-63.,-12.,p.z);
   p.x*=mix(1.,headFit.x,smoothstep(-146.,-19.,p.y));
   p.y*=mix(1.,headFit.y,smoothstep(8.,95.,p.y));
-  // Only the small temporal points attach to the edited ears. Loose
-  // strands and long layers must still fall freely over the shoulder.
-  float pin=anchor>0.?1.-smoothstep(-22.,17.,p.y):0.;
+  // Short sections meet the ear near their ends, even with more volume.
+  float pin=anchor.x>4.?smoothstep(.12,.74,along):anchor.x>0.?1.-smoothstep(-22.,17.,p.y):0.;
   p.x*=1.+(1.-pin)*volume*(.066*side+.148*drape.x*smoothstep(42.,249.,-p.y));
   p.y+=crown*volume*10.;
   p.z-=behind*(1.-pin)*volume*(9.+drape.x*11.*smoothstep(-204.,-52.,p.y));
-  if(anchor>0.)p+=earFit[int(anchor)-1]*pin;
+  fitEar(p,pin,key);
   float w=drape.x*smoothstep(.062,.218,-p.y*.001);
   float tip=drape.x*smoothstep(.112,.42,-p.y*.001);
   p.x+=tip*(1.+.73*gathered)*(4.1*sin(drape.y*1.51+p.y*.013)+2.5*sin(drape.y*.77+p.z*.01));
@@ -237,25 +236,8 @@ function shoulderProfile(actor,origin,profile,outer){
   }
 }
 
-// MakeHuman surface landmarks in front of and behind each ear. Keep the
-// deviations from the fitted cut in millimetres. The helix itself rotates
-// further than the skin that supports the short temporal locks.
-function fitTemples(actor,positions,{headFit,origin,earFit}){
-  actor.templeVertices??=[859,7564,935,7636].map(id=>actor.vertexIds.indexOf(id))
-  for(const [k,p] of earFit.value.entries()){
-    const j=actor.templeVertices[k],s=k%2?1:-1
-    if(j<0){p.set(0,0,0);continue}
-    const front=k<2,m=actor.male
-    const width=front?(m?70.5:68.4):(m?66.9:64.4)
-    const depth=front?(m?73.4:63.1):(m?118.7:104)
-    p.fromBufferAttribute(positions,j).sub(origin.value).multiplyScalar(1000)
-    p.x=(p.x-s*width*headFit.value.x)*(front?.94:.66)
-    p.y=(p.y+(front?24:27))*(front?.22:.28)
-    p.z=(p.z+depth)*(front?.81:.76)+(front?1.5:0)
-  }
-}
-
-export function makeFibres(guides,steps,rand){
+export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimRand,cover}){
+  const guides=baseGuides.concat(rimGuides)
   const rows=guides.length, stride=steps+2
   const columns=Math.ceil(rows/512),width=stride*columns,height=Math.min(512,rows)*3
   const path=new Float32Array(width*height*4)
@@ -293,14 +275,15 @@ export function makeFibres(guides,steps,rand){
     finish==='loose'||finish==='baby'?2:radius<1.42?7:levels.at(-1))
   const n=densityLevels.reduce((a,b)=>a+b,0)
   const settings=new Float32Array(n*4),profile=new Float32Array(n*4)
-  const anchors=new Uint8Array(n)
+  const anchors=new Float32Array(n*2)
   let cursor=0
   for(let layer=0;layer<levels.at(-1);layer++){
     for(let id=0;id<rows;id++){
       if(layer>=densityLevels[id])continue
       const {radius,finish}=guides[id]
+      const rand=id<baseGuides.length?baseRand:rimRand
       const base=layer<3,inner=layer>=3&&layer<7
-      const loose=finish==='loose',edge=finish==='temple'||finish==='ribbon'
+      const loose=finish==='loose',edge=finish==='temple'||finish==='ribbon'||finish==='neck'
       const phi=rand()*2*Math.PI,reach=(base?.49:inner?.86:1.16)*Math.sqrt(rand())
       const width=loose?.062+rand()*.083:finish==='baby'?.046+rand()*.061:
         base?Math.min(2.71,radius*(.253+rand()*.264))*(edge?.86:1):
@@ -309,7 +292,8 @@ export function makeFibres(guides,steps,rand){
       const length=loose?.985:edge||finish==='nap'?.892+rand()*.108:
         (base?.848:inner?.855:.795)+rand()*(base?.121:inner?.132:.205)
       const value=base?.63+rand()*.45:inner?.54+rand()*.81:.45+rand()*1.26
-      anchors[cursor/4]=guides[id].anchor||0
+      anchors[cursor/2]=guides[id].anchor||0
+      anchors[cursor/2+1]=guides[id].end||anchors[cursor/2]
       settings[cursor]=id
       settings[cursor+1]=phi
       settings[cursor+2]=reach
@@ -318,7 +302,8 @@ export function makeFibres(guides,steps,rand){
       // A proportional trim removes the entire bend from a long lock.
       // Keep its core close to the curved tip and stagger outer fibres.
       const long=guides[id].points.at(-1).y < -155
-      profile[cursor+1]=long?1-(1-length)*(base?.28:inner?.42:.52):length
+      const trim=finish==='neck'?.17:id>=baseGuides.length?.55:long?(base?.28:inner?.42:.52):1
+      profile[cursor+1]=1-(1-length)*trim
       profile[cursor+2]=value
       profile[cursor+3]=rand()*95
       cursor+=4
@@ -342,7 +327,7 @@ export function makeFibres(guides,steps,rand){
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   geo.setAttribute('fibre',new T.InstancedBufferAttribute(settings,4))
   geo.setAttribute('growth',new T.InstancedBufferAttribute(profile,4))
-  geo.setAttribute('anchor',new T.InstancedBufferAttribute(anchors,1))
+  geo.setAttribute('anchor',new T.InstancedBufferAttribute(anchors,2))
   geo.setIndex(idx)
   geo.instanceCount=counts.at(-1)
   geo.setDrawRange(...ranges[2])
@@ -352,7 +337,7 @@ export function makeFibres(guides,steps,rand){
     paths:{value:paths}, grain:{value:fibreMap()}, segments:{value:steps},
     head:{value:new T.Matrix4()},shoulders:{value:new T.Matrix4()},origin:{value:new T.Vector3()},
     headFit:{value:new T.Vector3(1,1,0)},
-    earFit:{value:Array.from({length:4},()=>new T.Vector3())},
+    ...earUniforms(),
     drape:{value:new T.Vector2()},gathered:{value:0},garment:{value:Array.from({length:24},()=>new T.Vector2())},
     outerEdge:{value:Array.from({length:24},()=>new T.Vector2())},
     baseTint:{value:new T.Color()},accentTint:{value:new T.Color()},blend:{value:0},mixMode:{value:0},
@@ -400,7 +385,7 @@ export function makeFibres(guides,steps,rand){
     }
     uniforms.headFit.value.set(T.MathUtils.clamp(width/.072,.91,1.19),
       T.MathUtils.clamp(1+.84*(height/.111-1),.80,1.27),13.45*(actor.config.detail?.foreheadSlope||0))
-    fitTemples(actor,positions,uniforms)
+    fitEars(actor,positions,uniforms,cover)
     uniforms.drape.value.set(loose?1:0,0)
     uniforms.gathered.value=['flow_tail','ponytail01'].includes(actor.config.hair)?1:0
     if(loose)shoulderProfile(actor,uniforms.origin.value,uniforms.garment.value,uniforms.outerEdge.value)

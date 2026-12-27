@@ -245,8 +245,8 @@ function curtains(c,cut,s){
       [72+6*t,endY,-25-33*t+j(2.4)]
     ],s)
     if(diagonal&&large){
-      p[3][0]=-(15+39*t);p[3][1]=60+37*t;p[3][2]=25-22*t
-      p[4][0]=-(37+27*t);p[4][1]=35+24*t;p[4][2]=25-32*t
+      p[3][0]=-(16+37*t);p[3][1]=61+37*t;p[3][2]=22-23*t
+      p[4][0]=-(36+26*t);p[4][1]=37+24*t;p[4][2]=23-31*t
       p[5][0]=-(54+19*t);p[5][1]=20+12*t;p[5][2]=11-39*t
       p[6][0]=-(63+13*t);p[6][1]=1+15*t;p[6][2]=-7-42*t
     }
@@ -258,10 +258,10 @@ function curtains(c,cut,s){
     const q=[[23,83,-19],[16,86,4],[-3,82,18],[-20,61,25],[-22,42,28],[-15,31,26],[-5,27,24],[3,28,21]]
     const w=[[26,82,-20],[19,86,6],[-22,95,11],[-49,73,11],[-61,55,5],[-68,34,-7],[-71,27,-19],[-72,16,-29]]
     // Taper the width as each section turns, leaving air between the hook and temple.
-    fan(11,p,w,2.46,{curve:8,spread:1.74,finish:'silk'})
-    fan(10,p,q,1.49,{curve:4,spread:1.27,finish:'ribbon'})
-    fan(5,q,[[28,83,-19],[19,86,6],[-1,73,18],[-15,59,26],[-19,40,29],[-13,30,26],[-3,24,24],[6,24,23]],
-      1.1,{curve:1,spread:1.23,finish:'ribbon'})
+    fan(11,p,w,2.13,{curve:8,spread:1.74,finish:'silk'})
+    fan(10,p,q,1.32,{curve:4,spread:1.27,finish:'ribbon'})
+    fan(5,q,[[28,83,-19],[19,86,6],[-1,73,18],[-15,59,26],[-19,42,29],[-14,31,26],[-1,25,24],[10,27,23]],
+      .86,{curve:1,spread:1.23,finish:'ribbon'})
     // Taper the hook into single hairs before the brow.
     for(let i=0;i<12;i++){
       const u=r()
@@ -586,7 +586,15 @@ function sweptFlank(c,cut,s){
         [74-18*u*u+k*1.1,-2+96*u+j(4),-150-11*u],
         [60-16*u*u+k,-24+90*u+j(6),-173-19*u-k]
       ]
-      if(!tied){
+      if(tied){
+        // Tuck the high side sweep below the combed crown. Seen from
+        // the front the upper locks should form a single rounded arc.
+        p[2][1]-=8*u*u
+        p[3][1]-=16*u*u
+        p[4][1]-=22*u*u
+        p[5][1]-=19*u*u
+        p[6][1]-=8*u*u
+      }else{
         // Shorter strokes curl under the main sweep above the ear.
         // Stagger the change of direction through the upper nape.
         const edge=(1-u)**4*(1+.11*Math.sin(1.4*i+s))
@@ -622,6 +630,13 @@ function sweptFlank(c,cut,s){
       [82-27*u,52+51*u,-132],[71-25*u,29+44*u,-166-j(5)],
       [55-19*u,-1+41*u,-190-j(4)],[43-24*u,-29+32*u,-188+j(5)],
       [36-22*u,-58+24*u,-173+j(5)]],s)
+    if(tied){
+      p[1][1]-=10*u
+      p[2][1]-=22*u
+      p[3][1]-=29*u
+      p[4][1]-=24*u
+      p[5][1]-=15*u
+    }
     bunch(p,3.82+j(.66),4,.04,.86,'silk')
     if(i%3===0)stray(p,3.6)
   }
@@ -647,7 +662,8 @@ function brushed(c,cut,s){
     const w=Math.abs(u)
     const m=54+5.6*bell((w-.54)/.26)-20*w**3+1.2*Math.sin(21*u+s)+j(2.55)
     const z=-1-29*w*w-8*w**6
-    const lean=retro?(x<21?-21:-5):tie?s*4:-12+5*Math.sin(u*9)
+    const split=smooth(Math.max(0,Math.min(1,(x-8)/29)))
+    const lean=retro?-20+14*split:tie?x*.065-2.6:-12+5*Math.sin(u*9)
     const lift=(retro?31:tie?3:10)*(1-.83*w)
     const path=[
       [x*.96,m-4,z-4],
@@ -661,7 +677,7 @@ function brushed(c,cut,s){
       [x*.77,54-38*w*w,-197+16*w*w+j(4)],
       [x*.61,13-29*w*w,-204+9*w*w+j(3)]
     ]
-    if(retro&&x>25)for(let k=2;k<6;k++)path[k][1]-=11
+    if(retro)for(let k=2;k<6;k++)path[k][1]-=11*split
     if(i%4===0)stray(path,r()*2.85,.09)
     if(i%2===0)lock(path.map(([x,y,z])=>[x,y-1.3,z-2]),2.76,-.11,'lining')
     bunch(path,2.05+j(.41),4,.062,.66,'temple')
@@ -951,38 +967,6 @@ function featherSweep(c,cut){
   }
 }
 
-// The undercoat ends before the fine perimeter. Crown sections converge
-// into larger, curved locks above paired points at the back of the neck.
-function taperNape(c,cut){
-  if(cut.fringe==='tie')return
-  const neat=['slick','retro','natural'].includes(cut.fringe)
-  const down=cut.fringe==='crop'?4:neat?0:1.5
-  const fade=n=>smooth(Math.min(1,Math.max(0,n)))
-  const swing=neat?.27:Math.min(1,.48+cut.wave*.049)
-  for(const {points,finish,radius} of c.guides){
-    const tip=points.at(-1)
-    if(tip.z>-112||tip.y>-14)continue
-    const centre=tip.x,x=Math.abs(centre)
-    const side=fade((x-15)/48),corner=fade((x-34)/26)
-    const sweep=Math.sin(centre*.22+cut.part*.49)*.55+Math.sin(centre*.45)*.36
-    const lobes=bell((x-16)/12)
-    const layer=finish==='lining'?1:fade((radius-1.75)/3.28)
-    const point=Math.cos(centre*1.375+tip.z)
-    const length=(neat?8:11)*side+7.9*corner-(1-side)*down+(neat?1.6:2.72)*sweep
-      +layer*12.4+(neat?2.6:3.7)*(1-1.62*lobes)+point*(neat?3.5:5.7)
-    const turn=2.6*Math.sin(centre*.097+cut.part)+1.1*sweep
-    for(const q of points){
-      const w=fade((-q.y-16)/82)*fade((-q.z-102)/23)
-      const arch=swing*fade((-q.z-107)/49)*fade((q.y+87)/45)*fade((102-q.y)/58)
-      const stream=centre*.19+q.y*.028+cut.part*.29
-      const ripple=Math.sin(stream)+.38*Math.sin(1.47*stream-3.4)
-      q.y+=length*w
-      q.x+=w*(turn-.04*q.x)+3.9*arch*ripple
-      q.z+=((finish==='lining'?2:.35)-1.8*corner)*w-arch*(3.45*Math.cos(stream)+1.3*ripple)
-    }
-  }
-}
-
 // The hair just behind the ear is much shorter than the back and much
 // finer than the sideburn. The exposed skin widens towards the earlobe.
 function behindEar(c,cut,s){
@@ -1043,7 +1027,6 @@ export function barber(style,c){
   for(const s of [-1,1])behindEar(c,cut,s)
   wrapBack(c,cut)
   if(['slick','retro'].includes(cut.fringe))featherSweep(c,cut)
-  taperNape(c,cut)
   // Round the temples, bringing the undercut closer to the ear and the
   // longest ends into the softer curve of the neck.
   for(const {points,finish} of c.guides){
@@ -1071,4 +1054,5 @@ export function barber(style,c){
       p.z=-98+(p.z+98)*fit
     }
   }
+  return cut
 }

@@ -977,4 +977,5 @@ export function coiffure(style,c){
   if(cut.up!=='half')blendCrown(c,cut)
   if(cut.bob)formNeck(c,cut)
   bendEnds(c,cut)
+  return cut
 }

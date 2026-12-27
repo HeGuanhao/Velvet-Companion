@@ -5,6 +5,7 @@ import {presets} from '../src/looks.js'
 import {garments} from '../src/garments.js'
 import {combSampler} from '../src/strandPath.js'
 import {styleView,aimAtHair} from '../src/hairView.js'
+import {checkEarContours} from './ears.js'
 
 const read=new T.Vector3()
 const shoeStyles=new Map()
@@ -264,12 +265,27 @@ const previousSegments=[
 // change to packing or curve sampling cannot quietly trim one side.
 function checkHairline(style,male,{data,width,height},steps){
   const temples=[new Set(),new Set()],nape=new Set(),extent=[0,0,0,0,0]
+  const short=male&&style!=='ponytail01'
+  const slope=[new Float32Array(12),new Float32Array(12)]
+  // Lowest visible guides across the hairline. Limit the width to the
+  // forehead so a single fringe by the temple cannot fill in the part.
+  const part=new Float32Array(21).fill(Infinity)
   for(let row=0;row<height;row+=3){
     for(let col=0;col<width;col+=steps+2){
       const id=row*width+col
       for(let l=0;l<=steps;l++){
         const j=(id+l)*4,x=data[j],y=data[j+1],z=data[j+2]
         if(!data[j+3])continue
+        if(short&&z< -111&&y< -10){
+          const side=slope[+(x>0)]
+          const a=Math.atan2((-z-111)/57,Math.abs(x)/67)
+          const k=Math.min(11,Math.floor(24*a/Math.PI))
+          side[k]=Math.max(side[k],-y)
+        }
+        if(Math.abs(x)<31.5&&z>1&&y>10){
+          const k=Math.floor((x+31.5)/3)
+          part[k]=Math.min(part[k],y)
+        }
         if(Math.abs(Math.abs(x)-(male?70:66))<8&&Math.abs(z+(male?77:66))<9&&Math.abs(y+23)<4)
           temples[+(x>0)].add(id)
         if(z<-135&&Math.abs(x)<52&&y<-65){
@@ -281,8 +297,23 @@ function checkHairline(style,male,{data,width,height},steps){
   }
   assert(temples.every(a=>a.size>=12),'thin temple on '+style)
   assert(nape.size>=120,'exposed rear on '+style)
-  // A band gathers the hair to the middle at this height.
-  if(style!=='ponytail01')assert(extent.every(n=>n>0),'missing nape sections on '+style)
+  // A straight horizontal strip at -80mm would square off a barbered
+  // neckline. Check both slopes independently, retaining full coverage
+  // through the middle three sections. Tied hair narrows at the band.
+  if(short){
+    assert(extent.slice(1,4).every(n=>n>0),'missing centre at nape on '+style)
+    for(const side of slope){
+      assert(side[0]>20&&side[0]<39&&side[11]>82,'nape length on '+style)
+      for(let k=1;k<side.length;k++){
+        const rise=side[k]-side[k-1]
+        assert(rise>=-3&&rise<=12,'break behind ear on '+style+' section '+k)
+      }
+    }
+  }else if(style!=='ponytail01')assert(extent.every(n=>n>0),'missing nape sections on '+style)
+  // Cover the complete window on parted styles. A high sharp notch
+  // in even one 3mm section showed up as a triangle of exposed scalp.
+  const limit=male?{short04:40,flow_mid:45,flow_37:65,short03:56}[style]:69
+  if(limit)assert(part.every(y=>y<=limit),'raised part on '+style+' '+Math.max(...part))
 }
 function checkCurveSampler(){
   const points=[[2,78,-35],[34,119,-86],[36,104,-144],[28,77,-179],
@@ -330,11 +361,7 @@ export async function checkGroom(actor,i){
     const u=material.uniforms,paths=u.paths.value.image
     assert(paths.height<=2048&&paths.width<=2048)
     checkHairline(style,i,paths,u.segments.value)
-    const anchors=g.attributes.anchor
-    assert.equal(anchors.count,g.attributes.fibre.count)
-    for(const slot of i?[1,2,3,4]:[1,2])assert(anchors.array.includes(slot),'ear fitting '+style)
-    assert(anchors.array.every(slot=>slot<=u.earFit.value.length))
-    assert(u.earFit.value.every(p=>Number.isFinite(p.length())))
+    checkEarContours(actor)
     const body=actor.root.getObjectByName('body').material.userData
     assert(body.hairDensity.value.image.data.some(x=>x>0))
     assert(u.outerEdge.value.every(p=>Number.isFinite(p.x+p.y)&&p.x<=p.y))
@@ -384,6 +411,17 @@ export async function checkGroom(actor,i){
     assert.equal(actor.hair.geometry,g)
     assert(Math.abs(u.volume.value-old-1)<1e-6)
     assert(Number.isFinite(read.fromBufferAttribute(actor.detailMesh.geometry.attributes.normal,30).length()))
+    // Refit the same cut to both extremes without rebuilding the groom.
+    let small
+    for(const earSize of [-1,1]){
+      const detail={...config.detail,earSize,earLobe:.65*earSize,earAngle:-earSize}
+      await actor.dress({...config,detail,volume:(earSize+1)/2})
+      assert.equal(actor.hair.geometry,g)
+      checkEarContours(actor)
+      const heights=u.earBox.value.map(b=>b.x-b.y)
+      if(small)assert(heights.every((h,j)=>h>small[j]+5),'stale ear fit '+style)
+      small=heights
+    }
   }
   const geometry=actor.detailMesh.geometry,bones=actor.rest,old=actor.hair
   actor.config.hair=presets[i].hair
