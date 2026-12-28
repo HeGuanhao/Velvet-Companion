@@ -23,7 +23,12 @@ function Invoke-ProfileFixture([string]$program,[string]$operation,[string]$name
     $p=Start-Process -FilePath $program -WorkingDirectory $work -ArgumentList $operation -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError $err
     # Keep a handle open so Windows PowerShell can read the exit code after a fast exit.
     $null=$p.Handle
-    if(!$p.WaitForExit(105000)){throw "Timed out running $name"}
+    # The full 3D smoke test also runs on software-rendered Windows hosts.
+    # Hold the original process handle and retire only our isolated fixture.
+    if(!$p.WaitForExit(300000)){
+        if (!$p.HasExited) { $p.Kill(); [void]$p.WaitForExit(10000) }
+        throw "Timed out running $name"
+    }
     $p.WaitForExit()
     Get-Content -LiteralPath $log
     if ($p.ExitCode -ne 0) {

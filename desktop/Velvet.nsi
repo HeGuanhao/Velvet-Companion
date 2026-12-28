@@ -93,6 +93,70 @@ Var problem
 Var appLock
 Var upgradeFrom
 Var reopen
+Var linkState
+; Inspect without resolving the old target or following a filesystem link.
+; -1 unsafe, 0 absent, 1 normal shortcut, 2 previous Velvet, 3 owned by this installation.
+!macro InspectDesktop
+  StrCpy $linkState -1
+  System::Call 'kernel32::GetFileAttributesW(w "$desktopPath") i .r3 ?e'
+  Pop $4
+  ${If} $3 = -1
+    ${If} $4 = 2
+    ${OrIf} $4 = 3
+      StrCpy $linkState 0
+    ${EndIf}
+  ${Else}
+    IntOp $3 $3 & 0x411
+    ${If} $3 = 0
+      !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
+      ${If} $0 P<> 0
+        ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
+        ${If} $1 P<> 0
+          ${IPersistFile::Load} $1 '("$desktopPath",0).r2'
+          ${IUnknown::Release} $1 ""
+          ${If} $2 = 0
+            StrCpy $linkState 1
+            ${IShellLink::GetPath} $0 '(.r3,${NSIS_MAX_STRLEN},0,4).r2'
+            ${If} $2 = 0
+              ${GetFileName} "$3" $4
+              ${If} $4 == "${EXE}"
+                StrCpy $linkState 2
+                ${If} $3 == "$INSTDIR\${EXE}"
+                  ${IShellLink::GetArguments} $0 '(.r3,${NSIS_MAX_STRLEN}).r2'
+                  ${If} $2 = 0
+                  ${AndIf} $3 == ""
+                    StrCpy $linkState 3
+                  ${EndIf}
+                ${EndIf}
+              ${EndIf}
+            ${EndIf}
+          ${EndIf}
+        ${EndIf}
+        ${IUnknown::Release} $0 ""
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+!macroend
+
+!macro KeepDesktopChoice
+  ; Adopt a manually restored Velvet shortcut on upgrade, but honour an
+  ; explicit /DESKTOP=0 and never infer consent to start at login.
+  ${If} $oldDir != ""
+  ${AndIf} $desktopFlag != 1
+    !insertmacro InspectDesktop
+    ${If} $linkState >= 2
+      ${GetParameters} $0
+      ClearErrors
+      ${GetOptions} "$0" "/DESKTOP=" $1
+      ${If} ${Errors}
+      ${OrIf} $upgradeFrom != ""
+        StrCpy $desktopFlag 1
+      ${EndIf}
+      ClearErrors
+    ${EndIf}
+  ${EndIf}
+!macroend
 
 !macro CheckOpen
   System::Call 'kernel32::CreateMutexW(p 0, i 1, w "${GUARD}") p .r0 ?e'
@@ -220,6 +284,7 @@ Function .onInit
     StrCpy $INSTDIR $oldDir
     ReadRegDWORD $desktopFlag HKCU "${ARP}" "Desktop"
     ReadRegDWORD $loginFlag HKCU "${ARP}" "AutoRun"
+    !insertmacro KeepDesktopChoice
     Return
     stale:
       SetErrorLevel 1638
@@ -235,6 +300,7 @@ Function .onInit
   ${EndIf}
   !insertmacro LoadFlag desktopFlag "Desktop" 1 "DESKTOP"
   !insertmacro LoadFlag loginFlag "AutoRun" 0 "AUTORUN"
+  !insertmacro KeepDesktopChoice
 FunctionEnd
 
 Function FinishLabels
@@ -264,7 +330,7 @@ Function Choices
   ${NSD_CreateCheckbox} 0 64u 100% 13u "登录 Windows 时自动启动"
   Pop $loginBox
   ${NSD_SetState} $loginBox $loginFlag
-  ${NSD_CreateLabel} 0 92u 100% 26u "仅为当前用户安装。可在 Windows「已安装的应用」中卸载，卸载后保留存档。"
+  ${NSD_CreateLabel} 0 92u 100% 26u "覆盖安装沿用原选项并更新已有桌面快捷方式，无需取消勾选。卸载后保留存档。"
   Pop $1
   SetCtlColors $1 73575C transparent
   !ifdef TESTID
@@ -444,6 +510,13 @@ Section "绮遇"
     Abort
   ${EndIf}
   !insertmacro SetPaths
+  !insertmacro InspectDesktop
+  ${If} $desktopFlag = 1
+  ${AndIf} $linkState = -1
+    MessageBox MB_ICONSTOP|MB_OK "无法更新桌面快捷方式。请检查同名目录、文件类型或写入权限，原有文件未改动。" /SD IDOK
+    SetErrorLevel 1603
+    Abort
+  ${EndIf}
   ; Stage on the installation volume and keep the previous files until all
   ; new files have landed. A failed rename restores the old installation.
   ClearErrors
@@ -474,8 +547,18 @@ Section "绮遇"
   SetOutPath "$INSTDIR"
   CreateDirectory "$INSTDIR\assets"
   IfErrors cleanup
+  ${If} $desktopFlag = 1
+    ; Create a clean link, without inheriting stale arguments or icon paths.
+    CreateShortcut "$staged\Desktop.lnk" "$INSTDIR\Velvet.exe" "" "$INSTDIR\Velvet.exe" 0 SW_SHOWNORMAL "" "打开绮遇"
+    IfErrors cleanup
+  ${EndIf}
   !insertmacro EachFile BackupOne
   !insertmacro EachFile PutOne
+  ${If} $desktopFlag = 1
+    ; Replace only the directory entry. The desktop may be on a different volume.
+    System::Call 'kernel32::MoveFileExW(w "$staged\Desktop.lnk", w "$desktopPath", i 0xB) i .r3'
+    IntCmp $3 0 rollback
+  ${EndIf}
   WriteRegStr HKCU "${ARP}" "DisplayName" "${APP}"
   WriteRegStr HKCU "${ARP}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${ARP}" "InstallLocation" "$INSTDIR"
@@ -489,9 +572,9 @@ Section "绮遇"
   WriteRegDWORD HKCU "${ARP}" "EstimatedSize" ${APP_KB}
   IfErrors rollback
   ReadRegDWORD $0 HKCU "${ARP}" "Desktop"
-  ${If} $desktopFlag = 1
-    CreateShortcut "$desktopPath" "$INSTDIR\Velvet.exe" "" "$INSTDIR\Velvet.exe" 0 SW_SHOWNORMAL "" "打开绮遇"
-  ${ElseIf} $0 = 1
+  ${If} $desktopFlag != 1
+  ${AndIf} $0 = 1
+  ${AndIf} $linkState = 3
     Delete "$desktopPath"
   ${EndIf}
   WriteRegDWORD HKCU "${ARP}" "Desktop" $desktopFlag
@@ -519,6 +602,7 @@ Section "绮遇"
     !insertmacro EachFile RestoreOne
   cleanup:
     SetOutPath "$TEMP"
+    Delete "$staged\Desktop.lnk"
     !insertmacro EachFile ClearOne
     RMDir "$staged\assets"
     RMDir "$staged"
@@ -570,8 +654,12 @@ Section "Uninstall"
   IfErrors failed
   !insertmacro EachFile BackupOne
   ReadRegDWORD $0 HKCU "${ARP}" "Desktop"
-  StrCmp $0 1 0 +2
-    Delete "$desktopPath"
+  ${If} $0 = 1
+    !insertmacro InspectDesktop
+    ${If} $linkState = 3
+      Delete "$desktopPath"
+    ${EndIf}
+  ${EndIf}
   !insertmacro RetireStartMenuLink
   ReadRegStr $0 HKCU "${RUN}" "VelvetCompanion"
   StrCmp $0 '"$INSTDIR\Velvet.exe"' 0 +2

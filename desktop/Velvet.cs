@@ -231,7 +231,7 @@ class Velvet : Window {
             });
             text=await Task.Run(()=>updater.Check(manual,progress.Report));
         } catch (InvalidDataException) {
-            text="无法验证更新，已保留当前版本。";
+            text="更新签名或内容校验失败，已停止安装。请核对官方发布说明，不要运行未通过验证的文件。";
         } catch (System.Net.WebException e) {
             var response=e.Response as System.Net.HttpWebResponse;
             int status=response==null?0:(int)response.StatusCode;
@@ -259,7 +259,16 @@ class Velvet : Window {
             return;
         }
         UpdateLabel("v"+updater.Current+"   检查更新");
-        if(manual)MessageBox.Show(text,"绮遇 · 版本更新");
+        if(manual && updater.ManualAvailable) {
+            if(MessageBox.Show(text+"\n\n是否打开 GitHub 官方发布页？","绮遇 · 版本更新",
+                MessageBoxButton.YesNo,MessageBoxImage.Information,MessageBoxResult.No)==MessageBoxResult.Yes) {
+                try {
+                    using(var page=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Updater.ReleasePage){UseShellExecute=true})) {}
+                } catch(System.ComponentModel.Win32Exception) {
+                    MessageBox.Show("无法打开浏览器。请访问 "+Updater.ReleasePage,"绮遇 · 版本更新");
+                }
+            }
+        } else if(manual)MessageBox.Show(text,"绮遇 · 版本更新");
         else if(updater.Downloaded||updater.ManualAvailable)tray.ShowBalloonTip(4500,"绮遇 · 版本更新",text,Forms.ToolTipIcon.Info);
     }
 

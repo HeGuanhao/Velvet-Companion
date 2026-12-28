@@ -115,11 +115,26 @@ try {
     Assert-VelvetSetup ($info.DisplayVersion -ceq $version -and $info.DisplayName -eq '绮遇 Velvet') 'Windows Apps version and name'
     Assert-VelvetSetup ($info.InstallLocation -eq $dest) 'custom path with spaces and Chinese characters'
     Assert-VelvetSetup ($info.AutoRun -eq 0 -and !(Test-Path -LiteralPath $auto)) 'no automatic launch by default'
-    $links=New-Object -ComObject WScript.Shell
+    Add-Type -Path 'tests\SetupShortcut.cs'
     Assert-VelvetSetup ((Test-Path -LiteralPath "$dest\Desktop.lnk") -and !(Test-Path -LiteralPath "$dest\Start.lnk")) 'only the desktop shortcut is created by default'
     Assert-VelvetSetup ($null -eq $info.StartMenu) 'fresh install has no Start menu option'
-    $shortcut=$links.CreateShortcut("$dest\Desktop.lnk")
+    $shortcut=[SetupShortcut]::new("$dest\Desktop.lnk")
     Assert-VelvetSetup ($shortcut.TargetPath -ieq $program -and $shortcut.WorkingDirectory -ieq $dest) 'desktop target and working directory'
+    # Reinstall after an old or hand-created desktop link has survived.
+    $shortcut.TargetPath="$here\old\Velvet.exe"
+    $shortcut.Arguments='--stale'
+    $shortcut.WorkingDirectory=$here
+    $shortcut.Save()
+    Invoke-SetupCheck $installer '/S'
+    $shortcut=[SetupShortcut]::new("$dest\Desktop.lnk")
+    Assert-VelvetSetup ($shortcut.TargetPath -ieq $program -and !$shortcut.Arguments -and $shortcut.WorkingDirectory -ieq $dest) 'stale desktop shortcut retargeted without user intervention'
+    Assert-VelvetSetup (!(Test-Path -LiteralPath $auto)) 'reinstall does not enable logon'
+    $kept=Join-Path $here 'known-link.lnk'
+    Copy-Item -LiteralPath "$dest\Desktop.lnk" -Destination $kept
+    [IO.File]::WriteAllText("$dest\Desktop.lnk",'personal data')
+    Invoke-SetupCheck $installer '/S' -ExpectError
+    Assert-VelvetSetup ([IO.File]::ReadAllText("$dest\Desktop.lnk") -ceq 'personal data') 'not a shortcut, left unchanged'
+    Copy-Item -LiteralPath $kept -Destination "$dest\Desktop.lnk" -Force
     # Recreate the managed link written by 0.3.1. Failed upgrades and
     # failed uninstalls must leave it in place until the files are safe.
     Copy-Item -LiteralPath "$dest\Desktop.lnk" -Destination "$dest\Start.lnk"
@@ -159,8 +174,15 @@ try {
     Assert-VelvetSetup ((Get-ItemPropertyValue -LiteralPath $arp -Name InstallLocation) -eq $dest -and (Get-ItemPropertyValue -LiteralPath $arp -Name AutoRun) -eq 1) 'upgrade remembers previous options'
     Assert-VelvetSetup (!(Test-Path -LiteralPath "$dest\Desktop.lnk") -and !(Test-Path -LiteralPath "$dest\Start.lnk")) 'upgrade respects desktop opt-out'
     Test-VelvetHandoff
+    $manual=[SetupShortcut]::new("$dest\Desktop.lnk")
+    $manual.TargetPath="$here\previous\Velvet.exe"
+    $manual.Save()
+    Invoke-SetupCheck $installer '/S'
+    Assert-VelvetSetup ([SetupShortcut]::new("$dest\Desktop.lnk").TargetPath -ieq $program -and (Get-ItemPropertyValue -LiteralPath $arp -Name Desktop) -eq 1) 'user restored a desktop link after opting out'
+    Invoke-SetupCheck $installer '/S /DESKTOP=0'
+    Assert-VelvetSetup (!(Test-Path -LiteralPath "$dest\Desktop.lnk")) 'explicit opt-out still wins'
     # A user may have replaced the link with another shortcut since install.
-    $custom=$links.CreateShortcut("$dest\Start.lnk")
+    $custom=[SetupShortcut]::new("$dest\Start.lnk")
     $custom.TargetPath="$dest\私人笔记.txt"
     $custom.Save()
     New-ItemProperty -LiteralPath $arp -Name StartMenu -Value 1 -PropertyType DWord | Out-Null

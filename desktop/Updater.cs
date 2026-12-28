@@ -405,7 +405,7 @@ internal sealed partial class Updater {
         if(setup!=null) {
             if(setup<=Current)return "当前已是最新版本  "+Current;
             ManualAvailable=true;
-            return "发现绮遇 "+setup+"，但该版本未发布可验证的自动更新包，已保留当前版本。";
+            return "发现绮遇 "+setup+"，本次需手动安装。请从托盘退出后用官方安装包覆盖升级，存档会保留。";
         }
         if(json==null)json=RemoteHeader();
         var m=UpdateManifest.Parse(json);
