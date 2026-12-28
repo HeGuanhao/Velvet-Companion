@@ -23,6 +23,8 @@ import {facePanel,hairPanel,resetPanel} from './vanity-panel.js'
 const $=s=>document.querySelector(s)
 const canvas=$('#stage')
 const host=window.chrome?.webview
+// Only the isolated --check --check-small host installs this flag before boot.
+const smallCheck=!!host && window.velvetSmallCheck===true
 const music=studioMusic(notice)
 let pet=false
 const nextReaction=[0,0]
@@ -117,6 +119,9 @@ function draw(){
 }
 function animate(now){
   requestAnimationFrame(animate)
+  // Leave room for input, save receipts and screenshots on a software GPU.
+  // Direct draws on resize, wardrobe changes and right drag still run immediately.
+  if(smallCheck && now-last<500)return
   if(contextLost||document.hidden||(!running&&!engine.actors[active]?.reaction)||dragging||busy||now-last<(pet&&!engine.actors[active].reaction?66:host?50:40))return
   time+=Math.min(110,now-last)/1000
   last=now
@@ -844,7 +849,7 @@ async function boot(){
       looks.splice(0,2,...recovery.looks.map((c,i)=>normalizeLook(c,i)))
       ;({active,tab,angle,view,part=0,room=true,running=true}=recovery)
     }else recovery=null
-    engine=await studio(canvas,looks,!!session?.getItem('velvet-retry'))
+    engine=await studio(canvas,looks,!!session?.getItem('velvet-retry'),smallCheck)
     controls()
     if(recovery)options()
     session?.removeItem('velvet-backup')

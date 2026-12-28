@@ -62,20 +62,20 @@ internal static class LegacyMigration {
         return true
     })()";
     [STAThread] static int Main(string[] args) {
-        if(args.Length!=1)return 2;
+        if(args.Length!=1 && !(args.Length==2 && args[1]=="--check-warp"))return 2;
         if(args[0]=="verify" || args[0]=="recheck") {
             try {Verify(args[0]=="recheck");return 0;}
             catch(Exception e){Console.Error.WriteLine(e);return 1;}
         }
         if(args[0]!="seed" && args[0]!="change")return 2;
+        var check=new WebViewCheck(Root,args.Length==2);
         var app=new Application();
         var view=new WebView2();
         var window=new Window {Width=240,Height=160,ShowInTaskbar=false,ShowActivated=false,
             Opacity=0,Left=-6400,Top=-4400,Content=view};
         window.Loaded+=async delegate {
             try {
-                var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Root,"test-profile"));
-                await view.EnsureCoreWebView2Async(env);
+                await check.Attach(Path.Combine(Root,"test-profile"),env=>view.EnsureCoreWebView2Async(env));
                 var core=view.CoreWebView2;
                 var site=Directory.CreateDirectory(Path.Combine(Root,"site"));
                 File.WriteAllText(Path.Combine(site.FullName,"Velvet.html"),"<!doctype html><title>Test</title>");
@@ -83,12 +83,13 @@ internal static class LegacyMigration {
                 core.NavigationCompleted+=async (sender,e)=>{
                     try {
                         Require(e.IsSuccess,"fixture origin");
-                        var ok=await core.ExecuteScriptAsync(args[0]=="seed"?Seed:Change);
+                        var ok=await check.Script(core,args[0],args[0]=="seed"?Seed:Change);
                         Require(ok=="true","WebView localStorage");
                         view.Dispose();
                         app.Shutdown(0);
                     }catch(Exception ex){Console.Error.WriteLine(ex);app.Shutdown(1);}
                 };
+                check.Log("navigate fixture");
                 core.Navigate("https://velvet.local/Velvet.html");
             }catch(Exception ex){Console.Error.WriteLine(ex);app.Shutdown(1);}
         };

@@ -8,7 +8,7 @@ import {lowerCut} from './garments.js'
 import {garmentCamera} from './lining.js'
 import {styleView,aimAtHair} from './hairView.js'
 
-export async function studio(canvas,looks,recovering=false){
+export async function studio(canvas,looks,recovering=false,smallCheck=false){
  const native=!!window.chrome?.webview
  const density=native?Math.min(devicePixelRatio,1.38):Math.min(Math.max(devicePixelRatio,1.4),1.75)
  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true})
@@ -45,13 +45,13 @@ export async function studio(canvas,looks,recovering=false){
  key.target.position.y=1.15
  scene.add(key.target)
  key.castShadow=true
- key.shadow.mapSize.setScalar(recovering||native?1024:1536)
+ key.shadow.mapSize.setScalar(smallCheck?512:recovering||native?1024:1536)
  canvas.addEventListener('webglcontextrestored',()=>{
    antialiasHair=multisampled()
    recovering=true
    key.shadow.map?.dispose()
    key.shadow.map=null
-   key.shadow.mapSize.setScalar(1024)
+   key.shadow.mapSize.setScalar(smallCheck?512:1024)
    bakeLighting()
  })
  Object.assign(key.shadow.camera,{left:-1.25,right:1.25,top:1.2,bottom:-1.2,near:.2,far:12})
@@ -120,7 +120,9 @@ export async function studio(canvas,looks,recovering=false){
    // A small desktop companion gets enough real samples for the fringe.
    // Keep the close-up cameras at native density and retain the pixel cap.
    const target=portrait||view==='feet'?0:Math.min(pet?3:1.85,(pet?940:1030)/h)
-   const ratio=Math.min(recovering?1:Math.max(pet?1.15:density,target),Math.sqrt((recovering?1350000:2304000)/(w*h)))
+   // A smaller window alone would still supersample the pet to 940px.
+   const ratio=smallCheck ? Math.min(.75,Math.sqrt(145000/(w*h)))
+     : Math.min(recovering?1:Math.max(pet?1.15:density,target),Math.sqrt((recovering?1350000:2304000)/(w*h)))
    if(Math.floor(w*ratio)!==canvas.width || Math.floor(h*ratio)!==canvas.height)
      renderer.setDrawingBufferSize(w,h,ratio)
    camera.aspect=ar

@@ -42,11 +42,9 @@ function Invoke-DesktopTest([string]$Name, [string[]]$Options = @()) {
 Invoke-DesktopTest 'test-profile'
 Invoke-DesktopTest 'setup'
 Invoke-DesktopTest 'test-setup' @('-SkipBuild')
-# GitHub's Windows runners do not have a dedicated graphics card.
-# Use Windows software rendering for the isolated WebView2 test only.
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--use-angle=d3d11-warp --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows'
-try { Invoke-DesktopTest 'test-migration' }
-finally { Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction SilentlyContinue }
+# Elevated WebView2 hosts can ignore environment overrides. Configure the
+# isolated fixture and both game launches through the WebView2 API instead.
+Invoke-DesktopTest 'test-migration' @('-SoftwareRendering')
 if ((Get-Item -LiteralPath "release/Velvet-Setup-$version-x64.exe").VersionInfo.ProductVersion -cne $version) {
     throw 'Unexpected installer version'
 }

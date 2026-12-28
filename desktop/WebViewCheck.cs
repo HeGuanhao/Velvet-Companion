@@ -1,0 +1,60 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Web.WebView2.Core;
+
+// Only constructed by --check and the isolated legacy-profile fixture.
+// All processes sharing the test profile must start WebView2 with the same options.
+internal sealed class WebViewCheck {
+    const string WarpArguments="--use-angle=d3d11-warp --disable-background-timer-throttling "+
+        "--disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
+    readonly Stopwatch clock=Stopwatch.StartNew();
+    readonly string file;
+    readonly bool software;
+    internal WebViewCheck(string folder,bool softwareRendering) {
+        file=Path.Combine(folder,"check.log");
+        software=softwareRendering;
+        File.WriteAllText(file,"Started "+DateTime.UtcNow.ToString("o")+" warp="+software+Environment.NewLine);
+    }
+
+    // Flush each marker so a watchdog can report a stuck renderer even if
+    // the WPF dispatcher never processes a managed timeout. Never log JS,
+    // WebView messages, click tickets or profile contents.
+    internal void Log(string message) {
+        File.AppendAllText(file,clock.ElapsedMilliseconds+"ms "+message+Environment.NewLine);
+    }
+
+    internal async Task Step(string name,Func<Task> start,int seconds=45) {
+        var before=clock.ElapsedMilliseconds;
+        Log("begin "+name);
+        using(var timer=new CancellationTokenSource()) {
+            var task=start();
+            var limit=Task.Delay(TimeSpan.FromSeconds(seconds),timer.Token);
+            if(await Task.WhenAny(task,limit)!=task){
+                Log("timeout "+name);
+                throw new TimeoutException(name+" exceeded "+seconds+"s");
+            }
+            timer.Cancel();
+            await task;
+        }
+        Log("done "+name+" ("+(clock.ElapsedMilliseconds-before)+"ms)");
+    }
+
+    internal async Task Attach(string profile,Func<CoreWebView2Environment,Task> attach) {
+        var options=software ? new CoreWebView2EnvironmentOptions {AdditionalBrowserArguments=WarpArguments} : null;
+        CoreWebView2Environment env=null;
+        await Step("environment",async delegate {
+            env=await CoreWebView2Environment.CreateAsync(null,profile,options);
+        });
+        Log("WebView2 "+env.BrowserVersionString);
+        await Step("controller",()=>attach(env));
+    }
+
+    internal async Task<string> Script(CoreWebView2 core,string name,string code) {
+        string result=null;
+        await Step(name,async delegate {result=await core.ExecuteScriptAsync(code);});
+        return result;
+    }
+}

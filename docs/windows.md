@@ -51,7 +51,17 @@ Windows 版沿用 `%LOCALAPPDATA%\VelvetCompanion\WebView` 和 `https://velvet.l
 
 测试用 `--check` 在工作目录下建立独立的 `test-profile` 和 `test-saves`，不会修改真实玩家档案。以下命令可以重复执行，分别检查首次启动和恢复搭档。用 `check.log` 和 `check-*.png` 核对选人、右键横拖、互动、坐姿、切换搭档、返回试衣间和鞋履镜头。在全新的测试档上使用 `--check --check-coins` 可模拟连续两次点击。`test-migration.ps1` 在二次启动时执行这项测试，核对实际余额只增加 1 枚。
 
-迁移测试在两次启动中都传入 `--check --check-small`，将离屏试衣间限制在 880 × 650 逻辑像素以内，减少 Windows 软件渲染的内存开销。普通启动不受影响。测试等待实际转身角度与模式切换回执，检查 WebGL 状态并对截图采样。丢失渲染上下文或整张截图为单色时，检查会失败。
+迁移测试两次启动都使用 `--check --check-small`。离屏试衣间最大为 880 × 650 逻辑像素，WebGL 画布最多 14.5 万像素，阴影贴图为 512 × 512。连续动画每秒最多刷新两次，拖动、切换视角和窗口尺寸变化仍可立即绘制。普通启动和单独的 `--check` 保留原画质与帧率。
+
+要在本机复现云端的软件渲染测试，先构建 Windows 程序，再运行以下命令。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\desktop\test-migration.ps1 -SoftwareRendering
+```
+
+脚本通过 [WebView2 初始化选项](../desktop/WebViewCheck.cs) 为同一测试目录中的旧版数据写入程序和游戏请求 WARP。请从输出中的 `renderer` 确认实际运行的图形后端。测试等待角度显示与本机保存回执一致，验证姿势切换后的角度，检查 WebGL 状态、画布大小以及每次启动的 10 张网页截图。丢失渲染上下文、单色截图或检查未完成都会使预演失败。
+
+每个进程仍有 300 秒上限。每隔 15 秒输出最近进度，单次脚本调用限时 45 秒，单次截图限时 60 秒。失败时先看末尾的阶段名称和耗时。测试目录中的 `first-check.log` 与 `second-check.log` 记录两次启动，首次截图另存至 `first-frames`，第二次截图保留在测试目录根部。预演不会上传模拟存档或浏览器缓存。
 
 ```powershell
 $work = New-Item -ItemType Directory -Force -Path .work\native-check
