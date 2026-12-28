@@ -23,7 +23,7 @@ npm.cmd run test:setup
 
 ## 安装、升级、卸载
 
-[Velvet.nsi](../desktop/Velvet.nsi) 使用 [NSIS](https://nsis.sourceforge.io/Docs/Chapter4.html) 为当前用户安装。默认目录为 `%LOCALAPPDATA%\Programs\Velvet Companion`，可用「浏览」更改位置。首次安装只勾选「创建桌面快捷方式」，「登录 Windows 时自动启动」默认关闭。完成页预先勾选「打开绮遇」，普通静默安装不会打开游戏。用户选择立即更新并重启时，游戏会在更新成功后打开。原目录升级时沿用上次的桌面快捷方式和自启选择。
+[Velvet.nsi](../desktop/Velvet.nsi) 使用 [NSIS](https://nsis.sourceforge.io/Docs/Chapter4.html) 为当前用户安装。默认目录为 `%LOCALAPPDATA%\Programs\Velvet Companion`，可用「浏览」更改位置。首次安装只勾选「创建桌面快捷方式」，「登录 Windows 时自动启动」默认关闭。完成页预先勾选「打开绮遇」，普通静默安装不会打开游戏。用户选择立即更新并重启时，游戏会在更新成功后打开。原目录升级时沿用上次的桌面快捷方式和自启选择。勾选桌面图标时，安装器会用新的程序路径、工作目录和图标覆盖已有快捷方式。在桌面手动恢复的绮遇快捷方式也会被识别。
 
 - 向导不再提供开始菜单选项。旧版登记过的开始菜单快捷方式，只有在目标仍指向本次安装的 `Velvet.exe` 且没有额外参数时才会清理。用户替换过的快捷方式会保留。
 - Windows「已安装的应用」登记在当前用户的 `Software\Microsoft\Windows\CurrentVersion\Uninstall\VelvetCompanion`，包含版本、安装路径、图标、常规与静默卸载命令。
@@ -61,9 +61,9 @@ Get-Content -LiteralPath .work\native-check\check.log -Tail 10
 
 ## 游戏内更新
 
-从 0.3.3 及更早版本升级到 0.4.1 需要手动运行一次安装包。旧版只认识早期的更新签名。原安装版先退出托盘里的绮遇，在同一账户下装回原目录。解压版请安装到独立目录，确认造型和进度已导入后再整理旧程序。
+从 0.3.3 及更早版本升级到 0.4.2 需要手动运行一次安装包。旧版只认识早期的更新签名。原安装版先退出托盘里的绮遇，在同一账户下装回原目录。解压版请安装到独立目录，确认造型和进度已导入后再整理旧程序。
 
-0.3.4 和 0.4.0 正式安装版可直接获取 0.4.1。右键菜单中的「自动下载更新，退出时安装」默认开启。安装版在启动时检查正式版。想立即安装时，先保存造型，再点「检查更新」或菜单中的安装并重启选项。选「是」会退出并在升级成功后重新打开，选「否」在正常退出时安装，选「取消」保留当前版本。断网可以离线玩。
+0.3.4、0.4.0 和 0.4.1 正式安装版可直接获取 0.4.2。右键菜单中的「自动下载更新，退出时安装」默认开启。安装版在启动时检查正式版。想立即安装时，先保存造型，再点「检查更新」或菜单中的安装并重启选项。选「是」会退出并在升级成功后重新打开，选「否」在正常退出时安装，选「取消」保留当前版本。断网可以离线玩。
 
 1. [SignedSetup.cs](../desktop/SignedSetup.cs) 先从本项目的 `releases/latest/download/velvet-setup-v2.json` 读取清单。请求失败时尝试 GitHub Releases API。更新清单必须通过内置的 [v2 公钥](../desktop/UpdateKeyV2.xml) 验证。清单格式为 `velvet-win-setup-x64-v2`，签名覆盖格式、版本、字节数和 SHA-256。清单内容无效时停止更新。
 2. 对于更高版本，程序先核对当前用户的安装登记、运行目录、版本和 `Velvet.install`。下载地址由固定仓库和已验证的版本号构成。安装包暂存到 `%LOCALAPPDATA%\VelvetCompanion\Updates\setup-v2.exe.part`，校验大小与内容后替换缓存。中断后下次检查会清理临时文件，完整缓存经重新核验后可以复用。
@@ -72,18 +72,14 @@ Get-Content -LiteralPath .work\native-check\check.log -Tail 10
 
 ## 发布 Windows 版本
 
-打包前一并更新 `package.json`、`package-lock.json` 与 [安装目录内的说明](../desktop/README.txt)。`setup.ps1` 会检查程序版本、说明里的版本和安装包名是否匹配。普通构建运行 `npm.cmd run setup`。发布游戏内更新时，由持有匹配密钥的 Windows 用户完成以下步骤。
+打包前一并更新 `package.json`、`package-lock.json` 与 [安装目录内的说明](../desktop/README.txt)。`setup.ps1` 会检查程序版本、说明里的版本和安装包名是否匹配。普通构建运行 `npm.cmd run setup`。正式版使用 [Windows 正式版工作流](https://github.com/HeGuanhao/Velvet-Companion/actions/workflows/release.yml)。发布人可在任意电脑登录项目所有者的 GitHub 账号操作，无须在该电脑保存密钥。
 
-```powershell
-.\desktop\build.ps1
-.\desktop\test-setup.ps1 -SkipBuild
-.\desktop\setup.ps1 -SkipBuild -SignUpdate
-.\desktop\test-updates.ps1 -SignedSetup
-```
+1. 先更新版本、安装说明、[本版说明](release.md) 和下载链接，提交到受保护的 `main`。
+2. 在 Actions 里选「Windows 正式版」，选择 `main`，留空预演编号并运行。构建任务执行游戏与衣柜单元测试、网页构建、存档迁移、安装升级和卸载测试。修改角色、服装或姿势时另用 `npm.cmd test` 跑完整的试穿矩阵，耗时较长。独立签发任务在 `velvet-release-v3` 环境中使用托管身份，先核对原 v2 公钥，再签发和验证清单。环境名不改变更新协议。
+3. 确认两个任务都成功，取本次运行页面的数字编号。再次运行同一工作流，填入该编号。工作流只接受项目所有者对同一提交的成功预演。提交变化或预演产物过期时请重新预演。
+4. 发布任务不读取签名凭据。它复核预演产物，创建草稿，逐项比对 GitHub 记录的文件名、大小和 SHA-256，然后发布。请勿在预演后重新编译或替换附件。
 
-[签名脚本](../desktop/sign.ps1) 在本机使用当前 Windows 账户保护的密钥文件 `%LOCALAPPDATA%\VelvetPublisher\windows-v2.dpapi`，先核对公钥，再签署安装包清单。项目已有发布身份，后续发版请沿用。仅分发公钥，私钥、凭据和用户存档都应留在本机。更新签名用于绮遇的内置校验，安装包尚未使用 Windows Authenticode 证书，系统可能提示未知发布者。
-
-在对应标签的 GitHub Release 草稿中上传同一次构建生成的三个文件。
+保留[签名工具](../desktop/sign.ps1)在原签发电脑的本地兼容模式。切勿将私钥、口令、凭据或存档提交到仓库。应用更新签名与 Windows Authenticode 是两种机制，系统仍可能提示未知发布者。
 
 | 文件 | 用途 |
 | --- | --- |

@@ -1,4 +1,11 @@
-param([switch]$Initialize, [switch]$TestBuild, [switch]$Installer)
+param([switch]$Initialize, [switch]$TestBuild, [switch]$Installer, [switch]$Hosted)
+if ($Hosted -and (!$Installer -or $Initialize -or $TestBuild -or
+    $env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REF -cne 'refs/heads/main' -or
+    $env:GITHUB_REPOSITORY_ID -cne '1512172503' -or $env:GITHUB_REF_PROTECTED -ne 'true' -or
+    $env:GITHUB_ACTOR_ID -cne '119019103' -or $env:GITHUB_TRIGGERING_ACTOR -cne 'HeGuanhao' -or
+    $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted')) {
+    throw 'Only the protected installer release workflow may use the hosted signer.'
+}
 if ($Installer -and $TestBuild) {throw 'A test installer must never be signed for release.'}
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Security
@@ -38,10 +45,16 @@ try {
         Write-Output "Created Windows user-protected identity $generation. Only the public key belongs in source control."
         exit 0
     }
-    if (!(Test-Path -LiteralPath $secret)) {throw 'No local release signing identity.'}
-    $raw = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($secret),$entropy,$scope)
+    if ($Hosted) {
+        if (!$env:VELVET_INSTALLER_CSP_B64) {throw 'Missing installer release identity.'}
+        try { $raw = [Convert]::FromBase64String($env:VELVET_INSTALLER_CSP_B64) }
+        finally { $env:VELVET_INSTALLER_CSP_B64 = $null }
+    } else {
+        if (!(Test-Path -LiteralPath $secret)) {throw 'No local release signing identity.'}
+        $raw = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($secret),$entropy,$scope)
+    }
     try { $rsa.ImportCspBlob($raw) } finally { [Array]::Clear($raw,0,$raw.Length) }
-    if ($rsa.ToXmlString($false) -cne [IO.File]::ReadAllText($public).Trim()) {
+    if ($rsa.PublicOnly -or $rsa.KeySize -ne 3072 -or $rsa.ToXmlString($false) -cne [IO.File]::ReadAllText($public).Trim()) {
         throw 'The publishing key does not match this project.'
     }
     $root = (Get-Location).Path
@@ -89,6 +102,10 @@ try {
     $signature=[Convert]::ToBase64String($rsa.SignData($payload,$algorithm))
     $json=[ordered]@{format=$format;version=$version;bytes=$size;sha256=$hash;signature=$signature} | ConvertTo-Json
     [IO.File]::WriteAllText((Join-Path $out $manifest),$json,$utf8)
+    if ($Hosted) {
+        $manifestHash = (Get-FileHash -LiteralPath (Join-Path $out $manifest) -Algorithm SHA256).Hash.ToLowerInvariant()
+        @("$hash  $($setup.Name)", "$manifestHash  $manifest") | Set-Content -LiteralPath (Join-Path $out 'SHA256SUMS.txt') -Encoding ASCII
+    }
     Write-Output "Velvet $version Windows x64 - $size bytes - SHA256 $hash"
 } finally {
     $rsa.Dispose()

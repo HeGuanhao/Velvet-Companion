@@ -2,7 +2,9 @@
 
 在试衣间为祁川和伊芙捏脸、试衣、拍照，再把喜欢的 3D 搭档放到 Windows 桌面。游戏进度保存在本机，离线也能换装和互动。
 
-**[下载绮遇 0.4.1 · Windows 64 位安装包 · 56.17 MB](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Setup-0.4.1-x64.exe)**　·　[更新说明](https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.4.1)　·　[校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/SHA256SUMS.txt)
+**[下载绮遇 · Windows 64 位最新安装包](https://github.com/HeGuanhao/Velvet-Companion/releases/latest)**　·　[本版说明](docs/release.md)　·　[校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/latest/download/SHA256SUMS.txt)
+
+**0.4.2 更新了安装与升级体验。** 原目录覆盖安装时，已有的绮遇桌面图标会更新到新程序。保持原来的勾选即可，无须重新设置开机自启。
 
 [![绮遇 0.4.1，伊芙的法式大波浪与祁川的松影卷烫。点击观看 30 秒实机对比](docs/media/portrait-041.jpg)](docs/media/portrait-041.mp4)
 
@@ -60,17 +62,17 @@
 
 ## 安装与升级
 
-**已安装 0.3.4 或 0.4.0** 的玩家可以在托盘菜单点「检查更新」。核验通过后可立即重启安装，也可以等下次正常退出时安装。升级保留捏脸数值、已购款式、收藏、设置与金币。
+**已安装 0.3.4、0.4.0 或 0.4.1 正式版** 的玩家可以在托盘菜单点「检查更新」。核验通过后可立即重启安装，也可以等下次正常退出时安装。升级保留捏脸数值、已购款式、收藏、设置与金币。
 
 **0.3.3 或更早版本**需要手动运行一次本页的安装包。先在托盘退出绮遇，再用原 Windows 账户安装到原目录。
 
 1. 运行安装包。首次安装可点「浏览」选择安装位置。
-2. 首次安装只预选「创建桌面快捷方式」，可按需勾选「登录 Windows 时自动启动」。安装器不创建开始菜单快捷方式。原目录升级时沿用桌面快捷方式与自启偏好。
+2. 首次安装只预选「创建桌面快捷方式」，可按需勾选「登录 Windows 时自动启动」。安装器不创建开始菜单快捷方式。原目录升级时沿用桌面快捷方式与自启偏好。桌面已有图标时，保持勾选即可覆盖更新。
 3. 完成页默认勾选「打开绮遇」。首次进入时选择伊芙或祁川，已有桌面搭档的用户会回到上次的角色。
 
 **从解压版升级**时，请使用原 Windows 账户，将程序装到独立文件夹。第一次启动会尝试导入旧桌面版的本机造型、金币、收藏、已购内容与工作进度。旧存档里正在穿的单品和收藏的上衣会保留使用资格。确认数据后再整理旧程序，旧版后续的改动不会再次合并。
 
-支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。下载后可用 PowerShell 运行 `Get-FileHash .\Velvet-Setup-0.4.1-x64.exe`，将输出的 SHA-256 与[本版校验文件](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/SHA256SUMS.txt)对照。
+支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。下载后可用 PowerShell 运行 `Get-FileHash .\Velvet-Setup-0.4.2-x64.exe`，将输出的 SHA-256 与[本版校验文件](https://github.com/HeGuanhao/Velvet-Companion/releases/latest/download/SHA256SUMS.txt)对照。
 
 ## 桌面操作
 
