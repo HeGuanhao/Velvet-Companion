@@ -8,6 +8,7 @@ export function checkStudioHairline(style,male,{data,width,height},steps){
   const neck=new Set(),stripes=Array.from({length:5},()=>new Set())
   const nape=[new Float32Array(12),new Float32Array(12)]
   const scalp=new Float32Array(21).fill(Infinity)
+  const part=male?null:Array.from({length:3},()=>Array.from({length:25},()=>new Map()))
   const crown=new Float32Array(17),bank=new Float32Array(8),tied=[0,0]
   const centre=[Infinity,Infinity],bend=[Infinity,Infinity]
   let knot=0,tail=0,guides=0,high=0
@@ -35,7 +36,15 @@ export function checkStudioHairline(style,male,{data,width,height},steps){
         neck.add(id)
         if(y< -80&&y> -94)stripes[Math.floor((x+52)*5/104)].add(id)
       }
-      if(!male)continue
+      if(!male){
+        // Three cross-sections from the fringe towards the whorl. One
+        // isolated flyaway must not hide a hollow in the dense layers.
+        if(r>=.8&&a<50&&y>=64&&z<= -22&&z> -94){
+          const bin=part[Math.floor((-z-22)/24)][12+Math.round(x/4)]
+          bin.set(id,Math.max(bin.get(id)||0,y))
+        }
+        continue
+      }
       if(y< -10&&z< -111){
         const k=Math.min(11,Math.floor(24*Math.atan2((-z-111)/57,a/67)/Math.PI))
         nape[side][k]=Math.max(nape[side][k],-y)
@@ -59,7 +68,19 @@ export function checkStudioHairline(style,male,{data,width,height},steps){
   check(temple.every(side=>side.size>=30),'sparse temple coverage')
   check(front.every(side=>side.size>=14)&&scalp.every(y=>y<=64),'receding at the part')
   check(neck.size>=320&&stripes.every(s=>s.size>=3),'nape coverage')
-  if(!male)return
+  if(!male){
+    for(const section of part){
+      const profile=section.map(bin=>[...bin.values()].sort((a,b)=>b-a)[3])
+      check(profile.every(Number.isFinite),'gap across crown')
+      // A small natural seam is fine. Detect an inset at any parting,
+      // including the swept cuts, at 12, 20 and 28 mm to either side.
+      for(const step of [3,5,7])for(let i=step;i+step<profile.length;i++){
+        const chord=.5*(profile[i-step]+profile[i+step])
+        check(chord-profile[i]<4.5,'sunken part at x='+4*(i-12)+' mm')
+      }
+    }
+    return
+  }
   check(bridge.every(side=>side.size>=50),'gap above sideburn')
   if(style==='ponytail01'){
     check(knot>200&&tail>65&&tail<145,'missing low knot')

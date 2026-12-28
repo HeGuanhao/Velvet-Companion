@@ -1,7 +1,8 @@
 """伊芙. Ten Blender curve cuts, with separate shoulder, ear, part and tie constraints."""
 import numpy as np
 from math import cos, sin, pi
-from salon import Salon, path, ramp, sample, hairline
+from salon import path, ramp, sample, hairline
+from eve_crown import EveSalon
 
 # Cubic rail banks start on the partition. Each row is one sweep down to
 # the jaw. Lengths, face tendrils and the visible part are cut independently.
@@ -772,7 +773,7 @@ def collar_bridge(g,s,num):
         g.add(p,1.37+j(.43),5,'ribbon',.89+j(.12),1.,5.,1,shoulder=True)
 
 def create(num):
-    g=Salon(306733+997*num)
+    g=EveSalon(num,parting[num])
     for s in (-1,1):
         scalp(g,s,num)
         if num in (1,2,3,4,6,10):fringe(g,s,num)

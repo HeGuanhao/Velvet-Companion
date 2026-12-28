@@ -35,14 +35,25 @@ def tile(start,stop,m):
     # The skin just below the supratarsal crease sits forward. The fold rolls
     # back a fraction at the corners, rather than applying a uniform eye line.
     t=np.clip((a-69)/22,-1.45,1.45)
-    y0=1700.1+7.9*t*t-2.4*t+.32*n(10,2)+(.38 if m else -.31)
-    top=sm(45,57,a)*sm(99,82,a)
-    dy=y-y0
-    fold=(-.33*bell(dy/2.08)+.401*bell((dy-3.41)/2.81)+.192*bell((dy+3.71)/3.60))*top
+    if m:
+        # One continuous crease, tapered near both corners. Keep skin grain
+        # in the green channel so it can't bend the edge of the fold.
+        dy=y-(1698.65+8.31*t*t-2.62*t)
+        top=sm(45,59,a)*sm(98,82,a)
+        fold=(-.205*bell(dy/1.72)+.216*bell((dy-3.08)/2.87)+.069*bell((dy+3.36)/3.58))*top
+    else:
+        dy=y-(1700.1+7.9*t*t-2.4*t+.32*n(10,2)-.31)
+        top=sm(45,57,a)*sm(99,82,a)
+        fold=(-.33*bell(dy/2.08)+.401*bell((dy-3.41)/2.81)+.192*bell((dy+3.71)/3.60))*top
     lower=1730.8-8.6*t*t-1.035*t
     dy2=y-lower
     pad=sm(48,60,a)*sm(93,78,a)
-    fold+=pad*(.464*bell((dy2-1.7)/3.61)-.086*bell((dy2-6.81)/2.66))
+    if m:
+        # The pretarsal roll rises just below the lower lid. Blend its lower
+        # flank gently into the cheek, without engraving a second crease.
+        fold+=pad*.321*bell((dy2-1.94)/5.3)
+    else:
+        fold+=pad*(.464*bell((dy2-1.7)/3.61)-.086*bell((dy2-6.81)/2.66))
     # Two interleaved sets of lines radiate outwards from the seam into the
     # vermilion. They split and fade into the boundary of each lip.
     ay=abs(y-1859)
@@ -71,7 +82,7 @@ def tile(start,stop,m):
         weather+=bell(d/(.97+i*.28))*sm(94.,47.,a)*(.277+.26*n(15,21))
     d=a-23.-.465*(y-1794.)+.00193*(y-1794.)**2
     weather+=.37*bell(d/2.6)*sm(1798.,1809.,y)*sm(1868.,1841.,y)
-    weather+=.46*bell((dy2-6.8-.29*n(4.2,25))/1.26)*pad
+    weather+=(.045 if m else .46)*bell((dy2-6.8-.29*n(4.2,25))/1.26)*pad
     field=(fold+lip)*fade
     grain=(pores+.078*n(.29,15))*fade
     worn=(.255+.194*coarse+.46*weather+.165*sm(.57,.9,n(1.39,35))*sm(1722,1762,y))*fade

@@ -18,7 +18,7 @@ export function skinShader(shader,material){
   shader.fragmentShader='uniform sampler2D reliefMap; uniform float nearLevel; uniform vec4 complexion,whiskerInk;\n'+shader.fragmentShader
 }
 
-export const microSurface=String.raw`
+export const microSurface=male=>String.raw`
   vec2 localUv=(px.yx-vec2(898.4,1610.))/320.;
   vec4 sampleField=texture2D(reliefMap,localUv);
   float satinSkin=complexion.x, worn=complexion.y;
@@ -43,7 +43,12 @@ export const microSurface=String.raw`
   col*=mix(vec3(1.),vec3(.916,.835,.809)+sunspot,worn*(.4+.6*bare));
   col*=1.+micro*(pore*.449-wear*(.11+.447*worn)*bare);
   col*=1.-striae*(.052+.096*skinPower)*detail;
-  float infold=max(0.,-relief);
+  ${male?`
+  // As the eyelid unfolds, the crease loses its occlusion. The UV stays
+  // attached to the same moving skin even during a one-sided blink.
+  float blink=smoothstep(.12,.94,scalpPoint.x>0.?lidBlink.x:lidBlink.y);
+  float unfold=blink*patchAt(p,vec2(70.,1700.),vec2(39.,13.));`:''}
+  float infold=max(0.,-relief)${male?'*(1.-.83*unfold)':''};
   col*=1.-.59*infold;
   col+=max(0.,relief)*vec3(.042,.032,.028);
   float eyelid=smoothstep(46.,56.,x)*(1.-smoothstep(85.,95.,x));
@@ -59,18 +64,27 @@ export const microSurface=String.raw`
   float valley=patchAt(p,vec2(70.,1737.7-7.32*tx*tx-1.14*tx),vec2(21.2,4.38));
   float tearDuct=patchAt(p,vec2(50.,1718.4),vec2(5.,2.61));
   float outerKohl=patchAt(p,vec2(88.,1711.72-.41*(x-88.)),vec2(8.,2.19));
+  ${male?`
+  float foldDist=y-(1698.65+8.31*tx*tx-2.62*tx);
+  float arcEnds=smoothstep(46.,58.,x)*(1.-smoothstep(83.,100.,x));
+  float softCrease=arcEnds*(1.-.855*blink)*exp(-foldDist*foldDist/1.82);
+  float foldEdge=arcEnds*(1.-.82*blink)*exp(-pow(abs(foldDist-2.77)/2.04,2.));`:`
   float softCrease=patchAt(p,vec2(69.,1700.4+7.78*tx*tx-2.41*tx),vec2(23.,1.69));
+  float foldEdge=patchAt(p,vec2(70.,1703.2+7.63*tx*tx-2.31*tx),vec2(19.8,2.15));`}
   col+=vec3(.038,.023,.018)*surfaceRoll+vec3(.084,.011,.009)*tearDuct;
-  float foldEdge=patchAt(p,vec2(70.,1703.2+7.63*tx*tx-2.31*tx),vec2(19.8,2.15));
-  col*=1.-.082*valley-.42*outerKohl-.296*softCrease;
+  col*=1.-${male?'.008':'.082'}*valley-.42*outerKohl-${male?'.665':'.296'}*softCrease;
   col+=vec3(.042,.026,.017)*foldEdge;
+  ${male?`
+  col+=vec3(.028,.023,.022)*surfaceRoll+.033*underLid*col;
+  float rootsAtLid=patchAt(p,vec2(70.,1728.35-7.62*tx*tx-1.5*tx),vec2(21.6,.84));
+  col*=1.-.257*rootsAtLid;`:''}
   // The wet margin fades naturally where the lower lid rolls out.
   float mobile=patchAt(p,vec2(69.,1727.-6.8*tx*tx-1.9*tx),vec2(24.1,3.7));
-  col*=1.-mobile*.354;
+  col*=1.-mobile*${male?'.253':'.354'};
   col*=1.-.27*patchAt(p,vec2(50.,1718.2),vec2(7.,5.6));
   col+=vec3(.036,.006,.005)*mobile;
   float wetRim=patchAt(p,vec2(70.,1726.75-7.09*tx*tx-1.07*tx),vec2(22.67,1.24));
-  col=mix(col,vec3(.318,.104,.09),wetRim*.581);
+  col=mix(col,vec3(.318,.104,.09),wetRim*${male?'.48':'.581'});
   // Restrict the catchlight to the damp ledge inside the lower lashes.
   float wetLine=patchAt(p,vec2(69.,1727.15-7.28*tx*tx-1.32*tx),vec2(17.4,.407));
   float ledge=patchAt(p,vec2(70.,1729.8-7.7*tx*tx-1.42*tx),vec2(23.,2.77));

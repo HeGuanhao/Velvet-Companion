@@ -2,9 +2,13 @@
 
 在衣帽间点「发型」，可切到正面、左右两侧、背面和发顶。拖动角色可连续旋转，滚轮可以切换半身和面部特写。切换同一角色的发型会保留观察角度，方便比较。发色支持混色、挑染和渐变。
 
+**0.4.1 发顶对照**　[十款女发一览](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Hair-0.4.1.jpg)　·　[新旧版本对照图册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Portraits-0.4.1.html)　·　[转头演示](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Portraits-0.4.1.mp4)
+
+图册下载后用浏览器打开，点「伊芙 · 发顶」。每款有 9 个角度，可以放大查看发根。女 01 轻柔长发从正面看分缝，女 02 法式大波浪从斜前方看弧度。选「头顶」后切换款式，可以在相同角度比较中分、侧分和扎发。
+
 **0.4.0 四面图**　[祁川 11 款](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/Velvet-M-Grooms.html)　·　[伊芙 10 款](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/Velvet-F-Grooms.html)
 
-两本图册按衣柜顺序排版。先浏览正面，再向下看斜前、侧面和背面，点开图片可看原图。新版重做了 21 款发束，旧存档的款号、购买记录和发色仍然有效。捏脸时可以用「露眉预览」暂时收起刘海。
+两本图册按衣柜顺序排版。先浏览正面，再向下看斜前、侧面和背面，点开图片可看原图。0.4.0 重做了 21 款发束，旧存档的款号、购买记录和发色仍然有效。捏脸时可以用「露眉预览」暂时收起刘海。
 
 旧版 [0.3.2 离线图鉴](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Hair-0.3.2.html)按角色分别编号，男 01 至 11，女 01 至 10。点「四面总览」可并排比较正面、45 度、90 度和背面，再点任意角度打开单款。每款有九个角度，左右两侧可切换小耳、默认耳型和大耳。点「耳周特写」可看耳饰和鬓角如何跟着移动。全册共 399 张实机图，另有[四面图手册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Lookbook-0.3.2.pdf)和[转身视频](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Styles-0.3.2.mp4)。参考照片只用于观察造型，原图留在各来源网站。
 

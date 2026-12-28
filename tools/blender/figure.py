@@ -10,7 +10,7 @@ sys.path.insert(0,str(Path(__file__).parent))
 from meshkit import *
 from paths import read, record, EDIT
 
-def facial_form(p,person,m):
+def facial_form(p,person,m,*,lid_support=True):
     """A new rest form, registered to the original eye plane, skull cap and ears."""
     origin=np.array(person['origin'])
     target=np.asarray(person['study']).reshape(-1,3)-person['studyOrigin']+origin
@@ -98,12 +98,23 @@ def facial_form(p,person,m):
               +(.48 if m else .55)*corner-.15*middle+(.85 if m else -.09)*lip),
         axis*(.32*bow+(.55 if m else .78)*lower-.25*corner
               +.49*middle-(2.47 if m else 2.91)*lip-.79*philtrum))
-    # Roll the inner lip margins into contact. The UV coordinate along the oral
-    # fissure distinguishes the upper and lower rim even when their heights
-    # coincide. Taper the correction before the cut at the commissures.
     uv=np.array(person['parts']['body']['attrs']['uv']['values']).reshape(-1,2)*2048.
     u,v=uv.T
     w=np.abs(v-1058.4)
+    ids=np.asarray(person['aliases'])
+    if m and lid_support:
+        # Support the cheek below the lower tarsal plate. Use a gradual
+        # falloff into the malar plane. The lash anchors stay on the same rim
+        # when the eyelids close or when their height is personalised.
+        t=np.clip((w-69.)/22.,-1.4,1.4)
+        distance=u-(1728.2-7.76*t*t-1.65*t)
+        bridge=sm(0.,16.5,distance)*bell(np.maximum(0.,distance-16.)/21.)
+        lift=.779*bridge*sm(46.,62.,w)*sm(99.,80.,w)
+        active=lift>1.e-5
+        keys['03 Orbit | 眉弓和眼窝'][ids[active],2]+=lift[active]
+    # Roll the inner lip margins into contact. The UV coordinate along the oral
+    # fissure distinguishes the upper and lower rim even when their heights
+    # coincide. Taper the correction before the cut at the commissures.
     end=sm(12,31,w)*sm(43,35,w)
     upper=bell((u-1851.)/8.4)*sm(1862.,1856.,u)
     bottom=bell((u-1873.)/7.7)*sm(1861.,1867.,u)
@@ -116,7 +127,6 @@ def facial_form(p,person,m):
     soften=sm(1830.,1840.,u)*sm(1892.,1881.,u)*sm(39.,24.,w)
     roll=bell((u-1846.)/6.9)*sm(36.,16.,w)
     lip_key=keys['05 Vermilion | 唇形']
-    ids=np.asarray(person['aliases'])
     valid=(np.abs(close)+soften+roll)>1.e-5
     lip_key[ids[valid],1]+=close[valid]-.43*roll[valid]
     lip_key[ids[valid],2]+=(.61 if m else .87)*roll[valid]+.34*soften[valid]

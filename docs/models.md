@@ -76,7 +76,7 @@ node -e "const f=require('node:fs'), z=require('node:zlib'); f.mkdirSync('.work'
 
 1. 执行 `npm.cmd run dev`，在本地地址打开 `/tools/thumbs.html`。等预览生成，点击「导出衣柜缩略图」，执行 `npm.cmd run thumbs -- "下载的 thumbs.json 路径"`。
 2. [预览清单](../tools/thumbnail-keys.js) 由目录、发型、脸型、眉形和胡须生成，导入与离线打包共用。移除单品时同步处理旧存档迁移和废弃图片。运行 `npm.cmd test` 复查目录、游戏币、体型与穿搭。
-3. [装配测试](../tests/fit.js) 在 0.4.0 中覆盖 13,680 组搭配与体型、109,440 次定格姿势和 30,096 次互动检查。[版型检查](../tests/details.js)还会比较袖管收窄幅度、腰部和下摆间距，以及坐下再站起后的衣身轮廓。另有[躯干深度检查](../tests/visibility.js)、[裙摆视线检查](../tests/coverage.js)、[项链检查](../tests/pendant.js)与[手臂动作检查](../tests/motion.js)。[领口与拼袖测试](../tests/cloth.js)检查三档体型下的前领开口、斜口袋、白色袖条和平行拼片，并在八个定格姿势下比较后领与身体的深度。
+3. [装配测试](../tests/fit.js) 覆盖 13,680 组搭配与体型、109,440 次定格姿势和 30,096 次互动检查。[版型检查](../tests/details.js)还会比较袖管收窄幅度、腰部和下摆间距，以及坐下再站起后的衣身轮廓。另有[躯干深度检查](../tests/visibility.js)、[裙摆视线检查](../tests/coverage.js)、[项链检查](../tests/pendant.js)与[手臂动作检查](../tests/motion.js)。[领口与拼袖测试](../tests/cloth.js)检查三档体型下的前领开口、斜口袋、白色袖条和平行拼片，并在八个定格姿势下比较后领与身体的深度。
 4. 执行 `npm.cmd run portable`，离线打开 `preview/Velvet.html`。依次试男女两套捏脸、发型、服装、鞋履和动作。再按 [Windows 构建说明](windows.md) 测试桌面窗口。本机的购买和存档规则从目录生成，改过目录后要重建客户端。
 
 ## 造型参考

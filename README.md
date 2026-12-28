@@ -2,7 +2,23 @@
 
 在试衣间为祁川和伊芙捏脸、试衣、拍照，再把喜欢的 3D 搭档放到 Windows 桌面。游戏进度保存在本机，离线也能换装和互动。
 
-**[下载绮遇 0.4.0 · Windows 64 位安装包 · 55.71 MB](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/Velvet-Setup-0.4.0-x64.exe)**　·　[更新说明](https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.4.0)　·　[校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/SHA256SUMS.txt)
+**[下载绮遇 0.4.1 · Windows 64 位安装包 · 56.17 MB](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Setup-0.4.1-x64.exe)**　·　[更新说明](https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.4.1)　·　[校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/SHA256SUMS.txt)
+
+[![绮遇 0.4.1，伊芙的法式大波浪与祁川的松影卷烫。点击观看 30 秒实机对比](docs/media/portrait-041.jpg)](docs/media/portrait-041.mp4)
+
+**[看 30 秒实机对比](docs/media/portrait-041.mp4)**　·　[下载 1080p 视频](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Portraits-0.4.1.mp4)　·　[下载可拖动的对比图册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Portraits-0.4.1.html)　·　[十款女发一览](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Hair-0.4.1.jpg)
+
+### 0.4.1 的眼周与发顶
+
+- **祁川**的双眼皮沿上眼睑自然收尾，眨眼时褶线变浅。下睫毛在眼头更短，向眼尾散开。卧蚕保留起伏，淡化了下方那条深沟。打开「捏脸 → 眉眼 → 眼部特写」可以近看。
+- **伊芙**的 10 款发型都重新梳理了发根。中分和侧分保留各自的方向，发顶不再陷成一条宽槽。到「发型」切换正面、侧面和发顶，原来的发色、蓬松度和已购款式都能继续用。
+
+视频前 6 秒对比祁川睁眼和眨眼时的细节。第 6 秒起看轻柔长发与法式大波浪的新旧对照，第 14 秒起看其余 8 款的转头效果。图册下载后用浏览器打开，拖动白线可查看 105 组同角度画面。
+
+[![同一造型下的女 01 轻柔长发与女 02 法式大波浪，左列是 0.4.0，右列是 0.4.1](docs/media/crown-041.jpg)](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Portraits-0.4.1.html)
+
+<details>
+<summary>0.4.0 的完整试衣间演示与分项图册</summary>
 
 [![绮遇 0.4.0，穿西装的祁川和穿月蚀斜肩衫的伊芙。点击播放演示](docs/media/studio-040.jpg)](docs/media/studio-040.mp4)
 
@@ -17,9 +33,7 @@
 | 00:51 | 挥手、比耶、比心和坐姿 |
 | 01:01 | 桌面模式的右键转身、滚轮缩放和单击互动示范 |
 
-### 0.4.0 的试衣间
-
-这次重新制作了两位角色的五官和体型、21 款发型、30 件上衣、20 件下装、鞋袜和配饰。试衣间换成了有拱窗、衣架和丝绒沙发的新场景。下列图册可下载到本机，直接用浏览器打开。
+0.4.0 重新制作了两位角色的五官和体型、21 款发型、30 件上衣、20 件下装、鞋袜和配饰。试衣间换成了有拱窗、衣架和丝绒沙发的新场景。下列图册可下载到本机，直接用浏览器打开。
 
 | 想看哪里 | 实机图册 |
 | --- | --- |
@@ -29,6 +43,8 @@
 | 缩放前后的发丝 | [21 款发型的远近对照](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/Velvet-Hair-Scale.html)　·　同一视角对比五档画面，可切换抗锯齿对照图 |
 | 版型、领口、裤线和裙摆 | [祁川 22 件](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/Velvet-M-Apparel.html)　·　[伊芙 28 件](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/Velvet-F-Apparel.html) |
 | 动作的起手和回落 | [两人站姿、坐姿与互动分解](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/Velvet-Movement.html) |
+
+</details>
 
 项目定制建模署名为 GPT-6.3 Astra。造型、发丝曲线、服装、材质、动作和试衣间使用 Blender 与 Python 制作，人体底模和形变数据来自 HumanForge / MakeHuman。游戏用 Three.js 和 WebGL 2 实时渲染人物，玩家无需安装 Blender。详见[模型制作与回导](docs/blender.md)和[素材来源](ASSETS.md)。
 
@@ -44,7 +60,7 @@
 
 ## 安装与升级
 
-**0.3.4 正式安装版**可以在托盘里点「检查更新」，下载并核验 0.4.0 后重启。也可以选择在下一次正常退出时安装。升级会保留捏脸数值、已购款式、收藏、设置与金币。新模型会改变相同参数下的轮廓，建议先到「捏脸 → 脸型」试试定妆，满意后再保存。
+**已安装 0.3.4 或 0.4.0** 的玩家可以在托盘菜单点「检查更新」。核验通过后可立即重启安装，也可以等下次正常退出时安装。升级保留捏脸数值、已购款式、收藏、设置与金币。
 
 **0.3.3 或更早版本**需要手动运行一次本页的安装包。先在托盘退出绮遇，再用原 Windows 账户安装到原目录。
 
@@ -54,7 +70,7 @@
 
 **从解压版升级**时，请使用原 Windows 账户，将程序装到独立文件夹。第一次启动会尝试导入旧桌面版的本机造型、金币、收藏、已购内容与工作进度。旧存档里正在穿的单品和收藏的上衣会保留使用资格。确认数据后再整理旧程序，旧版后续的改动不会再次合并。
 
-支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。下载后可用 PowerShell 运行 `Get-FileHash .\Velvet-Setup-0.4.0-x64.exe`，将输出的 SHA-256 与[本版校验文件](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/SHA256SUMS.txt)对照。
+支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。下载后可用 PowerShell 运行 `Get-FileHash .\Velvet-Setup-0.4.1-x64.exe`，将输出的 SHA-256 与[本版校验文件](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/SHA256SUMS.txt)对照。
 
 ## 桌面操作
 
@@ -70,20 +86,20 @@
 
 ## 捏脸和发型
 
-点「捏脸 → 脸型」下方的 **试用祁川定妆** 或 **试用伊芙定妆**，可以直接看演示里的初始五官、眉形、瞳色、肤质和妆容。祁川还会带上淡胡茬。原来的发型、耳朵、体型和衣服都会保留。点「撤销」可回到上一步，点「保存造型」才会写入存档。
+点「捏脸 → 脸型」下方的 **试用祁川定妆** 或 **试用伊芙定妆**，可以预览两人的初始五官、眉形、瞳色、肤质和妆容。祁川还会带上淡胡茬。原来的发型、耳朵、体型和衣服都会保留。点「撤销」可回到上一步，点「保存造型」才会写入存档。
 
-[![同款后梳背头的祁川，左侧为 0.3.4 的眉眼，右侧为 0.4.0。点击下载可滑动的五官对照](docs/media/eyes-040.jpg)](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/Velvet-Portraits-0.4.0.html)
+[![祁川眼周特写，上方为 0.4.0，下方为 0.4.1。点击下载滑动对照图册](docs/media/eyes-041.jpg)](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Portraits-0.4.1.html)
 
 | 想调整的部位 | 在哪里找 |
 | --- | --- |
 | 眉毛和眼睛 | 在「眉眼」点「眼部特写」，用「露眉预览」临时收起刘海。可调眼窝深度、上眼睑、下眼睑和眉峰。在「眉形」选 12 款毛流，调整眉色与浓度。临时露眉不收费，也不会替换保存的发型。 |
 | 五官和耳朵 | 伊芙有明艳、清冷、柔和三组五官，祁川有清俊、英挺、温润三组。单点五官预设会保留妆容。「耳朵」页可调大小、朝向与耳垂，切到侧面检查鬓角和耳饰。 |
-| 肤质和胡须 | 两人都能在「肤质」选白嫩、自然或沧桑，再调纹理强度和肤色。祁川在「胡须」可剃净，也可选淡胡茬、短络腮胡、山羊胡或小胡子，另调颜色和浓度。旧存档首次升级时沿用无须造型。 |
+| 肤质和胡须 | 两人都能在「肤质」选白嫩、自然或沧桑，再调纹理强度和肤色。祁川在「胡须」可剃净，也可选淡胡茬、短络腮胡、山羊胡或小胡子，另调颜色和浓度。没有胡须设置的旧存档默认显示无须造型。 |
 | 唇形和妆容 | 在「嘴唇」调唇峰、厚度、前后和嘴角弧度。在「妆容」给上眼影、下眼影、口红和腮红分别选色与调浓度。 |
 
 ![祁川与伊芙的嘴角和唇纹近照](docs/media/lips-040.jpg)
 
-[看 10 秒动态特写](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/Velvet-Portraits-0.4.0.mp4)。祁川和伊芙同屏展示眨眼、转头与微笑，最后两秒可以观察唇纹。
+[看 0.4.0 的 10 秒动态特写](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/Velvet-Portraits-0.4.0.mp4)。祁川和伊芙同屏展示眨眼、转头与微笑，最后两秒可以观察唇纹。
 
 拉近时，脸部网格自动加密，能看到眉毛的生长方向、睫毛、双眼皮、卧蚕、皮肤细纹和淡唇纹。拉远时，同一组捏脸数据驱动更轻的网格，保留五官轮廓。
 

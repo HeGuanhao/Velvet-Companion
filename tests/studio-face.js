@@ -6,6 +6,51 @@ import {previewFace} from '../src/sculptPreview.js'
 import {portraitLOD,showPortrait} from '../src/portrait.js'
 import {beards,retouch} from '../src/vanity.js'
 
+function checkLowerLashes(a){
+  // The centre of every root must stay on its original eyelid triangle
+  // after editing the face, including a change made with the slider held.
+  const asset=a.atelier.get('lash_M')
+  const {steps,count,stride}=asset.header
+  const fibres=asset.array(Float32Array,0,count*stride)
+  const skin=a.root.getObjectByName('body').geometry.attributes.position
+  const pos=a.lashes.geometry.attributes.position
+  const left=new Vector3(),right=new Vector3(),root=new Vector3()
+  const lengths=[[],[]]
+  assert.equal(pos.count,2*steps*count)
+  for(let i=0;i<count;i++){
+    const k=i*stride
+    if(fibres[k+9]!==1)continue
+    root.set(0,0,0)
+    for(let j=0;j<3;j++)root.addScaledVector(left.fromBufferAttribute(skin,fibres[k+j]),fibres[k+3+j])
+    const at=i*2*steps
+    left.fromBufferAttribute(pos,at).lerp(right.fromBufferAttribute(pos,at+1),.5)
+    assert(left.distanceTo(root)<.00004,'lower lash detached from lid')
+    const dy=fibres[k+stride-2]
+    assert(dy<0&&fibres[k+stride-1]>0,'lower lash direction')
+    lengths[+(root.x>0)].push(-dy)
+  }
+  for(const side of lengths){
+    assert(side.length>24&&Math.max(...side)>2*Math.min(...side),'missing lower lash fans')
+  }
+}
+
+function checkEyeRelief(a){
+  const surface=a.atelier.get('relief_M')
+  const {size,scale,offset:[ox,oy]}=surface.header
+  const sample=(x,y)=>surface.bytes.getUint8(4*(Math.floor((1058.4+x-ox)*scale)+size*Math.floor((y-oy)*scale)))
+  for(const side of [-1,1]){
+    for(let u=58;u<=80;u+=2){
+      const x=u*side,t=(u-69)/22
+      // The red channel encodes displacement with zero at 128. There is
+      // just one upper fold and a convex lower roll fading to the cheek.
+      const crease=1699+8*t*t-2.5*t,roll=1733-8.6*t*t-1.04*t
+      assert(sample(x,crease)<116&&sample(x,crease+3)>143,'flattened upper crease')
+      assert(sample(x,roll)>153,'missing lower lid volume')
+      for(let k=1;k<13;k++)assert(sample(x,roll+k)>=126,'trench below lower lid')
+    }
+  }
+}
+
 function levels(a){
   const cam=new PerspectiveCamera(50,1,.01,50)
   a.pose(.48)
@@ -65,6 +110,8 @@ export async function checkPortrait(a,reference,m){
   assert(a.archStrands.userData.strands>600)
   assert(a.lashes.geometry.index.count>1000)
   if(m){
+    checkEyeRelief(a)
+    checkLowerLashes(a)
     for(const [beard] of beards){
       retouch(a,{...c,beard,beardColor:'#795b46',eyebrowColor:'#53372c'})
       assert.equal(a.archStrands.material.color.getHexString(),'53372c')
@@ -88,6 +135,7 @@ export async function checkPortrait(a,reference,m){
     assert(await previewFace(a,field))
     assert.equal(a.fabric[0].mesh.geometry,shirt)
     assert.equal(a.detailMesh.near,false)
+    if(m&&field.startsWith('eye'))checkLowerLashes(a)
     await reference.dress(c)
     assert.deepEqual(a.eyes.geometry.attributes.position.array,reference.eyes.geometry.attributes.position.array)
     const p=a.root.getObjectByName('body').geometry.attributes.position

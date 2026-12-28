@@ -83,6 +83,7 @@ function attach(actor,asset,kind){
   let i=0,index=0
   for(const k of rows){
     const region=data[k+9], tone=data[k+10], curl=data[k+11]
+    const opacity=lashes?(region?(actor.male?.65:.556):.885):(kind===1?.589:.796)
     const taper=kind===1?.237:kind===3&&region===1?1.49:kind===4?1.14:1
     const width=data[k+12]*.001*(lashes?3.32:kind===1?2.56:region===2?3.17:2.67)
     pt.set(0,0,0)
@@ -112,7 +113,7 @@ function attach(actor,asset,kind){
       const z=j?data[k+15+(j-1)*3]*.001*taper:0
       const bx=pt.x+x,by=pt.y+y,bz=pt.z+z
       const rgb=tone*(.82+t*.34)
-      const alpha=(lashes?(region?.556:.885):kind===1?.589:.796)*(1-.975*t**2.09)
+      const alpha=opacity*(1-.975*t**2.09)
       if(j){
         indices[index++]=i-2;indices[index++]=i-1;indices[index++]=i
         indices[index++]=i;indices[index++]=i-1;indices[index++]=i+1

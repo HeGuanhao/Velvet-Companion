@@ -15,12 +15,12 @@ LOWER=(6837,6834,6831,6828,6825,6820,6817,6814,6811)
 def unit(v):
     return v/np.maximum(np.linalg.norm(v,axis=-1,keepdims=True),1.e-9)
 
-def base(tag):
+def base(tag,*,lid_support=True):
     sc=read('person_'+tag)
     p=np.array(sc['cage']).reshape(-1,3)
     aliases=np.asarray(sc['aliases'])
     rest=p-sc['origin']
-    q=rest+sum(facial_form(p,sc,tag=='M').values())
+    q=rest+sum(facial_form(p,sc,tag=='M',lid_support=lid_support).values())
     return sc,rest,q[aliases],aliases
 
 def emit(key,title,col,mat,tri,weights,r,width,blade,style,colour,blink):
@@ -82,6 +82,11 @@ def lashes(tag,col):
             for i in range(count):
                 f=(i+rng.uniform(.05,.95))/count
                 u=(.063+.898*f) if not lower else (.072+.902*f)
+                # Gently cluster adjacent roots without crossing neighbours.
+                # Use the original random stream for the unchanged upper lid.
+                if m and lower:
+                    group_phase=f*2.*np.pi*11.+side*.29
+                    u=.066+.85*(f-.0107*np.sin(group_phase))
                 idx=min(len(d)-2,np.searchsorted(d,u)-1)
                 w=(u-d[idx])/(d[idx+1]-d[idx])
                 root=a[idx]*(1-w)+a[idx+1]*w
@@ -91,7 +96,15 @@ def lashes(tag,col):
                 length=h*((3.67 if m else 4.54) if lower else (6.59 if m else 9.16))
                 fan=side*((1.12 if lower else 1.03)*(u-.295)+rng.normal(0,.116 if lower else .084)+.077*group)
                 lift=(-1 if lower else 1)*rng.uniform(.84,1.04)
-                if lower:
+                if lower and m:
+                    # Short inner hairs, then small tapered fans curving
+                    # away from the cheek towards the outer canthus.
+                    tail=sm(.19,.63,u)
+                    length=h*(3.05+1.18*tail)*(.99+.124*np.cos(group_phase))
+                    fan=.615*fan+side*(.126*np.sin(group_phase)+.081*tail)
+                    dy=lift*(.284*t+.54*t*t)
+                    dz=1.22*t-.456*t*t
+                elif lower:
                     dy=lift*(.476*t+.221*t*t)
                     dz=.918*t-.351*t*t
                 else:
@@ -100,17 +113,35 @@ def lashes(tag,col):
                 # Shorter, slightly bowed underlashes. Stagger separate
                 # follicles while keeping the original moving lid anchors.
                 bow=.066*np.sin(i*2.41+side)*t*(1.-t)*4.
+                if lower and m:
+                    bow+=side*.033*t*(1.-t)*4.
                 delta=np.stack([fan*t**1.2+bow,dy+bow*.28,dz],axis=1)*length
                 points=root+delta
                 blade=unit(np.array([1.,fan*(-.76 if not lower else .9),-.28*side*u]))
                 tri.append([path[idx],path[idx+1],path[idx]])
                 we.append([1-w,w,0.])
-                width.append(rng.uniform(.76,1.24)*((.042 if m else .044) if lower else (.062 if m else .068)))
+                width.append(rng.uniform(.76,1.24)*((.05 if m else .044) if lower else (.062 if m else .068)))
                 blades.append(blade)
                 styles.append(1 if lower else 0)
                 curves.append(points)
-                pigment.append((2.14 if lower else 1.)*rng.uniform(.78,1.32))
+                pigment.append(((1.63 if m else 2.14) if lower else 1.)*rng.uniform(.78,1.32))
                 curl.append((-.09 if lower else 1.)*rng.uniform(.87,1.02))
+                if m and lower and .16<u<.83 and i%5 in (1,3):
+                    # Fine companions break up the regular spacing at the
+                    # roots. Keep each hair attached to its own point.
+                    v=w+(.36 if i%5==1 else -.28)/np.linalg.norm(a[idx+1]-a[idx])
+                    v=np.clip(v,.02,.98)
+                    root=a[idx]*(1-v)+a[idx+1]*v
+                    tiny=delta*(.46+.15*np.cos(i*1.45+side))
+                    tiny[:,0]+=side*.33*t*np.sin(i*2.93+1.5)
+                    tri.append(tri[-1])
+                    we.append([1-v,v,0.])
+                    width.append(.73*width[-1])
+                    blades.append(blade)
+                    styles.append(1)
+                    curves.append(root+tiny)
+                    pigment.append(2.31)
+                    curl.append(curl[-1])
     ob=emit('lash_'+tag,'Eyelash · '+tag,col,mat,np.array(tri),np.array(we),np.array(curves),
             np.array(width),np.array(blades),np.array(styles),np.array(pigment),np.array(curl))
     ob.location.x=.106 if m else -.106
@@ -139,7 +170,9 @@ def coverage(x,y):
     return np.stack((all_hair,cut,upper,tuft),axis=-1)
 
 def beard(col):
-    sc,rest,p,aliases=base('M')
+    # Keep the sampling surface stable. A different triangle area in the
+    # eye sockets would reseed every beard, including the upper lip.
+    sc,rest,p,aliases=base('M',lid_support=False)
     body=sc['parts']['body']
     uv=read_attr(body,'uv')*2048.
     uv[:,1]=np.abs(uv[:,1]-1058.4)

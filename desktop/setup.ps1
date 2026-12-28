@@ -10,6 +10,11 @@ if (!$SkipBuild) {& "$PSScriptRoot\build.ps1"}
 $folder='release\Velvet'
 $exe=Get-Item -LiteralPath "$folder\Velvet.exe"
 if ($exe.VersionInfo.FileVersion -ne "$version.0") { throw 'Rebuild the game before creating setup' }
+# The offline installation guide is part of the payload, even with -SkipBuild.
+$guide=Get-Content -LiteralPath "$folder\README.txt" -Raw -Encoding UTF8
+if (!$guide.Contains("Velvet $version ") -or !$guide.Contains("Velvet-Setup-$version-x64.exe")) {
+  throw 'Update desktop/README.txt with the release version and rebuild the game.'
+}
 $compiler='.work\nsis-3.13\makensis.exe'
 $tools='.work\nsis-tools.zip'
 # https://github.com/nsis-dev/scoop-nsis/blob/master/bucket/nsis-3.13.json

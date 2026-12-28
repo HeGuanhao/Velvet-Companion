@@ -4,7 +4,7 @@
 
 ## 准备环境
 
-0.4.0 在 Windows x64、Blender 5.3.1、Node.js 24.13 和 Chrome 上验证。Blender 使用自带 Python 和 NumPy。扫描工具用 Playwright 启动临时浏览器，只读取本机开发服务，和玩家存档分开。
+0.4.1 在 Windows x64、Blender 5.3.1、Node.js 24.13 和 Chrome 上验证。Blender 使用自带 Python 和 NumPy。扫描工具用 Playwright 启动临时浏览器，只读取本机开发服务，和玩家存档分开。
 
 ```powershell
 npm.cmd ci --legacy-peer-deps
@@ -66,6 +66,12 @@ npm.cmd run dev
 
 衣柜里的材质、动态配色、部件贴合、视线和裁口细节由游戏补全。导出器读取指定数据，移动整排展品、换预览材质或改工作区布局通常不会改变游戏。新拓扑或全新款式要同步修改制作脚本和运行端，具体见[新增款式与穿模检查](models.md)。
 
+## 发顶和眼睑
+
+伊芙的 10 款发型共用 [eve_crown.py](../tools/blender/eve_crown.py) 中的发根调整。梳理 `Hair-F.blend` 时，从发缝附近向外观察轮廓，也要检查扎发转向后脑的位置。导回后跑[发型检查](../tests/studio-grooms.js)。测试从前往后取三组截面，每隔 4 毫米记录一次发束高度。每个位置取第四高的独立发束，避免一根碎发掩盖凹陷。测试比较两侧各 12、20、28 毫米处的平均高度与中间高度，差距达到 4.5 毫米时报告位置。
+
+祁川的下睑到脸颊的起伏在 `Figures.blend`，睫毛的附着和弧度在 `FacialHair.blend`，褶线和卧蚕的细微起伏在 `Relief.blend`。上眼睑的明暗还受[皮肤材质](../src/complexion.js)和眨眼幅度控制。改动后在「眉眼 → 眼部特写」分别检查睁眼、半闭和闭眼，再拖动上、下眼睑滑杆确认睫毛仍贴合眼睑。[面部测试](../tests/studio-face.js)覆盖睑缘附着和局部起伏。
+
 ## 检查结果
 
 这些命令使用仓库当前的运行资源。图片、转身检查表和 `review.json` 会写入 `.work/blender/qa/` 下第二个参数对应的目录。可以把末尾的款式编号换成目录里的其他款式，省略编号即检查整组。
@@ -89,5 +95,7 @@ npm.cmd test
 ## 制作链路
 
 [rebuild.mjs](../tools/blender/rebuild.mjs) 先提取人体和发型数据，完成角色雕形后再按新体型提取服装版型。制作脚本输出 Blender 工程和二进制记录。[edits.py](../tools/blender/edits.py) 按场景名回导指定修改，[bundle.py](../tools/blender/bundle.py) 打包并压缩记录，[audit.py](../tools/blender/audit.py) 重开全部工程检查依赖。[library.js](../src/library.js) 把资源加载到共享的只读数据区。捏脸、动作和穿衣时修改的是各自的实例。
+
+0.4.1 重新生成了 17 个人物、衣物和动作工程，再用 `--edits` 整体回导。两次生成的 114 份记录和压缩模型包逐字节一致，试衣间沿用原来的 `Atelier.blend`。
 
 0.4.0 验收时，18 个未修改的工程整体回导，模型包逐字节一致。单独上移英气眉的一根毛尖后，只有该眉形的记录变化。房间是独立渲染，重复出图会有细微的采样差异。

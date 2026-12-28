@@ -35,6 +35,7 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
     if(follicles){s.uniforms.follicles={value:follicles};s.fragmentShader='uniform sampler2D follicles;\n'+s.fragmentShader}
     skinShader(s,material)
     eyelidShader(s,material)
+    if(male)s.fragmentShader='uniform vec2 lidBlink;\n'+s.fragmentShader
     s.uniforms.scalp={value:scalp}
     s.uniforms.roots={value:roots}
     s.uniforms.hairDensity=density
@@ -118,6 +119,10 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
       float socket=patchAt(p,vec2(75.,1712.),vec2(46.,23.));
       vec3 baseSkin=texture2D(map,vec2(1752.,1058.4+sign(px.y-1058.4)*83.)/2048.).rgb*diffuse;
       col=mix(col,baseSkin*(.78+.38*natural),socket*${male?'.206':'.493'});
+      ${male?`
+      // Feather baked socket shading before applying the selected makeup.
+      float underLid=patchAt(p,vec2(69.,1737.-.013*(x-69.)*(x-69.)),vec2(25.5,11.));
+      col=mix(col,baseSkin*(.81+.52*natural),.46*underLid);`:''}
       // Clip the upper veil at the lash margin. The lower colour follows
       // the UV arc independently, strongest at the outer third, with an
       // unpainted tear duct and a much softer edge towards the cheek.
@@ -146,7 +151,7 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
       col*=1.-(.251*waterline+.34*corner)*(.45+above*shadowTint.a);
       col+=vec3(.083,.059,.047)*tear+vec3(.036,.031,.028)*brow;
       col+=(softEdge*.024+inner*.051)*vec3(1.,.76,.64)*(.59+.36*lowerShadowTint.a);
-      ${microSurface}
+      ${microSurface(male)}
       // Give the eyelid, cheek and upper lip distinct planes. Avoid an
       // unlit, nearly black upper lip under the studio's overhead light.
       float orbitShade=patchAt(p,vec2(77.,1697.),vec2(46.,12.));
@@ -201,7 +206,11 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
         vec3 velvet=diffuseColor.rgb*(.89+.128*heart-.17*line);
         float blend=lipstick*(.476+.17*lipTint.a);
         outgoingLight=mix(outgoingLight,velvet,blend);
-        outgoingLight*=1.-.114*marginShade-.144*ledge;
+        outgoingLight*=1.-.114*marginShade-${male?'.064':'.144'}*ledge;
+        ${male?`
+        // Scatter light across the roll, with the lash bed still in shadow.
+        float malar=patchAt(p,vec2(72.,1744.-5.7*tx*tx),vec2(28.,12.4));
+        outgoingLight=mix(outgoingLight,diffuseColor.rgb*vec3(1.01,.95,.93),.34*malar);`:''}
         outgoingLight+=vec3(.139,.135,.148)*glint;
         outgoingLight+=gloss*shine*vec3(.169,.129,.111)*(.24+lipTint.a);
         outgoingLight+=topRidge*shine*vec3(.034,.027,.023);
