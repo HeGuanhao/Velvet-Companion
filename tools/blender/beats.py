@@ -59,7 +59,9 @@ def take(name,male):
             roll=hold(9,37,54,95,1.43),blink=hold(27,36,45,56,.954),
             smile=hold(0,21,82,100,.137),gazeY=hold(6,34,59,86,5.32))
     elif name=='wink':
-        keys.update(wink=hold(21,34,46,62),roll=[(0,0),(13,-.83),(36,6.91),(54,6.09),(86,-.53),(100,0)],
+        # Complete the eye closure before the peak of the smile, then
+        # reopen through the recovery of the head tilt.
+        keys.update(wink=hold(21,34,52,68),roll=[(0,0),(13,-.83),(36,6.91),(54,6.09),(86,-.53),(100,0)],
             smile=hold(6,38,64,99,.232),brow=hold(2,17,49,79,.119),dimple=hold(11,35,48,91,.119),
             pitch=pulse(14,39,74,1.84))
     elif name=='look':

@@ -97,10 +97,19 @@ export function transferLid(map,source,mesh){
     normal.fromArray(closed,3*b).sub(pt).cross(edge.fromArray(closed,3*c).sub(pt))
     add(a);add(b);add(c)
   }
+  const cap=new T.Vector3()
   for(let i=0;i<fac.length;i++){
     if(!fac[i]){turn.setXYZ(i,0,0,0);continue}
     normal.fromBufferAttribute(turn,i).normalize()
     if(normal.z<.19)normal.set(normal.x*.55,normal.y*.48,.63).normalize()
+    // A closed lid follows the convex eyeball. Suppress coarse cage
+    // facets and the open crease, retaining the curvature at the corners.
+    const t=uv.getY(i)*2048-1058.4
+    const x=(Math.abs(t)-69.)/22
+    const y=uv.getX(i)*2048-(1698.8+8.1*x*x-2.46*x)
+    const roll=smooth(y,-7,-1)*(1-smooth(y,9,15))
+    cap.set(-Math.sign(t)*(.29+.52*x),.28-.055*y,1).normalize()
+    normal.lerp(cap,.674*roll).normalize()
     normal.sub(pt.fromBufferAttribute(n,i)).multiplyScalar(fac[i])
     turn.setXYZ(i,normal.x,normal.y,normal.z)
   }

@@ -10,6 +10,132 @@ sys.path.insert(0,str(Path(__file__).parent))
 from meshkit import *
 from paths import read, record, EDIT
 
+def portrait_planes(p, origin, keys, m):
+    """Balance the sculpted cage in mm. Only shape keys move, never the player's controls."""
+    x,y,z=(p-origin).T
+    a=np.abs(x)
+    side=np.tanh(x/9.)
+    def brush(x0,y0,w,h):
+        return bell((a-x0)/w)*bell((y-y0)/h)
+    def sculpt(key, mask, dx, dy, dz):
+        keys[key]+=xyz(dx,dy,dz)*mask[:,None]
+
+    # The gonial corner and the chin sit on the same oblique plane. Carry
+    # the width forward along the ramus and ease it out under the chin.
+    jaw=brush(51,-74,23,29)*sm(-22,-46,y)
+    plane=brush(36,-84,23,21)
+    chin=brush(15,-99 if m else -88,17,14)*sm(-25,3,z)
+    mental=brush(0,-97 if m else -88,26,18)*sm(-32,3,z)
+    jawline=brush(38,-91 if m else -82,26,18)*sm(-83,-21,z)
+    # The underside of the chin is seen in low-angle desktop poses.
+    # Fade out above the collar and round the corner behind the masseter.
+    throat=bell((z+25.)/24.)*brush(16,-105 if m else -95,35,15)
+    corner=bell((z+56.)/22.)*brush(53,-83 if m else -72,17,16)
+    cheek=brush(42,-23,22,15)
+    flank=brush(53,-48,20,22)
+    hollow=brush(39,-49,23,17)*sm(-52,0,z)
+    # Keep the anterior cheek supported below the eye. Bring the lateral
+    # mass higher and carry it diagonally towards the temple. The lower
+    # plane fades into the corner of the jaw without a trench at the mouth.
+    malar=brush(31,-31,17,17)*sm(-28,-2,z)
+    ridge=bell((a-54)/16)*bell((y+23.-.42*(a-48))/13)
+    masseter=brush(53,-65,17,15)
+    rim=sm(-108,-59,z)*sm(-141,-106,y)*sm(76,57,a)
+    sculpt('01 Mandible | 下颌',rim,
+           side*((2.40 if m else -.80)*jaw+(3.04 if m else .58)*plane+
+                 (4.49 if m else 2.16)*chin-.62*corner),
+           (-.82 if m else 1.20)*jaw+(.33 if m else .13)*chin+
+           (.26 if m else 1.03)*jawline+(1.38 if m else -.19)*mental+
+           (1.93 if m else .95)*throat+(1.77 if m else .29)*corner,
+           (1.36 if m else .98)*chin+.37*plane+
+           (2.91 if m else 6.26)*mental+1.02*jawline-1.03*throat)
+    sculpt('02 Zygoma | 颧弓',rim*sm(9,-13,y)*sm(8,22,a),
+           side*((.93 if m else .52)*cheek+(-.09 if m else -1.38)*flank+
+                 (1.32 if m else .78)*ridge+(1.81 if m else -.33)*masseter),
+           (1.07 if m else 1.82)*cheek+(.55 if m else 1.15)*malar,
+           sm(-48,-8,z)*((1.17 if m else 1.95)*cheek+.74*ridge-.31*flank)+
+           (-.27 if m else -.34)*hollow+(.79 if m else 1.07)*malar)
+
+    # Add brow support above the mobile lid. Leave the eye aperture and
+    # the eyelid rim alone so the blink and separate eye mesh still meet.
+    shelf=brush(28,14,21,9.7)
+    tail=brush(44,15,12,10)
+    root=brush(11,9,7.8,13)
+    medial=brush(17,14,12,10.)
+    sculpt('03 Orbit | 眉弓和眼窝',sm(-41,-7,z)*sm(4,11,y),
+           side*(.74*tail+.34*shelf),
+           (-1.13 if m else .02)*shelf+(.24 if m else .79)*tail+(-.99 if m else .16)*medial,
+           (.81 if m else .83)*shelf+.74*tail+(.38 if m else .47)*root-
+           (1.14 if m else .07)*medial)
+    # Carry both lid rims together at the outer canthus. A constant
+    # translation here also leaves room for the closed lids to touch.
+    lateral=brush(43,1,13,11)
+    support=brush(25,-11,17,6.5)
+    sculpt('03 Orbit | 眉弓和眼窝',sm(-35,-7,z),
+           side*(.96 if m else 1.57)*lateral,
+           (.23 if m else .83)*lateral+.22*support,
+           (.69 if m else .88)*support-.21*lateral)
+    # A longer dorsal plane and fuller alar base on the square face.
+    # The second profile has a finer bridge and a softer tip transition.
+    tip=brush(0,-39 if m else -34,9.7,8.5)
+    wing=brush(14,-43 if m else -36,7.2,6.9)
+    dorsum=brush(0,-15,8.7,19)
+    bridge=brush(0,-27 if m else -22,9.5,11)
+    base=brush(6,-45 if m else -37,9,5.2)
+    # Break the long continuous slope above the tip. Keep the alar edges
+    # separate from the bridge so the nostrils retain a curved outer wall.
+    radix=brush(0,-3,9.6,11.5)
+    lobule=brush(4,-40 if m else -35,6.8,5.8)
+    # Keep the glabella separate from the lateral brow. Fair the short
+    # transition to the bridge without dragging the tear ducts forwards.
+    glabella=brush(0,16,16.7,12.8)
+    sellion=brush(0,2,10.2,9.2)
+    turn=brush(0,-33 if m else -26,7.2,7.5)
+    tip_base=brush(1.8,-44 if m else -36,7.6,5.2)
+    # Work along the nose's long axis. The brow ridge and bridge need
+    # separate falloffs or the brow overhangs the eye in profile. Carry
+    # the tip into the columella without pulling the alar sulci forwards.
+    crest=brush(0,-24 if m else -19,8.1,17.5 if m else 14.8)
+    dome=brush(0,-40.6 if m else -30.7,9.6,8.7)
+    septum=brush(0,-44 if m else -36,4.9,5.6)
+    sculpt('04 Profile | 鼻梁与鼻尖',sm(-2,9,z)*sm(25,16,a),
+           side*((.34 if m else -.79)*wing+(.94 if m else -.76)*dorsum+
+                 (.60 if m else .29)*lobule),
+           (1.93 if m else .82)*tip-.17*wing+(.31 if m else .08)*base+
+           (.91 if m else .62)*tip_base,
+           (.58 if m else -.83)*dorsum+(-1.73 if m else -.19)*tip+
+           (-2.69 if m else -2.09)*bridge-.33*base+1.09*wing+
+           (1.45 if m else .12)*radix+.57*lobule+
+           (1.68 if m else -1.46)*sellion-(.94 if m else .21)*glabella-
+           (1.56 if m else 1.17)*turn-(.43 if m else .61)*tip_base+
+           (2.08 if m else 1.36)*crest+(1.95 if m else 1.91)*dome+.36*septum)
+    # Expand along the mouth seam as a single ribbon, preserving contact.
+    seam=-69.1 if m else -61.3
+    mouth=brush(16,seam,18,11)
+    corners=brush(21,seam,7.4,5.7)
+    roll=brush(0,seam-2.,17,7.6)
+    bow=brush(6.6,seam+5.8,4.9,4.1)
+    mid=brush(0,seam+6.,4.9,4.)
+    # Keep both sides of the aperture together. A low, wide tubercle
+    # leads into two much smaller peaks and fades before the corners.
+    arc=brush(8.3,seam,5.4,4.6)-.74*brush(0,seam,4.2,4.3)
+    outline=brush(10,seam+6.,10.,6.8)
+    vermilion=brush(12,seam-5.,11.,5.3)
+    upper=brush(0,seam+6.,19.,9.)
+    lower=brush(0,seam-5.,18.,5.4)
+    # Cushion the short return from the lower vermilion into the chin.
+    cushion=brush(0,seam-(13.5 if m else 13.9),16.,4.2)
+    low_edge=brush(0,seam-10.,15.,3.45)
+    sculpt('05 Vermilion | 唇形',sm(-21,-1,z)*sm(38,26,a),
+           side*((2.96 if m else 1.52)*mouth+.54*corners),
+           (.18 if m else -.29)*corners+(.06 if m else .46)*bow-
+           .15*mid+(-.164 if m else -.047)*mouth*(y-seam)+
+           (.71 if m else .48)*arc+(-.25 if m else .81)*outline,
+           (-.93 if m else -.94)*roll+(.09 if m else .17)*bow-.23*corners+
+           (.06 if m else .52)*vermilion-(1.56 if m else 1.95)*upper+
+           (.12 if m else -.70)*lower+.29*outline+
+           (.53 if m else 1.25)*cushion-(.04 if m else .93)*low_edge)
+
 def facial_form(p,person,m,*,lid_support=True):
     """A new rest form, registered to the original eye plane, skull cap and ears."""
     origin=np.array(person['origin'])
@@ -102,6 +228,15 @@ def facial_form(p,person,m,*,lid_support=True):
     u,v=uv.T
     w=np.abs(v-1058.4)
     ids=np.asarray(person['aliases'])
+    # Follow the *upper* tarsal ring, easing out through the fold. Pulling
+    # the whole socket apart would also move the lower rim and eyeball.
+    # eyelids.js solves full closure against these same personalised rings.
+    t=np.clip((w-69.)/20.,-1.45,1.45)
+    arch=u-(1709.+5.2*t*t-1.8*t)
+    lift=(1.52 if m else 1.04)*bell((t+.045)/.86)*sm(45,57,w)*sm(90,80,w)
+    lift*=sm(-17.,-5.,arch)*sm(10.,3.,arch)
+    rim=lift>1.e-5
+    keys['03 Orbit | 眉弓和眼窝'][ids[rim],1]+=lift[rim]
     if m and lid_support:
         # Support the cheek below the lower tarsal plate. Use a gradual
         # falloff into the malar plane. The lash anchors stay on the same rim
@@ -130,6 +265,43 @@ def facial_form(p,person,m,*,lid_support=True):
     valid=(np.abs(close)+soften+roll)>1.e-5
     lip_key[ids[valid],1]+=close[valid]-.43*roll[valid]
     lip_key[ids[valid],2]+=(.61 if m else .87)*roll[valid]+.34*soften[valid]
+    portrait_planes(p+sum(keys.values()),origin,keys,m)
+    # A soft muzzle behind the lips supports the philtrum as well as
+    # the closed seam. Roll the lower lip forward above its inferior
+    # border, then tuck that edge back into the labiomental fold.
+    column=bell(w/30.)*sm(45.,28.,w)
+    support=sm(1807.,1835.,u)*sm(1914.,1882.,u)
+    bow=bell((u-1840.)/6.7)
+    seam=bell((u-1861.)/17.)
+    pad=bell((u-1882.)/8.6)
+    rim=bell((u-1893.)/4.8)
+    depth=column*((2.04 if m else 1.11)*support+(.74 if m else .91)*bow+
+                  (1.08 if m else 1.48)*seam+(.08 if m else .43)*pad-
+                  (.41 if m else 2.34)*rim+(.41 if m else .64)*bell((u-1899.)/4.3))
+    # Carry soft tissue to the sides of the philtrum and the inside of
+    # the lip margin so the profile doesn't read as a separate muzzle.
+    depth+=bell(w/34.)*(.84*bell((u-1822.)/8.5)+.41*bell((u-1841.)/3.7))
+    depth+=bell((w-22.)/12.)*bell((u-1861.)/36.)*(.77 if m else .59)
+    rise=column*((.21 if m else .98)*rim+(.45 if m else .71)*pad)
+    # Round the underside, leaving space between the lower roll and chin.
+    # The midline apex of the chin must not concentrate on one cage ring.
+    if not m:
+        depth+=column*(.45*bell((u-1831.)/5.8)-.40*bell((u-1887.)/6.1))
+        rise+=column*(.44*bell((u-1877.)/6.8)-.22*bell((u-1845.)/5.7))
+    # Broaden the chin turn rather than giving the centre vertex an
+    # isolated peak. Keep this correction in the mandibular shape key.
+    jaw_key=keys['01 Mandible | 下颌']
+    jaw_width=bell(w/(48. if m else 42.))*sm(92.,58.,w)
+    bend=jaw_width*((1.94 if m else 1.64)*bell((u-1917.)/11.8)+
+                     (1.27 if m else 1.01)*bell((u-1937.)/14.8)+
+                     (.73 if m else .32)*bell((u-1948.)/8.))
+    length=jaw_width*bell((u-1928.)/14.5)*(.14 if m else .33)
+    active=bend+length>1.e-5
+    jaw_key[ids[active],2]+=bend[active]
+    jaw_key[ids[active],1]-=length[active]
+    mid=(np.abs(depth)+np.abs(rise))>1.e-5
+    lip_key[ids[mid],2]+=depth[mid]
+    lip_key[ids[mid],1]+=rise[mid]
     # Fair the lateral silhouette on welded surface vertices. The mandible,
     # mental fold and throat share the same neighbourhood across UV seams.
     v=p+sum(keys.values())
@@ -137,7 +309,7 @@ def facial_form(p,person,m,*,lid_support=True):
     edges=np.vstack([ix[:,[0,1]],ix[:,[1,2]],ix[:,[2,0]]])
     edges=np.unique(np.vstack([edges,edges[:,::-1]]),axis=0)
     strength=sm(-25,-58,y)*sm(-137,-110,y)*sm(-121,-74,z)
-    strength*=np.maximum(sm(21,39,a),sm(-73,-89,y))
+    strength*=np.maximum(sm(21,39,a),sm(-73 if m else -70,-89 if m else -80,y))
     strength*=1.-sm(64,77,a)
     lo,hi=edges.T
     useful=strength[lo]>1.e-5

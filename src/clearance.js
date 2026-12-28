@@ -10,7 +10,7 @@ const TAU=Math.PI*2
 // Shell spacings are design tolerances in metres, not a simulated textile
 // modulus. Surface thickness, ease and stiffness travel with the fabric.
 const cloth={
-  wool:[.0023,.65],cable:[.0044,.38],rib:[.0029,.41],
+  wool:[.0023,.65],cable:[.0044,.38],rib:[.0029,.41],velvet:[.0026,.58],
   denim:[.0017,.67],jersey:[.0016,.34],silk:[.0007,.23],cotton:[.0015,.52]
 }
 export function clearanceProfile(id){

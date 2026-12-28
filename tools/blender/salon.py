@@ -25,6 +25,42 @@ def sample(n,j,trim=.23):
 def normalize(v):
     return v/np.maximum(.0001,np.linalg.norm(v,axis=-1,keepdims=True))
 
+def comb_surface(section, q, t, finish, tone):
+    """Shape a few connected ridges in each visible section, before splitting
+    it into fibres. Use the same phase along a lock, including through curls.
+    The hairline, temples, parting height and tied ends stay constrained.
+    """
+    if finish in ('lining','baby','temple','loose','neck') or len(q)<5:
+        return q,tone
+    if section.startswith(('Nape','Drape','Hairline','Tie · band','Tie · scrunchie','Chignon')):
+        return q,tone
+    x,y,z=q.T
+    u=t[:,0]
+    # Read the section across the comb, not down its length. Nearby locks
+    # share broad changes in direction, with finer ridges nested inside.
+    k=round(.45*(len(q)-1))
+    if section.startswith(('Pompadour','Occipital','Train','Tie · fall')):
+        across=x[k]+.21*z[k]
+    elif section.startswith(('Gather','Roll','Fade','Tie · sweep')):
+        across=y[k]+.17*x[k]+.23*z[k]
+    else:
+        across=x[k]-.63*np.sign(x[k])*z[k]
+    phase=.29*across+.71*sin(.134*across)+.42*cos(.069*across)
+    weight=sin(phase)+.48*cos(1.87*phase+.38)
+    roll=np.sin(phase+2.9*u)+.39*np.sin(phase*1.87+3.62*u)
+    # Relax the flowing outer layer, preserving the packed underlayer.
+    free=np.sin(pi*u)**1.25
+    free*=1.-ramp(60.,103.,y)*ramp(69.,33.,abs(x))
+    small=section.startswith(('Fringe','Curl','Crop','Layer','Front'))
+    free*=1.-ramp(9.,-40.,y)*ramp(-87.,-145.,z)*ramp(-142.,-84.,y)
+    free*=1.16 if small else 2.48
+    outward=normalize(np.column_stack((x,np.clip(y-21.,-5.,92.),z+87.)))
+    transverse=normalize(np.cross(outward,np.gradient(q,axis=0)))
+    lift=free*(.64*weight+.78*roll+.26)
+    comb=free*(.9*np.cos(phase+3.37*u)+.41*cos(phase*.61))
+    q=q+outward*lift[:,None]+transverse*comb[:,None]
+    return q,tone*(1.+.158*weight)
+
 class Salon:
     """A section follows the comb direction. Its smaller locks share a slow twist
     about the centre line but have independent weight, taper and terminal length.
@@ -47,6 +83,8 @@ class Salon:
         if not np.isfinite(q).all() or len(q)<3:
             raise ValueError(self.area)
         t=np.linspace(0,1,len(q))[:,None]
+        if not flags.get('tie'):
+            q,tone=comb_surface(self.area,q,t,finish,tone)
         tangent=normalize(np.gradient(q,axis=0))
         # Parallel transport. Preserve the pitch where a curl makes a tight turn.
         axis=np.eye(3)[np.argmin(np.abs(tangent[0]))]

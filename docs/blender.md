@@ -22,7 +22,7 @@ npm.cmd run models -- --room
 | `.work/blender/edit/` | 17 个可编辑文件，加场景共 18 个 |
 | `.work/blender/scenes.json` | 逐个重开工程后记录的对象、形态键与动作统计 |
 | `.work/blender/base/`、`.work/blender/bake/` | 提取的版型和按资源拆分的临时数据 |
-| `public/studio/wardrobe.vlt` | 游戏读取的 114 项运行数据 |
+| `public/studio/wardrobe.vlt` | 游戏读取的 115 项运行数据 |
 | `public/atelier.png` | 按需生成的 2880 × 1800 试衣间背景 |
 
 ## 修改一款眉毛
@@ -35,7 +35,7 @@ npm.cmd run models -- --room
 npm.cmd run models -- --edits .\my-edits
 ```
 
-确认控制台出现 `114 verified records` 后，复制生成的 `public/studio/wardrobe.vlt` 到仓库同名位置，再启动试衣间。也可在干净的工作区让构建工具在验证后直接安装候选资源。
+确认控制台出现 `115 verified records` 后，复制生成的 `public/studio/wardrobe.vlt` 到仓库同名位置，再启动试衣间。也可在干净的工作区让构建工具在验证后直接安装候选资源。
 
 ```powershell
 npm.cmd run models -- --edits .\my-edits --install
@@ -57,7 +57,7 @@ npm.cmd run dev
 | Hair-M、Hair-F | 在对应款式集合内梳理发根、发梢和耳侧过渡束 | 使用局部控制点，保留集合标识及 `width_mm`、`tone`、`anchor`、`end`、`shoulder`、`tie` 和 `fibre_finish`。对象摆放位置只用于排列样品 |
 | Wardrobe-M-top、Wardrobe-F-top、Wardrobe-M-bottom、Wardrobe-F-bottom | 编辑带 `pattern` 标记的衣片和 `Fit and balance`、`Tension and press` 两个形态键 | 烘焙当前求值后的表面，保留点序。名字以 `construction` 结尾的是结构示意，附属零件会在游戏中按身形重新定位 |
 | Friday | 修改暗夜衬衫和周五松领衬衫共用的裁片、袖片、领座、扣件 | 保留材质槽、骨骼权重和对象名。输出时临时禁用骨架变换，游戏随后对玩家身形重新放码 |
-| Loom | 编辑棉布、罗纹、丹宁、花呢、羊毛、绞花、针织和丝缎的经纬线路径及粗细 | 保持各条线的顺序、点数和连续性。颜色由衣柜染色分区提供 |
+| Loom | 编辑棉布、罗纹、丹宁、花呢、羊毛、绞花、针织、丝缎和丝绒的经纬线路径及粗细 | 保持各条线的顺序、点数和连续性。旧工程没有丝绒样布时，回导会补建。颜色由衣柜染色分区提供 |
 | Hardware | 调整腰头及口袋零件的局部顶点 | 保留原网格行列数、顺序和附着数据 |
 | Lasts、Hosiery | 调整鞋楦、鞋面、鞋底或袜口 | 维持每双鞋左右对应、鞋口和小腿的连接。游戏按体型再贴合 |
 | Jewels | 编辑耳饰、项链和发带的构件 | 保留材质槽、对象名和局部原点。耳垂与衣领位置由游戏取样 |
@@ -99,3 +99,11 @@ npm.cmd test
 0.4.1 重新生成了 17 个人物、衣物和动作工程，再用 `--edits` 整体回导。两次生成的 114 份记录和压缩模型包逐字节一致，试衣间沿用原来的 `Atelier.blend`。
 
 0.4.0 验收时，18 个未修改的工程整体回导，模型包逐字节一致。单独上移英气眉的一根毛尖后，只有该眉形的记录变化。房间是独立渲染，重复出图会有细微的采样差异。
+
+## 0.4.3 的发丝和袖肘检查
+
+男发和女发分别从 [mens.py](../tools/blender/mens.py) 和 [eve.py](../tools/blender/eve.py) 生成。发根、鬓角和碎发的收尾逻辑见 [hair_finish.py](../tools/blender/hair_finish.py)。先确认整束的方向和发量，再检查边缘碎发。对照正面、两侧、斜后、背面和发顶，尤其留意耳朵大小变化后的间距。远景还需看 [filaments.js](../src/filaments.js) 中的发丝覆盖率。
+
+长袖在试穿时由 [bindElbows](../src/sleeves.js) 根据上臂、前臂和袖管半径分配弯曲权重。连续裁片的西装在肘部局部平滑，独立袖片保留原有接缝。[近景细分](../src/clothLOD.js)同步限制弯折处的曲面偏移。调整时检查两个精度，避免只在特写下正常。
+
+`npm test` 会运行[袖肘回归](../tests/sleeves.js)。带驳领的长袖自动参加，取三种体型、所有静态姿势、双臂和两档网格，检查肘部附近的布面是否因动作新增相交。测试排除共边三角形和静止时已有的接触，不能覆盖任意动作插值或所有配饰。

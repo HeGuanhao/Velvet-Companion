@@ -35,7 +35,7 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
     if(follicles){s.uniforms.follicles={value:follicles};s.fragmentShader='uniform sampler2D follicles;\n'+s.fragmentShader}
     skinShader(s,material)
     eyelidShader(s,material)
-    if(male)s.fragmentShader='uniform vec2 lidBlink;\n'+s.fragmentShader
+    s.fragmentShader='uniform vec2 lidBlink;\n'+s.fragmentShader
     s.uniforms.scalp={value:scalp}
     s.uniforms.roots={value:roots}
     s.uniforms.hairDensity=density
@@ -71,45 +71,59 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
       vec2 p=vec2(x,y);
       float h=clamp(x/42.,0.,1.);
       float upper=1832.+4.05*exp(-h*h*36.)+17.75*h*h*h;
-      float lower=1891.-26.*pow(h,2.4);
+      float lower=1894.1-29.8*pow(h,2.27);
       float ink=smoothstep(.022,.156,diffuseColor.r-diffuseColor.g);
       float lipstick=(1.-smoothstep(.84,1.,h))*smoothstep(upper-4.,upper+4.,y)
                     *(1.-smoothstep(lower-4.,lower+4.,y))*(.37+.63*ink);
       float hilip=smoothstep(1851.,1878.,y);
-      float line=patchAt(p,vec2(0.,1853.),vec2(39.,5.2));
+      // These two margins have distinct UVs on either side of the mouth.
+      // Occlude only the inward-facing edge. The centre retains a soft
+      // highlight without a white stripe when seen in three-quarter view.
+      float upperContact=patchAt(p,vec2(0.,1849.+9.5*h*h),vec2(38.,5.6));
+        float lowerContact=patchAt(p,vec2(0.,1875.1-8.*h*h),vec2(38.,5.03));
+      float line=max(upperContact,lowerContact);
       vec3 col=diffuseColor.rgb;
       // Blend the selected pigment over the original light and lip relief.
       float natural=dot(col,vec3(.3,.58,.12));
       float heart=patchAt(p,vec2(9.,1847.),vec2(23.,12.));
-      float colourFalloff=clamp(.754+.53*natural-.115*hilip+.177*heart,.68,1.24);
+      float colourFalloff=clamp(.738+.56*natural-.106*hilip+.171*heart,.61,1.21);
       vec3 colorLip=lipTint.rgb*colourFalloff;
+      // Taper pigment toward the moist centre and the thin edge of the
+      // lower lip. Keep the underlying tone and fine grain at low opacity.
+      float lipRim=patchAt(p,vec2(15.,1888.-14.*h*h),vec2(23.,4.9));
+      float lipHeart=patchAt(p,vec2(2.,1878.),vec2(22.,5.15));
+      float cupidEdge=patchAt(p,vec2(16.,upper+2.),vec2(26.,3.8));
+      colorLip*=1.-.131*lipRim+.108*lipHeart-.141*h*h-.109*cupidEdge;
       col=mix(col,colorLip,lipstick*lipTint.a);
-      col*=1.-.293*line;
+      // Shade the crease at the corners without outlining the whole mouth.
+      float cornerLip=patchAt(p,vec2(31.,1861.),vec2(8.5,7.6));
+        col*=1.-.301*line-.132*cornerLip;
       float sparkle=patchAt(p,vec2(8.,1876.5),vec2(10.5,2.3));
       float wet=patchAt(p,vec2(4.,1879.),vec2(15.,4.7));
       float peaks=patchAt(p,vec2(7.,1833.),vec2(5.,2.6));
-      col+=(vec3(.044,.031,.028)*sparkle+vec3(.032,.014,.014)*wet)*lipstick*(.22+lipTint.a);
-      col+=vec3(.074,.043,.041)*peaks*lipTint.a;
+      col+=(vec3(.022,.013,.012)*sparkle+vec3(.026,.012,.010)*wet)*lipstick*(.22+lipTint.a);
+      col+=vec3(.061,.041,.033)*peaks*lipTint.a;
       // Powdered cheeks, a narrow contour under each cheekbone and the
       // broad, warm transition at the temples.
-      float flush=patchAt(p,vec2(97.,1773.+.094*(88.-x)),vec2(48.,29.));
+      float flush=patchAt(p,vec2(99.,1770.+.253*(88.-x)),vec2(46.,25.));
       float cheek=patchAt(p,vec2(119.,1822.),vec2(46.,34.));
       float under=patchAt(p,vec2(69.,1747.),vec2(36.,16.));
       float plane=patchAt(p,vec2(106.,1755.),vec2(35.,12.));
       vec3 rouge=blushTint.rgb*(.64+1.23*natural);
       col=mix(col,rouge,flush*blushTint.a*.91);
       float contour=patchAt(p,vec2(124.,1799.-.42*(x-115.)),vec2(46.,17.));
-      col*=1.-cheek*${male?'.13':'.091'}-contour*${male?'.089':'.133'};
+      col*=1.-cheek*${male?'.13':'.064'}-contour*${male?'.089':'(.052+.17*blushTint.a)'};
       col+=plane*vec3(.046,.035,.037)+under*vec3(.038,.034,.031);
       float jaw=patchAt(p,vec2(142.,1860.),vec2(51.,61.));
-      col*=1.-jaw*${male?'.198':'.126'};
+      float fall=patchAt(p,vec2(144.,1897.-.38*(x-117.)),vec2(68.,31.));
+      col*=1.-jaw*${male?'.181':'.094'}-fall*${male?'.031':'.095'};
       float nose=.77*patchAt(p,vec2(0.,1753.),vec2(6.1,32.))+.36*patchAt(p,vec2(0.,1784.),vec2(6.4,4.3));
-      float nostril=patchAt(p,vec2(13.,1798.),vec2(5.,4.5));
-      float hollow=patchAt(p,vec2(19.,1756.),vec2(8.,29.));
-      col*=1.-.226*nostril-.142*hollow;
+      float nostril=patchAt(p,vec2(13.,1798.-.27*(x-13.)),vec2(6.45,5.26));
+      float hollow=patchAt(p,vec2(19.,1756.),vec2(9.8,28.));
+      col*=1.-.318*nostril-.105*hollow;
       float rootLine=patchAt(p,vec2(19.,1725.),vec2(11.,25.));
       col*=1.-rootLine*.093;
-      col+=vec3(.056,.044,.042)*nose;
+      col+=vec3(.047,.036,.032)*nose;
       float lid=patchAt(p,vec2(74.,1706.),vec2(39.,13.5));
       float crease=patchAt(p,vec2(73.,1701.+.008*(x-70.)*(x-70.)),vec2(32.,3.4));
       float wing=patchAt(p,vec2(93.,1710.),vec2(15.,7.8));
@@ -121,8 +135,8 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
       col=mix(col,baseSkin*(.78+.38*natural),socket*${male?'.206':'.493'});
       ${male?`
       // Feather baked socket shading before applying the selected makeup.
-      float underLid=patchAt(p,vec2(69.,1737.-.013*(x-69.)*(x-69.)),vec2(25.5,11.));
-      col=mix(col,baseSkin*(.81+.52*natural),.46*underLid);`:''}
+      float underLid=patchAt(p,vec2(67.,1740.-.013*(x-69.)*(x-69.)),vec2(28.3,13.4));
+      col=mix(col,baseSkin*(.89+.47*natural),.61*underLid);`:''}
       // Clip the upper veil at the lash margin. The lower colour follows
       // the UV arc independently, strongest at the outer third, with an
       // unpainted tear duct and a much softer edge towards the cheek.
@@ -145,17 +159,22 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
       // the movable outer eyelid. Follow UVs during squints and blinks.
       float corner=patchAt(p,vec2(99.,1712.-.28*(x-93.)),vec2(12.,2.9));
       float waterline=patchAt(p,vec2(78.,1709.+.004*(x-76.)*(x-76.)),vec2(29.,2.45));
+      // Extend the coloured lash bed into a tapered outer flick. Tie
+      // it to upper shadow so clearing makeup also clears the flick.
+      float flick=patchAt(p,vec2(93.,1711.8-.48*(x-92.)),vec2(13.6,2.38));
+      float liner=clamp(.83*flick+.52*waterline+.31*wing,0.,1.);
+      col=mix(col,shadowTint.rgb*(.24+.29*natural),liner*shadowTint.a);
       float softEdge=patchAt(p,vec2(71.,1729.),vec2(24.,3.1));
       float inner=patchAt(p,vec2(51.,1722.),vec2(7.,3.7));
       col*=1.-(crease*.127+wing*.23)*(.32+above*shadowTint.a);
-      col*=1.-(.251*waterline+.34*corner)*(.45+above*shadowTint.a);
+      col*=1.-(.28*waterline+.41*corner)*(.45+above*shadowTint.a);
       col+=vec3(.083,.059,.047)*tear+vec3(.036,.031,.028)*brow;
       col+=(softEdge*.024+inner*.051)*vec3(1.,.76,.64)*(.59+.36*lowerShadowTint.a);
       ${microSurface(male)}
       // Give the eyelid, cheek and upper lip distinct planes. Avoid an
       // unlit, nearly black upper lip under the studio's overhead light.
       float orbitShade=patchAt(p,vec2(77.,1697.),vec2(46.,12.));
-      col*=1.-orbitShade*${male?'.22':'.10'}-.07*under;
+      col*=1.-orbitShade*${male?'.22':'.10'}-${male?'.019':'.058'}*under;
       float sun=patchAt(p,vec2(89.,1754.),vec2(23.,6.3));
       col+=sun*${male?'.022':'.055'}*vec3(1.,.86,.73);
       // Preserve the selected complexion. Reduce the strong orange cast
@@ -191,7 +210,7 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
       .replace('#include <map_fragment>','#include <map_fragment>\n'+skin)
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor-.111*nose-.051*plane-(.071+.137*lipTint.a)*lipstick+.31*micro*pore+.096*worn-.054*satinSkin+.137*striae,.34,.87);
+        roughnessFactor=clamp(roughnessFactor-.083*nose-.036*plane-(.043+.064*lipTint.a)*lipstick+.33*micro*pore+.074*worn-.037*satinSkin+.116*striae,.34,.87);
       `)
       .replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
@@ -203,16 +222,17 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
         vec3 subsurface=diffuseColor.rgb*vec3(.15,.058,.044);
         outgoingLight=outgoingLight*.926+subsurface*(.63+.67*falloff*falloff);
         // Avoid a chalk-white lower roll against a pitch-dark upper lip.
-        vec3 velvet=diffuseColor.rgb*(.89+.128*heart-.17*line);
-        float blend=lipstick*(.476+.17*lipTint.a);
+        vec3 velvet=diffuseColor.rgb*(.949+.148*heart-.173*line);
+        float blend=lipstick*(.428+.182*lipTint.a);
         outgoingLight=mix(outgoingLight,velvet,blend);
         outgoingLight*=1.-.114*marginShade-${male?'.064':'.144'}*ledge;
         ${male?`
         // Scatter light across the roll, with the lash bed still in shadow.
-        float malar=patchAt(p,vec2(72.,1744.-5.7*tx*tx),vec2(28.,12.4));
-        outgoingLight=mix(outgoingLight,diffuseColor.rgb*vec3(1.01,.95,.93),.34*malar);`:''}
+        float malar=patchAt(p,vec2(68.,1745.-6.1*tx*tx),vec2(27.4,13.8));
+        outgoingLight=mix(outgoingLight,diffuseColor.rgb*vec3(1.13,1.073,1.05),.43*malar);`:''}
         outgoingLight+=vec3(.139,.135,.148)*glint;
-        outgoingLight+=gloss*shine*vec3(.169,.129,.111)*(.24+lipTint.a);
+        float roll=.48+.52*max(0.,dot(normal,normalize(vec3(-.24,.49,.84))));
+          outgoingLight+=gloss*shine*vec3(.096,.062,.055)*(.13+lipTint.a)*roll*(1.-line);
         outgoingLight+=topRidge*shine*vec3(.034,.027,.023);
         outgoingLight=outgoingLight/(1.+max(vec3(0.),outgoingLight-.69)*.44);
         #include <opaque_fragment>

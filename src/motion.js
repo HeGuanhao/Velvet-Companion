@@ -188,7 +188,7 @@ export function expression(a,seconds,idle,g){
   const squint=m?.115:.162,rest=m?.027:.011
   const standing=a.config.pose==='idle'
   let pitch=standing?.28*idle.breath:.55*idle.look,yaw=0,roll=.4*idle.shift
-  let smile=(m?.107:.121)+.022*idle.breath,brow=0,cheek=0,wink=0
+  let smile=(m?.101:.144)+.018*idle.breath,brow=0,cheek=0,wink=0
   const read=phase%12.9
   let x=.0022*idle.look+.007*pulse(read,4.4,4.56,5.7,5.91)-.005*pulse(read,8.95,9.08,9.73,9.86)
   let y=.0011*idle.breath+.0028*pulse(read,4.4,4.6,5.7,5.91)
@@ -200,7 +200,7 @@ export function expression(a,seconds,idle,g){
     roll+=c.roll
     smile+=c.smile
     brow+=c.brow
-    cheek+=c.dimple
+    cheek+=c.dimple+.13*c.smile
     wink=c.wink
     blink=id==='wink'?blink*(1-b):Math.max(blink,c.blink)
     x+=c.gazeX*.001
@@ -220,7 +220,7 @@ export function expression(a,seconds,idle,g){
     const left=side==='Left'
     channel('browInnerUp'+side,rest+.23*brow)
     channel('browOuterUp'+side,brow*(left?.85:1))
-    channel('eyeSquint'+side,(squint+cheek*.73+(left?.08*wink:0))*(1-(left?Math.max(wink,blink):blink)))
+    channel('eyeSquint'+side,(squint+cheek*.76+.12*Math.max(0,smile-.14)+(left?.08*wink:0))*(1-(left?Math.max(wink,blink):blink)))
     channel('eyeBlink'+side,left?Math.max(wink,blink):blink)
   }
   a.detailMesh?.mesh.material.userData.lids?.set(Math.max(wink,blink),blink)

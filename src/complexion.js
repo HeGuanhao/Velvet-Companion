@@ -30,25 +30,31 @@ export const microSurface=male=>String.raw`
   float wear=clamp(sampleField.a-.255,-.24,.745)*area;
   float skinFilter=1.-smoothstep(.61,3.06,length(fwidth(px)));
   float grain=pigment(px*2.5)+.28*pigment(px*.63);
-  float pore=(.74*(sampleField.g-.5)*area+.19*grain)*skinFilter;
+  float pore=(.81*(sampleField.g-.5)*area+.115*grain)*skinFilter;
   float micro=skinPower*(1.03-.49*satinSkin+.56*worn);
   float detail=skinFilter;
   // Broadly scattered light on fair skin. The weathered cut keeps its grain
   // and shows more variation around the outer lids and nasolabial grooves.
   float bare=clamp(1.-lipstick-.63*socket-.48*flush,0.,1.);
   float sunspot=pigment(px*.127)*.052+pigment(px*.25)*.024;
-  vec3 grace=vec3(1.118,1.217,1.276);
+  vec3 grace=vec3(1.043,1.123,1.178);
   col*=mix(vec3(1.),grace,satinSkin*(.42+.58*bare));
-  col+=vec3(.024,.017,.016)*satinSkin*bare*min(1.,natural*3.1);
+  col+=vec3(.014,.011,.01)*satinSkin*bare*min(1.,natural*3.1);
   col*=mix(vec3(1.),vec3(.916,.835,.809)+sunspot,worn*(.4+.6*bare));
-  col*=1.+micro*(pore*.449-wear*(.11+.447*worn)*bare);
+  col*=1.+micro*(pore*.388-wear*(.162+.307*worn)*bare);
+  // Subtle colour breakup over the sun-facing bridge and upper cheek.
+  // Modulate by the existing texture slider and take it out in minification.
+  float sunMask=area*patchAt(p,vec2(48.,1760.),vec2(81.,27.))*(1.-.83*socket);
+  float flushGrain=sunMask*skinPower*detail*(pigment(px*.084)+.37*pigment(px*.207));
+  float freckles=smoothstep(.116,.382,wear)*sunMask*detail;
+  col*=1.+vec3(.058,.014,-.017)*flushGrain-vec3(.137,.201,.228)*micro*freckles;
   col*=1.-striae*(.052+.096*skinPower)*detail;
-  ${male?`
   // As the eyelid unfolds, the crease loses its occlusion. The UV stays
   // attached to the same moving skin even during a one-sided blink.
   float blink=smoothstep(.12,.94,scalpPoint.x>0.?lidBlink.x:lidBlink.y);
-  float unfold=blink*patchAt(p,vec2(70.,1700.),vec2(39.,13.));`:''}
-  float infold=max(0.,-relief)${male?'*(1.-.83*unfold)':''};
+  float unfold=blink*patchAt(p,vec2(70.,1700.),vec2(39.,13.));
+  relief*=1.-.85*unfold;
+  float infold=max(0.,-relief);
   col*=1.-.59*infold;
   col+=max(0.,relief)*vec3(.042,.032,.028);
   float eyelid=smoothstep(46.,56.,x)*(1.-smoothstep(85.,95.,x));
@@ -58,10 +64,11 @@ export const microSurface=male=>String.raw`
   float marginShade=eyelid*exp(-pow(abs(y-1727.45+7.76*tx*tx+2.12*tx)/1.65,2.));
   float water=eyelid*exp(-pow(abs(y-1725.43+7.51*tx*tx+1.78*tx)/1.13,2.));
   col*=1.-(.51+.26*shadowTint.a)*lashShade-.184*marginShade;
+  col+=vec3(.049,.028,.018)*unfold*(1.-lashShade);
   col+=vec3(.058,.021,.016)*water;
   // Volume under the mobile lower lid, fading before the tear duct.
-  float surfaceRoll=patchAt(p,vec2(70.,1732.5-7.7*tx*tx-1.32*tx),vec2(22.,3.1));
-  float valley=patchAt(p,vec2(70.,1737.7-7.32*tx*tx-1.14*tx),vec2(21.2,4.38));
+  float surfaceRoll=patchAt(p,vec2(70.,1732.4-7.61*tx*tx-1.42*tx),vec2(20.,3.86));
+  float valley=patchAt(p,vec2(72.,1738.1-7.32*tx*tx-1.14*tx),vec2(19.2,5.37));
   float tearDuct=patchAt(p,vec2(50.,1718.4),vec2(5.,2.61));
   float outerKohl=patchAt(p,vec2(88.,1711.72-.41*(x-88.)),vec2(8.,2.19));
   ${male?`
@@ -69,10 +76,10 @@ export const microSurface=male=>String.raw`
   float arcEnds=smoothstep(46.,58.,x)*(1.-smoothstep(83.,100.,x));
   float softCrease=arcEnds*(1.-.855*blink)*exp(-foldDist*foldDist/1.82);
   float foldEdge=arcEnds*(1.-.82*blink)*exp(-pow(abs(foldDist-2.77)/2.04,2.));`:`
-  float softCrease=patchAt(p,vec2(69.,1700.4+7.78*tx*tx-2.41*tx),vec2(23.,1.69));
-  float foldEdge=patchAt(p,vec2(70.,1703.2+7.63*tx*tx-2.31*tx),vec2(19.8,2.15));`}
-  col+=vec3(.038,.023,.018)*surfaceRoll+vec3(.084,.011,.009)*tearDuct;
-  col*=1.-${male?'.008':'.082'}*valley-.42*outerKohl-${male?'.665':'.296'}*softCrease;
+  float softCrease=(1.-.85*blink)*patchAt(p,vec2(69.,1700.4+7.78*tx*tx-2.41*tx),vec2(23.,1.69));
+  float foldEdge=(1.-.82*blink)*patchAt(p,vec2(70.,1703.2+7.63*tx*tx-2.31*tx),vec2(19.8,2.15));`}
+  col+=vec3(.052,.036,.028)*surfaceRoll+vec3(.084,.011,.009)*tearDuct;
+  col*=1.-${male?'.016':'.051'}*valley-.42*outerKohl-${male?'.665':'.296'}*softCrease;
   col+=vec3(.042,.026,.017)*foldEdge;
   ${male?`
   col+=vec3(.028,.023,.022)*surfaceRoll+.033*underLid*col;
@@ -91,9 +98,9 @@ export const microSurface=male=>String.raw`
   float glint=wetLine*(.35+smoothstep(-.22,.37,pigment(px*.42)))*(.16+.84*nearLevel);
   col*=1.-.199*patchAt(p,vec2(70.,1727.05-7.82*tx*tx-1.51*tx),vec2(22.8,1.47));
   // Gloss breaks up into little bright flecks along the convex lower lip.
-  float gloss=patchAt(p,vec2(7.,1882.),vec2(17.,4.2))*lipstick;
+  float gloss=patchAt(p,vec2(6.,1881.9-.006*x*x),vec2(16.2,4.2))*lipstick;
   float shine=(.41+.84*clamp(pigment(px*vec2(1.42,3.1))+.42,0.,1.))*(1.-striae);
-  float topRidge=lipstick*(1.-smoothstep(1842.,1853.,y));
+  float topRidge=lipstick*(1.-smoothstep(1840.,1849.,y));
   float cupid=patchAt(p,vec2(8.,1835.-.08*x),vec2(9.,2.8));
   col+=vec3(.051,.033,.022)*cupid;
   float reliefMM=relief*(.73-.54*nearLevel+.144*nearLevel*smoothstep(1723.,1731.,y)*(1.-smoothstep(1741.,1748.,y)))+(.097*micro*pore-.089*wear*worn*skinPower-.037*striae)*detail;

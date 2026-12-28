@@ -104,7 +104,7 @@ export function detailBrows(actor){
   function align(setup){
     let n=0
     for(const {line,size} of paths){
-      const variation=.97+.24*Math.sin(n*13.413)+.11*Math.cos(n*1.33)
+      const variation=.98+.179*Math.sin(n*13.413)+.091*Math.cos(n*1.33)
       for(let j=0;j<steps;j++){
         const {ids,w}=line[j],p=pt[j].set(0,0,0),norm=normals[j].set(0,0,0)
         for(let l=0;l<3;l++){
@@ -118,7 +118,7 @@ export function detailBrows(actor){
       for(let j=0;j<steps;j++){
         const {ids,w}=line[j],p=pt[j],f=j/(steps-1)
         spine.subVectors(pt[Math.min(steps-1,j+1)],pt[Math.max(0,j-1)]).normalize()
-        const radius=size*.000629*(.742+.313*Math.sin(f*Math.PI)-.539*f)
+        const radius=size*.000524*(.717+.319*Math.sin(f*Math.PI)-.602*f)
         transverse.crossVectors(spine,normals[j]).normalize().multiplyScalar(radius)
         const hue=(.709+.79*Math.sin(f*Math.PI))*variation**2
         if(setup&&j)indices.push(n-2,n-1,n,n,n-1,n+1)
@@ -127,7 +127,7 @@ export function detailBrows(actor){
           verts[a]=p.x+transverse.x*sign;verts[a+1]=p.y+transverse.y*sign;verts[a+2]=p.z+transverse.z*sign
           if(!setup){n++;continue}
           wing[n]=sign
-          colors[b]=hue;colors[b+1]=hue;colors[b+2]=hue;colors[b+3]=.565*(1-f**1.86)*(.578+.422*Math.sin(f*Math.PI))
+          colors[b]=hue;colors[b+1]=hue;colors[b+2]=hue;colors[b+3]=.64*(1-f**2.12)*(.626+.374*Math.sin(f*Math.PI))
           joints.copyAt(n,skinIndex,ids[0])
           weights.copyAt(n,skinWeight,ids[0])
           for(let k=0;k<morph.length;k++){

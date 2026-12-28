@@ -1,7 +1,7 @@
 import {BufferAttribute,BufferGeometry,SkinnedMesh,Vector3} from 'three'
 
 // Link the coincident positions on a UV cut without merging UVs or weights.
-function seamLinks(p){
+export function seamLinks(p){
   const leader=new Uint32Array(p.count),seen=new Map()
   for(let i=0;i<p.count;i++){
     const key=Math.round(p.getX(i)*20000)*1e10+Math.round(p.getY(i)*20000)*1e5+Math.round(p.getZ(i)*20000)
@@ -81,7 +81,10 @@ function pattern(g){
 // recomputes unfiltered normals when it changes the fitted positions.
 function softenPanel(layer){
   const {g,mesh}=layer
-  const n=g.attributes.normal,amount=Math.min(.83,(.74-mesh.material.roughness)*5.5)
+  // Smooth the two structured jackets as well. Their pile lobe reveals
+  // facets at the shoulder even when the base cloth is very rough.
+  const n=g.attributes.normal
+  const amount=g.attributes.armhole?.63:Math.min(.83,(.74-mesh.material.roughness)*5.5)
   if(!(amount>0))return false
   if(layer.polished===n.version)return true
   const v=n.array,tri=g.index.array
@@ -134,6 +137,7 @@ function softenPanel(layer){
 }
 
 function press(g,state,polished){
+  const sleeve=g.userData.pressedSleeve&&g.attributes.clothFrame
   const {fine,left,right,leader,directions}=state
   const p=g.attributes.position,n=g.attributes.normal
   if(state.version===p.version&&state.normalVersion===n.version)return
@@ -160,7 +164,11 @@ function press(g,state,polished){
     m.addScaledVector(v,.5)
     if(a.dot(b)>.43){
       offset.copy(b).multiplyScalar(v.dot(b)).addScaledVector(a,-v.dot(a))
-      m.add(offset.multiplyScalar(.12).clampLength(0,.00155))
+      // Keep long edges inside the elbow close to the fitted cage.
+      // A full quadratic bulge can cross the far side of a tight fold.
+      const bend=sleeve&&sleeve.getW(i)>.8&&sleeve.getW(j)>.8&&
+        Math.abs(sleeve.getX(i)+sleeve.getX(j))<.214
+      m.add(offset.multiplyScalar(bend?.055:.12).clampLength(0,.00155))
     }
     m.toArray(dst.array,(p.count+k)*3)
   }

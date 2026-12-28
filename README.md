@@ -4,13 +4,26 @@
 
 **[下载绮遇 · Windows 64 位最新安装包](https://github.com/HeGuanhao/Velvet-Companion/releases/latest)**　·　[本版说明](docs/release.md)　·　[校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/latest/download/SHA256SUMS.txt)
 
-**0.4.2 更新了安装与升级体验。** 原目录覆盖安装时，已有的绮遇桌面图标会更新到新程序。保持原来的勾选即可，无须重新设置开机自启。
+**0.4.3 重新梳理了 21 款发型，调整了两人的定妆和西装袖肘。** 到「捏脸 → 脸型」试用祁川或伊芙的新定妆，原来的穿搭和耳型会保留。满意后再保存。
+
+[![绮遇 0.4.3，祁川的松影卷烫和伊芙的侧分长发。点击观看 28 秒实机演示](docs/media/atelier-043.jpg)](docs/media/atelier-043.mp4)
+
+**[播放 28 秒实机演示](docs/media/atelier-043.mp4)**　·　[下载 1080p 视频](https://raw.githubusercontent.com/HeGuanhao/Velvet-Companion/v0.4.3/docs/media/atelier-043.mp4)　·　[21 款发型图鉴](docs/hairstyles.md)
+
+| 进度 | 看点 |
+| --- | --- |
+| 00:00 | 两人的定妆与侧脸，观察眉骨、鼻梁和唇颏轮廓 |
+| 00:08 | 三七侧分和自然短发的分束、太阳穴与耳前鬓角 |
+| 00:12 | 轻柔长发、法式大波浪、飒爽高马尾和缎带半扎卷的发尾与侧后方 |
+| 00:20 | 松影卷烫与锁骨层次卷转身时的发丝光泽 |
+| 00:24 | 丝绒礼服的驳领与袖肘。左边站立，右边坐下 |
+
+<details>
+<summary>0.4.1 的眼周与发顶对照</summary>
 
 [![绮遇 0.4.1，伊芙的法式大波浪与祁川的松影卷烫。点击观看 30 秒实机对比](docs/media/portrait-041.jpg)](docs/media/portrait-041.mp4)
 
 **[看 30 秒实机对比](docs/media/portrait-041.mp4)**　·　[下载 1080p 视频](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Portraits-0.4.1.mp4)　·　[下载可拖动的对比图册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Portraits-0.4.1.html)　·　[十款女发一览](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Hair-0.4.1.jpg)
-
-### 0.4.1 的眼周与发顶
 
 - **祁川**的双眼皮沿上眼睑自然收尾，眨眼时褶线变浅。下睫毛在眼头更短，向眼尾散开。卧蚕保留起伏，淡化了下方那条深沟。打开「捏脸 → 眉眼 → 眼部特写」可以近看。
 - **伊芙**的 10 款发型都重新梳理了发根。中分和侧分保留各自的方向，发顶不再陷成一条宽槽。到「发型」切换正面、侧面和发顶，原来的发色、蓬松度和已购款式都能继续用。
@@ -18,6 +31,8 @@
 视频前 6 秒对比祁川睁眼和眨眼时的细节。第 6 秒起看轻柔长发与法式大波浪的新旧对照，第 14 秒起看其余 8 款的转头效果。图册下载后用浏览器打开，拖动白线可查看 105 组同角度画面。
 
 [![同一造型下的女 01 轻柔长发与女 02 法式大波浪，左列是 0.4.0，右列是 0.4.1](docs/media/crown-041.jpg)](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Portraits-0.4.1.html)
+
+</details>
 
 <details>
 <summary>0.4.0 的完整试衣间演示与分项图册</summary>
@@ -62,7 +77,7 @@
 
 ## 安装与升级
 
-**已安装 0.3.4、0.4.0 或 0.4.1 正式版** 的玩家可以在托盘菜单点「检查更新」。核验通过后可立即重启安装，也可以等下次正常退出时安装。升级保留捏脸数值、已购款式、收藏、设置与金币。
+**已安装 0.3.4、0.4.0、0.4.1 或 0.4.2 正式版** 的玩家可以在托盘菜单点「检查更新」。核验通过后可立即重启安装，也可以等下次正常退出时安装。升级保留捏脸数值、已购款式、收藏、设置与金币。
 
 **0.3.3 或更早版本**需要手动运行一次本页的安装包。先在托盘退出绮遇，再用原 Windows 账户安装到原目录。
 
@@ -72,7 +87,7 @@
 
 **从解压版升级**时，请使用原 Windows 账户，将程序装到独立文件夹。第一次启动会尝试导入旧桌面版的本机造型、金币、收藏、已购内容与工作进度。旧存档里正在穿的单品和收藏的上衣会保留使用资格。确认数据后再整理旧程序，旧版后续的改动不会再次合并。
 
-支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。下载后可用 PowerShell 运行 `Get-FileHash .\Velvet-Setup-0.4.2-x64.exe`，将输出的 SHA-256 与[本版校验文件](https://github.com/HeGuanhao/Velvet-Companion/releases/latest/download/SHA256SUMS.txt)对照。
+支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。下载后可用 PowerShell 运行 `Get-FileHash .\Velvet-Setup-0.4.3-x64.exe`，将输出的 SHA-256 与[本版校验文件](https://github.com/HeGuanhao/Velvet-Companion/releases/latest/download/SHA256SUMS.txt)对照。
 
 ## 桌面操作
 
@@ -180,7 +195,7 @@ npm.cmd run dev
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm.cmd run models -- --room` | 在独立目录生成 Blender 工程、114 项运行数据与背景，保留当前游戏资源 |
+| `npm.cmd run models -- --room` | 在独立目录生成 Blender 工程、115 项运行数据与背景，保留当前游戏资源 |
 | `npm.cmd run models -- --edits .\my-edits` | 从指定文件夹回导改过的场景并生成候选资源 |
 | `npm.cmd test` | 检查捏脸、游戏币、试穿、服装装配、遮挡、姿势与互动 |
 | `npm.cmd run build` / `npm.cmd run portable` | 生成网页版本或离线调试页 |

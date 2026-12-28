@@ -75,7 +75,7 @@ const keys=[
   ...[...tops,...bottoms].flatMap(rack=>rack.map(([id])=>'shape_'+id)),
   ...brows.map(([id])=>'arch_'+id),
   ...shoes.flatMap(([id])=>[id+'_0',id+'_1']),
-  ...['cotton','rib','denim','tweed','wool','cable','jersey','silk'].map(id=>'weave_'+id),
+  ...['cotton','rib','denim','tweed','wool','cable','jersey','silk','velvet'].map(id=>'weave_'+id),
   ...['M','F'].flatMap(g=>['avatar_'+g,'lash_'+g,'relief_'+g]),
   'panel_shirt','waist','knit','jewels','whiskers','whisker_bed','stage'
 ]

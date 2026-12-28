@@ -1,9 +1,7 @@
 // The main silhouette is deformed on the CPU. A smaller, continuous
 // displacement field supplies folds below the ~3 cm spacing of the proxies.
 // Distances inside the profiles are millimetres, independent of texture UVs.
-const field=`
-  uniform vec4 compression;
-  varying vec4 frameCloth;
+const profile=`
   float ridgeAt(float x,float width) {
     float t=x/width;
     float v=1./(1.+t*t);
@@ -12,6 +10,30 @@ const field=`
   float pleat(float x,float width){
     return ridgeAt(x,width*1.48)-.69*ridgeAt(x-1.48*width,width*.86);
   }
+`
+
+// One pressure field for the fitted shell and the separate shirt panels.
+// Transverse distance is signed outwards. The fan closes on the compressed
+// side of the joint and fades over the back of the elbow and towards the cuff.
+export const sleeveField=profile+`
+  uniform vec4 bendAxes;
+  float sleeveFold(float h,float lateral,float forward,float bend,bool leftArm) {
+    vec2 axis=leftArm?bendAxes.xy:bendAxes.zw;
+    float t=lateral*axis.y-forward*axis.x;
+    float depth=lateral*axis.x+forward*axis.y;
+    float a=pleat(h-17.+.36*t+.36*depth,10.8)*ridgeAt(depth-6.,65.);
+    float b=pleat(h+11.+.10*t+.11*depth,8.8)*ridgeAt(t+25.,66.);
+    float c=pleat(h+52.-.15*t-.42*depth,11.4)*ridgeAt(depth+4.,52.);
+    float d=pleat(h-.23*t+.45*depth-70.,15.3)*ridgeAt(t+35.,52.);
+    float support=smoothstep(-58.,-4.,depth)*(1.-smoothstep(56.,110.,depth));
+    float press=(.063+1.135*bend)*(.035+.965*support);
+    float e=pleat(h+30.+.47*t-.24*depth,7.8)*ridgeAt(t-39.,41.);
+    return (1.65*a+1.30*b+1.06*c+.89*d+.90*bend*e)*press;
+  }
+`
+const field=`
+  uniform vec4 compression;
+  varying vec4 frameCloth;
   float pressureFold(vec3 p,vec4 frame){
     float x=p.x, y=p.y, z=p.z;
     float bend=p.x>0.?compression.x:compression.y;
@@ -37,15 +59,10 @@ const bodice=`
     float pinch=(1.60*pleat(hip-.51*outer-204.+.07*z,12.)
                 +1.11*pleat(hip-.28*outer-215.,9.))*ridgeAt(outer-178.,58.);
     amount=(waist+seam+gathered+pinch)*(1.-smoothstep(325.,407.,hip));
-    // Compression gathers at the inner elbow, tension opens the outside.
-    float inner=smoothstep(-52.,33.,depth);
-    float a=h+t*.5-depth*.29;
-    float elbow=2.4*pleat(a-21.,10.)+1.81*pleat(h+t*.19+14.,8.)
-      +1.24*pleat(a+53.,11.)+1.26*pleat(h-t*.36-62.,14.);
-    elbow*=(.16+1.37*bend)*(.51+.89*inner);
-    float under=1.41*pleat(h+121.-.43*t,14.)+1.08*pleat(a+165.,11.);
+    float elbow=sleeveFold(h,sign(x)*t,depth,bend,x>0.);
+    float under=1.41*pleat(h+121.-.43*t,14.)+1.08*pleat(h+sign(x)*t*.38-depth*.22+165.,11.);
     float wrist=1.-smoothstep(183.,253.,-h);
-    amount=mix(amount,(elbow+(.21+.73*bend)*under+.69*pleat(h-156.+.36*depth,15.))*wrist,frame.w);
+    amount=mix(amount,(elbow+(.17+.48*bend)*under+.48*pleat(h-156.+.36*depth,15.))*wrist,frame.w);
 `
 const trouser=`
     float hip=y-HIP;
@@ -79,7 +96,7 @@ const skirt=`
 `
 
 export function creaseShader(top,female,relief,closed=false){
-  return field+(top?bodice:closed?skirt:trouser).replace('HIP',female?'916.':'1009.')+
+  return (top?sleeveField:profile)+field+(top?bodice:closed?skirt:trouser).replace('HIP',female?'916.':'1009.')+
     'return amount*'+relief.toFixed(2)+'; }\n'
 }
 export const foldsNormal=`

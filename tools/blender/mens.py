@@ -392,9 +392,10 @@ def swept(g,s):
     g.fill(band,s,29,1.32,5,'ribbon',1.06,groove=3.,phase=2.,halo=2,edit=lift)
     if s>0:
         g.part('Release')
-        release=[[(13,68,-9),(16,82,7),(21,79,18),(26,60,20),(26,40,18),(23,24,17),(18,15,18)],
-                 [(16,64,-8),(19,83,7),(23,79,18),(27,61,21),(27,39,19),(24,27,18),(20,17,18)]]
-        g.fill(release,1,4,.58,4,'fringe',1.08,scale=.44,trim=3,groove=.39)
+        release=[[(10,67,-7),(9,83,6),(16,78,19),(23,56,20),(22,38,18),(18,27,16),(11,22,15)],
+                 [(15,68,-7),(17,84,7),(23,78,17),(27,57,19),(27,38,16),(20,24,14),(13,18,13)],
+                 [(18,66,-8),(23,80,6),(28,75,15),(33,58,18),(33,44,14),(31,35,11),(26,28,11)]]
+        g.fill(release,1,4,.33,4,'fringe',1.12,scale=.75,trim=3,groove=.69)
 
 
 def vintage(g,s):
@@ -426,6 +427,16 @@ def vintage(g,s):
           [(32,46,-1),(42,58,5),(55,65,4),(66,69,-3),(73,65,-14),(77,57,-28),(79,49,-51),(80,42,-76)],
           [(57,32,-21),(62,43,-15),(69,52,-13),(74,55,-20),(78,53,-31),(80,47,-45),(81,41,-67),(80,36,-91)]]
         g.fill(ridge,1,36,3.6,8,'silk',.87,groove=1.38,halo=4)
+        # A continuous diagonal roll beneath the lifted quiff. In a top
+        # view the old front roll exposed a triangular patch of forehead.
+        g.part('Roll · bridge')
+        joins=[
+            [(-37,47,-8),(-32,65,2),(-19,79,8),(2,91,8),(28,98,4),(53,93,-15),(69,74,-47),(72,55,-85)],
+            [(-20,48,-1),(-16,66,5),(-5,82,11),(13,94,10),(35,98,1),(55,92,-19),(69,75,-51),(71,51,-96)],
+            [(3,46,3),(9,63,8),(21,78,11),(36,88,6),(49,90,-3),(64,82,-26),(73,66,-56),(73,47,-88)],
+            [(34,45,-5),(37,58,3),(49,69,4),(60,78,-6),(65,79,-23),(70,73,-44),(74,60,-64),(75,42,-93)]]
+        g.fill(joins,1,31,3.24,5,'lining',.75,groove=.86,trim=1.6)
+        g.fill(joins,1,21,1.56,4,'silk',1.,groove=1.17,trim=2.1)
     else:
         g.part('Roll · part')
         left=[
@@ -474,13 +485,19 @@ def spiked(g,s):
                 g.add(p,5.4,7,'silk',.71)
             g.part('Crop · tufts')
             t=np.linspace(0,1,len(q))[:,None]
-            target=np.array([j(14.),j(10.),j(7.)])
+            # Group the leading spikes into fans. Near the front they break
+            # upwards; over the crown they ease back into the following row.
+            arc=5.*pi*u+.31*row+1.2*s
+            target=np.array([j(6.)+6.*sin(arc),j(5.7)+3.2*cos(arc),j(4.)])
             if row==0:
                 target[1]+=3.-12.*u
                 q[:,2]-=5
             if row==1 and u>.6:target[1]-=14
             if row<2 and u>.8:target[0]=j(4.)
             q+=t**1.62*target
+            q[:,1]+=t[:,0]**1.45*(.84+.16*cos(arc))*(16.*ramp(.28,.03,a)*(1.-u)-7.6*ramp(.34,.74,a))
+            q[:,0]+=t[:,0]**1.28*(4.6*cos(a*4.3)-s*3.*ramp(.52,.9,u))
+            q[:,2]+=t[:,0]**1.54*(6.7*ramp(.57,.11,a)*(1.-u))
             q[:,0]*=(1.-.112*ramp(52.,86.,abs(q[:,0])))
             q[:,1]+=np.array([0,0,.67,1.,3.4,5.1,8.])*ramp(.09,.48,a)*ramp(.92,.48,a)
             if row<2:
@@ -488,7 +505,7 @@ def spiked(g,s):
                 q[:,2]+=np.array([0,0,1.,3.,5.,8.,10.])*(1.-u)
             q[:,0]+=3.3*sin(u*17+a*6.1+s)*np.sin(pi*t[:,0])
             q[:,1]+=j(4.3)*np.sin(pi*t[:,0])
-            g.add(q,3.33+j(1.28),6,'fringe',.95+j(.16),1.08,4.,1)
+            g.add(q,2.96+j(.96),6,'fringe',.95+j(.16),.96,3.7,1)
             p=q.copy()
             p[:,1]+=3.8*t[:,0]
             p[:,0]+=s*j(4.)*t[:,0]
@@ -504,7 +521,18 @@ def edge_sweep(g,s,num):
          [(0,58,-1),(0,68,1),(0,74,5),(.4,75,9),(1,67,13),(1,55,14),(1,44,13),(0,38,12)],
          [(1,59,-4),(2,75,0),(2,80,7),(4,78,11),(6,68,15),(6,54,17),(6,41,14),(6,32,13)],
          [(4,61,-4),(5,79,2),(8,84,6),(12,81,13),(16,70,16),(19,54,17),(18,40,17),(13,24,14)]]
-        g.fill(bank,s,19,2.39,5,'lining',.74,groove=.56,trim=1.)
+        # Sweep the short under-fringe into the longer sections. A row of
+        # downward tips reads as a second fringe inside an open part.
+        def fan(p,u,side,i):
+            if num in (0,3):return
+            if num==4:
+                p[2:,0]+=side*np.array([1.,4.,9.,14.,18.,20.])
+                p[-3:,1]+=[5.,11.,13.]
+                p[-3:,2]-=[1.,4.,6.]
+            else:
+                p[2:,0]+=side*np.array([.6,1.5,3.,5.,7.,8.])*(1.-u*.45)
+                p[-2:,1]+=[3.,5.]
+        g.fill(bank,s,19,1.68 if num in (2,4) else 2.39,5,'lining',.74,groove=.56,trim=1.,edit=fan)
     if num==2:
         g.part('Part · curtain')
         mist=[

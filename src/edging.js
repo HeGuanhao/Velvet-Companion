@@ -132,7 +132,7 @@ function buildLapels(a,project,cut,vertex,indices,join){
   const length=a.male?1:.88
   for(const side of [-1,1])for(const [piece,rows] of rowsFor(peak).entries()){
     if(join&&!piece)continue
-    const edge=[],paths=[],n=9
+    const edge=[],paths=[],n=cut.satin?15:9
     for(let j=1;j<rows.length;j++){
       const start=rows[j-1],end=rows[j],steps=Math.max(3,Math.ceil(Math.abs(end[1]-start[1])/10))
       for(let i=j===1?0:1;i<=steps;i++){
@@ -142,7 +142,8 @@ function buildLapels(a,project,cut,vertex,indices,join){
           const t=k/n,x=lerp(x0,x1,t)*scaleX*.001*side
           const y=neck-lerp(y0,y1,t)*length*.001
           const {z,source}=project(x,y)
-          const roll=Math.sin(Math.PI*t)*(.0018+.002*(1-t))
+          const roll=Math.sin(Math.PI*t)*(.0018+.002*(1-t))+
+            (cut.satin?.0023*Math.sin(Math.PI*t)*(1-smoothstep(y0,192,349)):0)
           const pocket=(peak&&side>0)?Math.exp(-(((neck-y-.124)/.046)**2)):0
           const lift=.0037+roll+(piece?.002:.001)+.0015*(1-t)+.0049*pocket
             +(peak?.0021*(1-smoothstep(t,0,.28))*(1-smoothstep(y0,75,148)):0)
@@ -153,13 +154,13 @@ function buildLapels(a,project,cut,vertex,indices,join){
       }
     }
     // A pressed edge rolls in one continuous arc over seams and buttons.
-    for(let pass=0;pass<3;pass++){
+    for(let pass=0;pass<(cut.satin?6:3);pass++){
       const z=paths.map(row=>row.map(q=>q.p.z))
       for(let j=1;j<paths.length-1;j++)for(let k=0;k<=n;k++){
         const q=paths[j][k],u=z[j]
         const cross=k&&k<n?(u[k-1]+u[k+1])*.5:u[k]
         const along=(z[j-1][k]+z[j+1][k])*.5
-        q.p.z=Math.max(u[k]-.00078,.36*cross+.37*along+.27*u[k])
+        q.p.z=Math.max(u[k]-(cut.satin?.00039:.00078),.36*cross+.37*along+.27*u[k])
       }
     }
     if(join)join[side]=paths[0]
@@ -308,10 +309,11 @@ function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
   geo.computeVertexNormals()
   const dye=currentColors(a.config,cut.id)
   const mat=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:cut.satin?.54:.79})
+  mat.customProgramCacheKey=()=>cut.satin?'bound-satin':'bound-woven'
   tintEdges(mat,dye)
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,mat.userData.facing)
-    s.uniforms.facingYarn={value:swatch(['jersey','cable'].includes(cut.yarn)?'rib':cut.yarn)}
+    s.uniforms.facingYarn={value:swatch(cut.satin?'silk':['jersey','cable'].includes(cut.yarn)?'rib':cut.yarn)}
     const coords='varying vec4 edge; varying vec2 patternXY;\n'
     s.vertexShader='attribute vec4 facing; '+coords+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n edge=facing; patternXY=position.xy;')
     s.fragmentShader='uniform sampler2D facingYarn; uniform vec3 bandTint,poplinTint,outerTint,contrastTint,studTint,panelTint,threadTint,tieTint,liningTint; '+coords+s.fragmentShader.replace('#include <map_fragment>',`
@@ -505,6 +507,28 @@ function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
     `).replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
       if(abs(edge.y-5.)<.5||abs(edge.y-7.)<.5)metalnessFactor=.43;
       if(abs(edge.y-23.)<.5||abs(edge.y-35.)<.5)metalnessFactor=.56;
+    `)
+    if(cut.satin)s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+      // Follow the rolled cross-section. The highlight moves across the
+      // facing with the viewer and fades before the hand-stitched edge.
+      bool peak=abs(edge.y-1.)<.5;
+      bool collar=abs(edge.y-21.)<.5;
+      if(peak||collar){
+        float t=peak?edge.z:edge.w;
+        vec3 eye=normalize(vViewPosition);
+        float incidence=clamp(dot(eye,normal),0.,1.);
+        float yaw=normal.x*sign(patternXY.x);
+        float centre=.41-.21*yaw+.052*normal.y;
+        float dist=(t-centre)/(peak?.315:.43);
+        float roll=exp(-dist*dist);
+        float lip=1.-smoothstep(.008,.043,abs(t-.966));
+        float rim=pow(1.-incidence,1.77);
+        vec3 yarn=sqrt(max(diffuseColor.rgb,vec3(0.)));
+        vec3 flint=(.0065+.091*yarn)*vec3(.92,.955,1.);
+        float sheen=(.91+facingWeave.r*.18)*(.81*roll+.48*lip+1.36*rim);
+        outgoingLight=totalDiffuse*.82+totalSpecular*.255+flint*sheen;
+      }
+      #include <opaque_fragment>
     `)
   }
   const trim=a[key]=new T.SkinnedMesh(geo,mat)

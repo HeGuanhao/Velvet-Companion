@@ -19,9 +19,10 @@ cloth={
     'rib':(12,16,'knit',.151),
     'cable':(10,12,'knit',.174),
     'jersey':(18,24,'knit',.167),
+    'velvet':(26,26,'pile',.404),
 }
 def crossing(i,j,pattern):
-    if pattern=='plain':return (i+j)%2==0
+    if pattern in ('plain','pile'):return (i+j)%2==0
     if pattern=='twill':return (i-j)%4<2
     if pattern=='satin':return (i+3*j)%5!=0
     if pattern=='denim':return (i+j)%4!=0
@@ -50,6 +51,19 @@ def routes(spec):
                 over=lambda k:crossing(j,k,pattern) if axis==0 else ~crossing(k,j,pattern)
                 z=(over(m)*(1.-w)+over(m+1)*w-.5)*.641
                 yield xyz(b,t/count,z) if axis==0 else xyz(t/count,b,z),j+axis*count
+        if pattern=='pile':
+            # Cut ends rise above the backing and lean down the length
+            # of the panel. Irregular tips break up the plain weave.
+            rng=np.random.default_rng(6781)
+            t=np.linspace(0,1,6)
+            for j in range(rows):
+                for i in range(count):
+                    for k in range(3):
+                        lean=rng.uniform(.19,.59)
+                        x=i+(k+.5)/3+rng.uniform(-.141,.141)+rng.uniform(-.24,.24)*t
+                        y=j+rng.random()-lean*t*t
+                        z=.16+rng.uniform(.6,1.14)*t
+                        yield xyz(x/count,y/rows,z),i
 
 def spool(name,spec,slot):
     n,rows,pattern,r=spec
@@ -83,6 +97,22 @@ def spool(name,spec,slot):
         line=points[:,(0,2,1)]*[1000/side,1000/side,-n*1000/side]
         curves.append((line,r*width,direction))
     return curves
+
+def heather(rng,size,nap):
+    """Short fibres within neighbouring yarns catch different amounts of dye.
+    Filter a wraparound field in thread space. Do not introduce another
+    repeating stripe in the height or normal channels.
+    """
+    freq=np.fft.fftfreq(size)
+    def sample(x,y):
+        dye=rng.standard_normal((size,size))
+        filt=np.exp(-2*np.pi**2*((freq[None,:]*x)**2+(freq[:,None]*y)**2))
+        strand=np.fft.ifft2(np.fft.fft2(dye)*filt).real
+        return strand/strand.std()
+    strands=.84*sample(2.4,8.)+.53*sample(9.,2.7)
+    if nap:
+        strands=.51*strands+.82*sample(5.,14.5)
+    return np.clip(strands,-2.4,2.4)
 
 def bake(name,spec,routes,slot):
     size=384
@@ -118,11 +148,22 @@ def bake(name,spec,routes,slot):
     z=(4*z+sum(np.roll(z,t,axis=a) for a in range(2) for t in (-1,1)))/8.
     z=(z-z.mean())/max(.04,z.std())
     z=np.clip(z,-2.3,2.3)
+    if pattern=='pile':
+        # Downsample the short tips as clusters. No isolated black holes
+        # between yarns and no hard grid when the actor shrinks.
+        clusters=rng.standard_normal(z.shape)
+        for _ in range(6):
+            clusters=(clusters*2+sum(np.roll(clusters,d,a) for a in (0,1) for d in (-1,1)))/6
+        z=.52*z+.56*clusters/clusters.std()
+        tint*=.37
     fiber=rng.normal(0,.065,z.shape)
     z+=fiber
     def gradient(axis):
         return (np.roll(z,1,axis=axis)-np.roll(z,-1,axis=axis))*size/n*.5
     tint=tint.reshape(z.shape)+fiber+rng.normal(0,.033,z.shape)
+    if name in ('wool','velvet'):
+        pile=name=='velvet'
+        tint=.62*tint+(.117 if pile else .133)*heather(rng,size,pile)
     streams=np.stack((.5+z*.185,.5+gradient(1)*.039,.5+gradient(0)*.039,.5+tint),axis=-1)
     raw=np.clip(np.rint(streams*255),0,255).astype('u1')
     record('weave_'+name,{'size':size,'threads':[n,rows],'pattern':pattern},raw.tobytes())
@@ -131,5 +172,5 @@ if __name__=='__main__':
     new_scene('Velvet • Material library')
     for k,(name,spec) in enumerate(cloth.items()):
         bake(name,spec,spool(name,spec,k),k)
-    view_at((-.01,0,.042),.315)
+    view_at((-.01,0,0),.395)
     bpy.ops.wm.save_as_mainfile(filepath=str(EDIT/'Loom.blend'),compress=True)

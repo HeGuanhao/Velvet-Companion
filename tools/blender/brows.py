@@ -16,14 +16,14 @@ STYLES=[
     (1690,1676,1687,.68,11.9,24,91,384),
     (1692,1674,1684,.72,13.3,26,89,383),
     (1688,1680,1692,.63, 8.2,24,96,301),
-    (1689,1677.5,1689,.70,12.4,25,93,384),
+    (1690.1,1676.9,1688.5,.657,13.8,22.5,95,539),
     (1692,1681,1695,.59,10.2,26,93,314),
     (1688,1683,1690,.63, 6.9,27,82,235),
     (1688,1680,1687,.58,13.6,23,90,294),
     (1691,1681,1692,.71,17.1,20,94,455),
     (1689,1678,1694,.64, 8.7,24,91,275),
     (1691,1679,1689,.72,13.2,27,79,313),
-    (1692.2,1680,1690.4,.69,16.6,23,94,419)
+    (1692.2,1681.5,1694.1,.659,17.9,20.4,94,641)
 ]
 def flow(index,side):
     rng=np.random.default_rng(1700+index*23+side)
@@ -40,8 +40,11 @@ def flow(index,side):
     for i in range(n):
         # The head is made of distinct rising hairs. The upper row turns
         # over onto the laterally combed foot; tips meet near the outer arch.
-        u=rng.uniform(-.043,.961)
-        if u<.03 and rng.random()<.46:u+=rng.uniform(.04,.31)
+        # Stratify the main grooms. Even coverage at the apex prevents
+        # the stray, disconnected tufts left by pure random sampling.
+        combed=index in (4,11)
+        u=((-0.034+(i+rng.random())/n) if combed else rng.uniform(-.043,.961))
+        if u<.03 and rng.random()<.46:u+=rng.uniform(.01,.055) if combed else rng.uniform(.04,.31)
         v=rng.uniform(-.515,.551)
         tuft=np.clip((.197-u)/.215,0.,1.)
         v=v*(1.-.401*tuft)+.21*tuft
@@ -54,12 +57,12 @@ def flow(index,side):
         # direction with the root position to avoid clipped chevrons.
         row=-.254+.441*np.clip((v+.37)/.49,0.,1.)
         end=np.clip(.65*v-row-flick+rng.normal(0,.149),-.84,.68)
-        if index==11:
+        if combed:
             # Draw a softer tail on the strong arch. Keep the majority
             # of hairs aligned, with only the occasional short crossing.
             comb=np.clip((u-.036)/.28,0,1)
-            end=(1.-.35*comb)*end+(.61*v-.064)*.35*comb
-            v*=1.-.18*np.clip((u-.51)/.26,0,1)
+            end=(1.-.65*comb)*end+(.71*v-.029)*.65*comb
+            v*=1.-.09*np.clip((u-.53)/.26,0,1)
         x0=left+width*u
         x1=left+width*forward
         y0=s0+v*w0+rng.normal(0,.625)
@@ -67,10 +70,28 @@ def flow(index,side):
         t=np.linspace(0,1,6)
         x=x0+(x1-x0)*t-np.sin(t*np.pi)*(.241+tuft*1.27)
         y=y0+(y1-y0)*t-np.sin(t*np.pi)*rng.uniform(.26,1.76)
-        if index==11:
-            y+=.75*np.sin(np.pi*t)*(1.-tuft)+1.38*np.clip((x-left-width*.795)/(width*.205),0,1)**2
+        if combed:
+            # Compensate for the dip in the UVs over the frontal bone.
+            # Steer the middle hairs upwards before combing the tail out.
+            f=(x-left)/width
+            y-=(4.15 if index==11 else 4.04)*np.exp(-((f-.36)/.260)**2)
+            y+=.35*np.sin(np.pi*t)*(1.-tuft)+1.38*np.clip((f-.76)/.24,0,1)**2
+            # A soft envelope preserves individual tips without a bright
+            # gap before the arch or a hook on the inner edge.
+            root=np.clip((.22-f)/.25,0.,1.)
+            y+=root*(2.86*t**1.26-.48)
+            y+=.84*np.exp(-((f-.68)/.146)**2)
+            x+=root*(2.32*t+.53*np.sin(np.pi*t))
+            if index==11:
+                # Keep the arch hairs within a gently narrowing envelope.
+                # This retains gaps at the roots but avoids a double tail.
+                envelope=np.array([outline(s)[0] for s in f])
+                envelope-=4.15*np.exp(-((f-.36)/.260)**2)
+                mix=.24*np.clip((f-.18)/.29,0,1)
+                y=y*(1.-mix)+envelope*mix
         paths.append(np.column_stack([x,y]))
-        sizes.append(rng.uniform(.251,.544)*(1.-.231*tuft)*(1.-.34*np.clip((u-.77)/.19,0,1)))
+        radius=rng.uniform(.221,.483) if combed else rng.uniform(.251,.544)
+        sizes.append(radius*(1.-.231*tuft)*(1.-.34*np.clip((u-.77)/.19,0,1)))
     return np.array(paths),np.array(sizes)
 
 def skin(person):

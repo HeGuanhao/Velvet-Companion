@@ -28,7 +28,7 @@ export const blocks={
 // repeat, roughness and normal strength of each high-frequency weave.
 export const yarns={
   rib:[12,.77,1.02], cable:[8,.83,.72], cotton:[14,.82,.87], wool:[12,.75,.85],
-  silk:[15,.51,.56], denim:[11,.84,.96], jersey:[16,.64,.69]
+  silk:[15,.51,.56], denim:[11,.84,.96], jersey:[16,.64,.69], velvet:[11,.88,1.12]
 }
 export function defineGarment(id,label,color,gender,cut,yarn,options={}){
   if(!blocks[cut]||!yarns[yarn])throw Error('Unknown cut or textile: '+id)
@@ -67,9 +67,9 @@ const collection=[
   garment('top_shirt','暗夜衬衫','#1e1d25',1,'shirt','silk',{finish:'top_shirt',retired:shortFall}),
   garment('top_crew','圆领短袖','#f3eee8',1,'crew','cotton',{finish:'top_crew'}),
   garment('top_jacket','休闲夹克','#423a32',1,'jacket','cotton',{retain:true,hemSweep:16}),
-  garment('top_suit','正装外套','#292c3e',1,'suit','wool',{finish:'top_suit',retain:true}),
+  garment('top_suit','正装外套','#292c3e',1,'suit','wool',{finish:'top_suit',retain:true,sleeveIsland:[0,.71]}),
   garment('top_cable','绞花毛衣','#dfcbb3',1,'knit','cable',{finish:'top_cable'}),
-  garment('top_tux','丝绒礼服','#382332',1,'tux','silk',{finish:'top_tux',
+  garment('top_tux','丝绒礼服','#532131',1,'tux','velvet',{finish:'top_tux',grain:.91,sleeveIsland:[1,.674],
     // Retire the old shawl, square and bow, preserving the cut pocket mouth.
     retired:[[.171,.315,0,.369],[.494,.564,.601,.618],[.649,.812,.896,.985]]}),
   garment('top_varsity','学院棒球服','#202d44',1,'knit','wool',{source:'top_cable',finish:'varsity',

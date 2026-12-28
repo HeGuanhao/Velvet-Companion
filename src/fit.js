@@ -6,7 +6,7 @@ import {tailor,foldCloth} from './drape.js'
 import {garments,lowerCut,bareCalf,legOpening} from './garments.js'
 import {fitPleats,pleatSides,foldAngle,foldHeight,skirtHem} from './pleats.js'
 import {releasePatterns} from './subdivide.js'
-import {sealHem} from './lining.js'
+import {sealHem,seatFacing} from './lining.js'
 import {legProfile} from './legFit.js'
 
 const {smoothstep,lerp,clamp}=MathUtils
@@ -726,6 +726,12 @@ function tailorSkirt(a,warp){
 }
 
 export function restoreLining(actor){
+  if(actor.waistFacing){
+    actor.waistFacing.removeFromParent()
+    actor.waistFacing.geometry.dispose()
+    actor.waistFacing.material.dispose()
+    actor.waistFacing=null
+  }
   if(actor.legCover){
     lapLining(actor,false)
     actor.legCover=null
@@ -775,6 +781,7 @@ function lapLining(a,visible){
 export function drape(actor){
   const seated=!!poseFor(actor.config).seated
   foldCloth(actor,seated)
+  seatFacing(actor,seated)
   const skirt=!!lowerCut(actor.config).closed&&seated
   if(actor.seatSkirt)actor.seatSkirt.visible=skirt
   if(actor.legCover||skirt)lapLining(actor,skirt)

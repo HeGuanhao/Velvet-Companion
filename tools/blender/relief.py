@@ -45,15 +45,15 @@ def tile(start,stop,m):
         dy=y-(1700.1+7.9*t*t-2.4*t+.32*n(10,2)-.31)
         top=sm(45,57,a)*sm(99,82,a)
         fold=(-.33*bell(dy/2.08)+.401*bell((dy-3.41)/2.81)+.192*bell((dy+3.71)/3.60))*top
-    lower=1730.8-8.6*t*t-1.035*t
+    lower=1730.8-7.61*t*t-1.42*t
     dy2=y-lower
     pad=sm(48,60,a)*sm(93,78,a)
     if m:
         # The pretarsal roll rises just below the lower lid. Blend its lower
         # flank gently into the cheek, without engraving a second crease.
-        fold+=pad*.321*bell((dy2-1.94)/5.3)
+        fold+=pad*(.256*bell((dy2-1.48)/4.27)+.128*bell((dy2-5.35)/8.53))
     else:
-        fold+=pad*(.464*bell((dy2-1.7)/3.61)-.086*bell((dy2-6.81)/2.66))
+        fold+=pad*(.391*bell((dy2-1.28)/4.17)+.062*bell((dy2-5.73)/7.61))
     # Two interleaved sets of lines radiate outwards from the seam into the
     # vermilion. They split and fade into the boundary of each lip.
     ay=abs(y-1859)
@@ -71,7 +71,11 @@ def tile(start,stop,m):
     coarse=n(12.9,5)*.21+.3*n(4.76,3)+.19*n(1.29,4)
     dots=n(.78,7)*.72+n(.38,6)*.4
     pores=(.29*dots+.12*n(1.4,8)-.84*sm(.47,.82,-dots)+.23*bell((dots+.395)/.114))
-    pores*=1.-.67*lips-.52*sm(1680,1705,y)*sm(1744,1729,y)*top
+    # Small pores around the nose, softer at the temples and over the
+    # eyelids. Encode warm flecks as pigment, never as surface cavities.
+    tzone=bell(a/29.)*bell((y-1756)/59.)+.4*bell(a/70.)*bell((y-1661)/33.)
+    malar=bell((a-75.)/46.)*bell((y-1768.)/26.)
+    pores*=(.72+.39*tzone+.22*malar)*(1.-.67*lips-.52*sm(1680,1705,y)*sm(1744,1729,y)*top)
     # Fine compression at the outer canthus, glabella and nasolabial plane.
     weather=np.zeros_like(x)
     for i,slope in enumerate([-.36,.04,.49]):
@@ -85,7 +89,9 @@ def tile(start,stop,m):
     weather+=(.045 if m else .46)*bell((dy2-6.8-.29*n(4.2,25))/1.26)*pad
     field=(fold+lip)*fade
     grain=(pores+.078*n(.29,15))*fade
-    worn=(.255+.194*coarse+.46*weather+.165*sm(.57,.9,n(1.39,35))*sm(1722,1762,y))*fade
+    flecks=sm(.55,.90,.76*n(2.02,35)+.24*n(3.69,23)+.17*n(9.2,7))
+    warm=sm(1728.,1750.,y)*sm(1817.,1771.,y)*sm(136.,95.,a)
+    worn=(.255+.19*coarse+.46*weather+flecks*warm*(.37+.21*malar))*fade
     return np.rint(np.clip(np.stack((.5+field*.75,.5+grain*.48,crack,worn),axis=2),0,1)*255).astype('u1')
 
 def make(tag):

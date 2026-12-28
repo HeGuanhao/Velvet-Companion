@@ -1,7 +1,7 @@
 """伊芙. Ten Blender curve cuts, with separate shoulder, ear, part and tie constraints."""
 import numpy as np
 from math import cos, sin, pi
-from salon import path, ramp, sample, hairline
+from salon import Salon, path, ramp, sample, hairline
 from eve_crown import EveSalon
 
 # Cubic rail banks start on the partition. Each row is one sweep down to
@@ -177,7 +177,6 @@ def finish_lengths(p,s,num,u,front,i,layer):
     x,y,z=p.T
     a=pi*(4.82*u+.24*s+.44*layer)
     low=ramp(-35,-218,y)
-    tip=ramp(-150,-352,y)
     roll=np.sin(.029*y+1.46*u+1.35*s)
     if front:
         # Armature moves the hanging section forward when a top makes contact.
@@ -218,6 +217,50 @@ def finish_lengths(p,s,num,u,front,i,layer):
         z+=low*np.sin(.027*y+a)*5.6
     y+=low*(5.7*cos(a)+4.9*sin(1.6*a))
     x+=s*2.*np.sin(.021*y+1.2*a)*ramp(12,-96,y)
+    # A long section follows a common curve but finishes in overlapping
+    # tiers. Phase is shared across layers, so the tips belong to their
+    # parent wave instead of forming a fan of separate straight needles.
+    t=np.linspace(0.,1.,len(p))
+    tail=ramp(.69,1.,t)
+    fall=ramp(.41,.87,t)
+    phase=5.1*pi*u+.42*s+.1*layer
+    curl={1:.29,2:1.12,4:.54,8:.72,10:.89}[num]
+    if front:
+        turn=sin(phase*.57)*4.3+cos(phase+.35)*1.92
+        lift=.29+.32*cos(phase)+.2*cos(1.7*phase+.23)
+        if num==1:
+            # Follow the breastbone in two gently staggered layers.
+            x+=tail*(s*(54.+36.*u+.9*turn)-x)*.81
+            y+=tail*(-343.-14.*sin(pi*u)+17.*cos(phase*.43)-y)*.59
+            x+=s*7.1*np.sin(t*9.1+.3*s+u)*fall
+        else:
+            x+=s*fall*curl*(turn+6.5*np.sin(t*14.+u*6.2))
+        x-=s*tail*(10.+8.*curl)
+        y+=tail*(11.*layer+9.*lift)
+        z+=tail*(2.7+3.2*cos(phase))
+    else:
+        # Graduated V/U fall, with a shorter translucent outer layer curling
+        # across the back and rejoining the foundation before the hem.
+        h=fall*(1.-ramp(.84,1.,u)*.84)
+        roll=16.*t+5.8*u+.42*s+.6*sin(phase*.37)
+        x+=s*curl*h*(12.*np.sin(roll)+5.*np.cos(phase-2.4*t))
+        z-=fall*(.3+.7*curl)*(4.2+9.*np.sin(13.*t+phase*.53)+3.2*layer)
+        y+=tail*(1. if num!=4 else .54)*(16.*layer+10.*cos(phase-.38*s)+13.*(1.-u))
+        x-=s*tail*(11.+6.*sin(phase))*ramp(1.,.58,u)
+        if num==1:
+            y+=tail*9.*cos(.62*phase)
+            x+=s*4.*fall*np.cos(13.*t+.3*s+2.6*u)
+        elif num==4:
+            x-=s*h*7.
+        # The longest rear guides cross the centre of the back. Carry the
+        # hem across that join without leaving a single central spear.
+        depth={1:396.,2:398.,4:233.,8:319.,10:437.}[num]
+        base=-depth + (22. if num==4 else 46.)*(1.-u)**1.9
+        end=base+10.*layer+7.4*cos(phase+.7*s)+2.*sin(2.*phase)
+        delta=end-y[-1]
+        y+=tail*(.58+.33*ramp(.59,.91,u))*delta
+        x[-1]=x[-2]+.55*(x[-1]-x[-2])
+        z[-1]=z[-2]+.51*(z[-1]-z[-2])
 
 def lengths(g,s,num,front=True):
     j=g.j
@@ -549,11 +592,22 @@ def upswept(g,s,num):
     g.part('Nape · wisps')
     for i,u in enumerate(sample(16,j)):
         a=u*5.2*pi+.71*s
-        p=np.array([(s*64,-6,-110),(s*66,-26,-119),(s*(60-17*u),-55,-122-16*u),
-                    (s*(59-29*u),-76,-118-30*u),(s*(50-26*u),-97-13*u,-121-20*u)])
-        p[:,0]+=np.sin(a+np.arange(5))*4.7
-        p[-1,1]+=j(11.)
-        g.add(p,.41 if i%3 else .89,3,'baby' if i%3 else 'fringe',.89,.95,5.,1,anchor=-1.)
+        p=np.array([(s*64.,-6,-110),(s*66,-26,-119),(s*(60-17*u),-55,-124-16*u),
+                    (s*(55-27*u),-73,-116-23*u),(s*(48-26*u),-86-14*u,-105-22*u)])
+        p[:,0]+=np.sin(a+np.arange(5))*3.3
+        p[:,2]+=np.array([0.,1.,1.8,3.4,5.7])*cos(a)
+        p[-1,1]+=j(9.)
+        g.add(p,.26 if i%3 else .41,3,'baby',1.15,.85,3.5,1,anchor=-1.)
+    # A short layer following the hairline at the nape under the rolled
+    # section. These hairs sweep up into the tie rather than down the neck.
+    soft=Salon(306733+997*num+827+s)
+    soft.part('Nape · brushed edge')
+    def lift(p,u,side,i):
+        w=np.linspace(1.,0.,len(p))**2
+        p[:,1]-=w*(11.+3.5*cos(22.*u)+soft.j(2.))
+        p[:,2]-=w*3.
+    soft.fill(q,s,37,1.19,4,'neck',.92,groove=1.46,trim=2.6,halo=3,anchor=-1.,edit=lift)
+    g.g.extend(soft.g)
 
 def band(g,s,high):
     j=g.j

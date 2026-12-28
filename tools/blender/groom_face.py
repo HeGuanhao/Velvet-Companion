@@ -78,15 +78,16 @@ def lashes(tag,col):
             a=p[path]
             d=np.r_[0,np.cumsum(np.linalg.norm(np.diff(a,axis=0),axis=1))]
             d/=d[-1]
-            count=(37 if m else 56) if lower else (91 if m else 152)
+            count=(39 if m else 65) if lower else (86 if m else 139)
             for i in range(count):
                 f=(i+rng.uniform(.05,.95))/count
                 u=(.063+.898*f) if not lower else (.072+.902*f)
-                # Gently cluster adjacent roots without crossing neighbours.
-                # Use the original random stream for the unchanged upper lid.
-                if m and lower:
-                    group_phase=f*2.*np.pi*11.+side*.29
-                    u=.066+.85*(f-.0107*np.sin(group_phase))
+                # Short fans, sparse at the inner corner, with longer hero
+                # strands at the centre of each fan. Keep hanger order.
+                frequency=(11 if m else 14) if lower else (16 if m else 18)
+                group_phase=f*2.*np.pi*frequency+side*.29+.46*np.sin(13.*f)
+                focus=np.sin(group_phase)
+                u=(.066 if lower else .063)+(.866 if lower else .898)*(f-.087*focus/frequency)
                 idx=min(len(d)-2,np.searchsorted(d,u)-1)
                 w=(u-d[idx])/(d[idx+1]-d[idx])
                 root=a[idx]*(1-w)+a[idx+1]*w
@@ -100,15 +101,19 @@ def lashes(tag,col):
                     # Short inner hairs, then small tapered fans curving
                     # away from the cheek towards the outer canthus.
                     tail=sm(.19,.63,u)
-                    length=h*(3.05+1.18*tail)*(.99+.124*np.cos(group_phase))
-                    fan=.615*fan+side*(.126*np.sin(group_phase)+.081*tail)
-                    dy=lift*(.284*t+.54*t*t)
-                    dz=1.22*t-.456*t*t
+                    length=h*(3.17+1.27*tail)*(.985+.166*np.cos(group_phase))
+                    fan=.615*fan+side*(-.149*focus+.103*tail)
+                    dy=lift*(.221*t+.57*t*t)
+                    dz=1.23*t-.414*t*t
                 elif lower:
-                    dy=lift*(.476*t+.221*t*t)
-                    dz=.918*t-.351*t*t
+                    length*=1.11+.17*np.cos(group_phase)
+                    fan=.71*fan-side*.16*focus
+                    dy=lift*(.286*t+.483*t*t)
+                    dz=1.18*t-.412*t*t
                 else:
-                    dy=lift*((.069 if m else .112)*t+(.484 if m else .545)*t**1.7)
+                    fan=fan*.88+side*(.13*sm(.56,.90,u)-.105*focus)
+                    length*=(.977 if m else 1.064)+(.098 if m else .153)*np.cos(group_phase)
+                    dy=lift*((.041 if m else .109)*t+(.464 if m else .623)*t**1.86)
                     dz=.94*t-.28*t**2.8
                 # Shorter, slightly bowed underlashes. Stagger separate
                 # follicles while keeping the original moving lid anchors.
@@ -120,7 +125,7 @@ def lashes(tag,col):
                 blade=unit(np.array([1.,fan*(-.76 if not lower else .9),-.28*side*u]))
                 tri.append([path[idx],path[idx+1],path[idx]])
                 we.append([1-w,w,0.])
-                width.append(rng.uniform(.76,1.24)*((.05 if m else .044) if lower else (.062 if m else .068)))
+                width.append(rng.uniform(.76,1.24)*(.05 if lower else (.057 if m else .071)))
                 blades.append(blade)
                 styles.append(1 if lower else 0)
                 curves.append(points)
@@ -152,15 +157,23 @@ def coverage(x,y):
     the corners of the mouth. Negative space below the lip stays clear.
     """
     u=np.clip(x/42,0,1)
-    top=1807.+16.*u*u+3.12*bell(x/4.35)
-    bottom=1831.+3.81*bell(x/4.)+16.33*u**2.32+5.1*sm(32.,45.,x)
-    upper=sm(top,top+5.,y)*sm(bottom+1.,bottom-4.,y)*sm(47.,34.,x)*(.72+.28*sm(0.,5.,x))
-    side=sm(164.,218.,x)
-    line=1859.-.209*x-48.*side+3.6*np.sin(.055*x)
-    limit=1976.-.26*x-.29*sm(139,213,x)*(x-139.)
-    cheek=sm(line-6.,line+15.,y)*sm(26.,65.,x)*sm(244.,197.,x)*sm(limit,limit-19.,y)
+    top=1809.+14.*u*u+3.72*bell(x/5.75)
+    bottom=1829.+2.21*bell(x/4.)+18.59*u**2.32+4.3*sm(32.,45.,x)
+    upper=sm(top-4.,top+6.,y)*sm(bottom+1.,bottom-5.,y)*sm(51.,35.,x)*(.39+.61*sm(0.,7.,x))
+    # Fade into the cheeks in the same space as the scatter mask. Fine
+    # hairs and their distant shade should thin out together at the edge.
+    side=sm(138.,208.,x)
+    line=1864.-.248*x-64.*side+3.3*np.sin(.068*x)+1.6*np.sin(.185*x)
+    limit=1979.-.25*x-.29*sm(139,213,x)*(x-139.)
+    cheek=sm(line-26.,line+26.,y)*sm(27.,69.,x)*sm(246.,204.,x)*sm(limit,limit-26.,y)
+    # Narrow continuation towards the root of the sideburn. This strip is
+    # on the temple island, anterior to the ear. Both the near fibres and
+    # the filtered distant bed taper before the boundary of the atlas.
+    bridge=sm(1720.,1741.,y)*sm(1825.,1771.,y)
+    temple=bell((x-(229.-.31*(y-1730.)))/(13.+.13*np.clip(y-1720.,0.,84.)))
+    cheek=np.maximum(cheek,bridge*temple*sm(254.,237.,x)*.92)
     chin=sm(1904.-.0038*x*x,1921.-.004*x*x,y)*sm(1977.,1953.,y)*sm(118.,75.,x)
-    tuft=sm(1889.,1898.,y)*sm(12.+.27*(y-1898.),3.,x)*sm(1935.,1912.,y)
+    tuft=sm(1889.,1900.,y)*sm(15.+.19*(y-1898.),2.,x)*sm(1935.,1912.,y)*.74
     anchor=sm(1835.,1854.,y)*sm(57.,39.,x)*sm(33.,46.,x)*sm(1915.,1886.,y)*.79
     trim=sm(65.,34.,x)*sm(1970.-.009*x*x,1945.-.011*x*x,y)
     chin=np.maximum(chin,tuft)
@@ -203,7 +216,7 @@ def beard(col):
     y,x=sample(uv).T
     masks=coverage(x,y)
     face=unit(sample(normals))
-    keep=(rng.random(count)<masks[:,0]*np.where(masks[:,2]>0.,1.,.652))&(face[:,2]>-.3)&(pos[:,2]>-74)&(pos[:,1]<-12)
+    keep=(rng.random(count)<masks[:,0]*np.where(masks[:,2]>0.,1.,.718))&(face[:,2]>-.3)&(pos[:,2]>-75)&(pos[:,1]<-6)
     keep&=np.linalg.norm(face,axis=1)>.8
     tri=tri[keep]
     weights=weights[keep]
@@ -218,7 +231,7 @@ def beard(col):
     flow=np.stack((np.where(mx,.682,-.14)*side,-np.ones(N),np.where(mx,.025,-.39)),axis=1)+scatter
     flow=unit(flow-(flow*outward).sum(1)[:,None]*outward)
     blade=unit(np.cross(flow,outward))
-    fullness=np.where(mx,1.047,1.)
+    fullness=np.where(mx,.947,1.+.24*sm(-50.,-94.,r[:,1]))
     widths=rng.uniform(.061,.105,N)*(.81+.19*masks[:,0])
     lengths=rng.uniform(2.45,5.37,N)*fullness*(.49+.51*masks[:,0])
     lean=np.where(mx,.43,.62)*rng.uniform(.72,1.26,N)

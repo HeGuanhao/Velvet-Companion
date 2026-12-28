@@ -45,8 +45,12 @@ def hardware():
 
 def fabrics():
     # Keep the same warp / weft order and seeds as the original loom.
-    from weave import bake,cloth,routes
+    from weave import bake,cloth,routes,spool
     for slot,(name,spec) in enumerate(cloth.items()):
+        # A previously edited Loom.blend may predate the velvet swatch.
+        if name=='velvet' and all(name+' • '+key not in bpy.data.objects for key in ('warp','weft')):
+            bake(name,spec,spool(name,spec,slot),slot)
+            continue
         n,rows,pattern,r=spec
         rng=np.random.default_rng(420+slot)
         spools=[iter(bpy.data.objects[name+' • '+axis].data.splines) for axis in ('warp','weft')]

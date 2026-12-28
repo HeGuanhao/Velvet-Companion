@@ -11,6 +11,7 @@ import {checkVanity} from './vanity.js'
 import {checkPortrait} from './studio-face.js'
 import {checkNecklaces} from './pendant.js'
 import {checkMotion} from './motion.js'
+import {checkSleeves} from './sleeves.js'
 import {bottoms,tops,shoes} from '../src/catalog.js'
 import {loadStudioPack} from '../src/library.js'
 const pkg=await loadHumanPackage('public/human',{fetch:async p=>new Uint8Array(await readFile(p)).buffer,loadTexture:async()=>new T.Texture()})
@@ -34,6 +35,7 @@ if(rank===0){
   await checkCoverage(new Actor(pkg))
   await checkVisibility(new Actor(pkg))
   await checkMotion(new Actor(pkg))
+  await checkSleeves(new Actor(pkg))
 }
 let row=0
 const morphs=[...shapes,...[-1,1].flatMap(build=>[-1,1].map(waist=>({build,waist})))]

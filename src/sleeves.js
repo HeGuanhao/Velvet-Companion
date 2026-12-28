@@ -1,8 +1,80 @@
 import {BufferAttribute,MathUtils,Quaternion,Vector3} from 'three'
+import {relaxPattern} from './subdivide.js'
 
 const {lerp,smoothstep:s}=MathUtils
 const bell=x=>Math.exp(-x*x)
 const v=()=>new Vector3()
+
+// A scan inherits the body's very short elbow falloff. The fabric on the
+// inside has to travel farther along the seam than the cloth over the bone.
+// Use the bend bisector in the fitted rest pose, independent of UV cuts.
+export function bindElbows(actor,g,cut={}){
+  // Continuous tailored panels can fold narrow triangles back into the
+  // sleeve. Separate sleeve islands already have their own seam shaping.
+  const press=g.userData.pressedSleeve=!!cut.lapel&&!cut.sleeveIsland&&!cut.shortSleeve&&!cut.sleeveless
+  if(cut.sleeveless||cut.shortSleeve)return
+  if(press){
+    const left=actor.rest.LeftForeArm.point,right=actor.rest.RightForeArm.point
+    relaxPattern(g,4,(x,y,z)=>{
+      const e=x>0?left:right
+      const radius2=(x-e.x)**2+(y-e.y)**2+(z-e.z)**2
+      return 1-s(radius2,.0081,.0256)
+    })
+  }
+  const {position:p,skinIndex:ids,skinWeight:w}=g.attributes
+  const q=v()
+  for(const side of ['Left','Right']){
+    const joint=key=>actor.rest[side+key].point
+    const elbow=joint('ForeArm')
+    const upper=joint('Arm').clone().sub(elbow),lower=joint('Hand').clone().sub(elbow)
+    const span=Math.min(upper.length(),lower.length())
+    upper.normalize();lower.normalize()
+    const axis=v().subVectors(upper,lower).normalize()
+    const inside=v().addVectors(upper,lower).normalize()
+    const across=v().crossVectors(axis,inside)
+    const arm=actor.avatar.bones.indexOf(actor.bones[side+'Arm'])
+    const fore=actor.avatar.bones.indexOf(actor.bones[side+'ForeArm'])
+    for(let i=0;i<p.count;i++){
+      q.fromBufferAttribute(p,i).sub(elbow)
+      if(q.lengthSq()>.045)continue
+      const h=q.dot(axis)
+      if(Math.abs(h)>=span*.63)continue
+      let a=0,b=0,u=0,z=0,x=0,y=0
+      for(let j=0;j<4;j++){
+        const bone=ids.getComponent(i,j),weight=w.getComponent(i,j)
+        if(bone===arm)a+=weight
+        else if(bone===fore)b+=weight
+        else if(weight>u){z=u;y=x;u=weight;x=bone}
+        else if(weight>z){z=weight;y=bone}
+      }
+      const share=a+b
+      if(share<=.58)continue
+      // Keep a low slope at the crook, with zero slope at both ends.
+      // A tight cubic here turns the lining inside out in deep flexion.
+      // The forearm rotates inward when the hand rests on the hip.
+      // Measure the room required on the sides of a loose sleeve too.
+      const depth=Math.max(0,q.dot(inside)+.018),lateral=q.dot(across)*.92
+      const radius=Math.sqrt(depth*depth+lateral*lateral)
+      // Narrow the transition on the compressed side after pressing.
+      // Both cuts still need the same clearance along the outer seam.
+      const width=span*lerp(press?.26:.29,.56,s(radius,.005,.096))
+      const d=MathUtils.clamp(h/width,-1,1)
+      const ease=.5+d*(.6+d*d*(.05-.15*d*d))
+      const blend=(1-s(Math.abs(h)/span,.51,.63))*s(share,.58,.89)
+      const t=lerp(a/share,ease,blend)
+      // Fade out chest influence along the upper arm. A loose underarm
+      // sits near the chest in bind space even when it belongs to the sleeve.
+      const reach=q.dot(upper)/span
+      const keep=1-blend*(1-s(reach,.55,.75))
+      const other=(u+z)>0?Math.max(0,1-share)*keep:0
+      if(t>=1&&keep===1)continue
+      const rest=other/(u+z||1)
+      ids.setXYZW(i,arm,fore,x,y)
+      w.setXYZW(i,t*(1-other),(1-t)*(1-other),u*rest,z*rest)
+    }
+  }
+  ids.needsUpdate=w.needsUpdate=true
+}
 
 // Cut the front and the back separately. Positive values are retained
 // fabric. Use the same curve to unmask just the newly exposed shoulder.
@@ -51,7 +123,12 @@ export function cuffSeam(actor){
   const q=v()
   return (x,y,z)=>{
     const {axis,elbow}=arms[x<0?0:1]
-    return Math.max(.17-Math.abs(x),axis.dot(q.set(x,y,z).sub(elbow))-.146)
+    // A wider chest can reach the same X as the cuff. Restrict the
+    // cutting plane to the upper arm cylinder, otherwise an accidental
+    // hole in the bodice is also extruded into a sleeve.
+    const h=axis.dot(q.set(x,y,z).sub(elbow))
+    const radius=q.addScaledVector(axis,-h).length()
+    return Math.max(.17-Math.abs(x),radius-.072,h-.146)
   }
 }
 

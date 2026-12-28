@@ -5,6 +5,8 @@ import * as T from 'three'
 import {currentColors} from './dyes.js'
 import {sweepHem} from './clearance.js'
 import {printGLSL} from './textiles.js'
+import {bindElbows} from './sleeves.js'
+import {sleeveField,foldsNormal} from './creases.js'
 
 const original=new WeakMap()
 
@@ -125,6 +127,32 @@ function surface(key,spec,uniforms){
       uniform float design;
       ${style==='stripe'?printGLSL:''}
     `+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+code+'\n diffuseColor.rgb*=optical;')
+    if(style!=='stripe')return
+    // Evaluate the local frame on the panel's fitted position, without
+    // duplicating per-vertex coordinates from the coarse contact shell.
+    s.vertexShader=`
+      varying vec4 panelFrame;
+      uniform vec3 pivots[2],axes[2];
+    `+s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      int k=position.x>0.?0:1;
+      vec3 axis=axes[k];
+      vec3 offset=(position-pivots[k])*1000.;
+      float h=dot(offset,axis);
+      vec3 radial=offset-axis*h;
+      float t=dot(radial,normalize(cross(vec3(0.,0.,1.),axis)));
+      float influence=(1.-smoothstep(93.,139.,length(radial)))*(1.-smoothstep(86.,131.,abs(h)));
+      panelFrame=vec4(h,sign(position.x)*t,radial.z,sign(position.x)*influence);
+    `)
+    s.fragmentShader=sleeveField+'varying vec4 panelFrame;uniform vec4 compression;\n'+s.fragmentShader.replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      float bend=panelFrame.w>0.?compression.x:compression.y;
+      float fold=abs(panelFrame.w)*sleeveFold(panelFrame.x,panelFrame.y,panelFrame.z,bend,panelFrame.w>0.);
+      float clothHeight=.00124*fold;
+      vec3 across=dFdx(-vViewPosition);
+      vec3 down=dFdy(-vViewPosition);
+      ${foldsNormal}
+    `)
   }
   return mat
 }
@@ -134,9 +162,13 @@ function create(block){
   const g=new T.BufferGeometry()
   const {groups,materials,size}=block.header
   g.setAttribute('position',new T.BufferAttribute(model.position.slice(),3))
-  for(const [key,attr] of Object.entries(model.attributes))g.setAttribute(key,attr)
+  for(const [key,attr] of Object.entries(model.attributes)){
+    // The workshop block is shared by the wardrobe, desktop and previews.
+    g.setAttribute(key,key==='skinIndex'||key==='skinWeight'?attr.clone():attr)
+  }
   g.setIndex(model.index)
-  const uniforms={design:{value:0},stripeAmount:{value:1},dyeShade:{value:new T.Color()}}
+  const uniforms={design:{value:0},stripeAmount:{value:1},dyeShade:{value:new T.Color()},
+    compression:{value:null},bendAxes:{value:null},pivots:{value:[]},axes:{value:[]}}
   const mats=groups.map(({start,count,mat},i)=>{
     g.addGroup(start,count,i)
     return surface(mat,materials[mat],uniforms)
@@ -199,6 +231,20 @@ export function pinShirt(actor){
   base.mesh.add(mesh)
   dyeShirt(actor,actor.config,currentColors(actor.config,key))
   gradeShirt(actor)
+  shirt.uniforms.compression.value=base.linen
+  shirt.uniforms.bendAxes.value=base.mesh.material.userData.bendAxes.value
+  for(const [k,side] of ['Left','Right'].entries()){
+    const pivot=actor.rest[side+'ForeArm'].point
+    const upper=actor.rest[side+'Arm'].point.clone().sub(pivot).normalize()
+    const lower=actor.rest[side+'Hand'].point.clone().sub(pivot).normalize()
+    shirt.uniforms.pivots.value[k]=pivot
+    shirt.uniforms.axes.value[k]=upper.sub(lower).normalize()
+  }
+  // Re-bind the visible panels once per fitting, not on every hem change.
+  for(const key of ['skinIndex','skinWeight']){
+    mesh.geometry.attributes[key].array.set(shirt.model.attributes[key].array)
+  }
+  bindElbows(actor,mesh.geometry)
 }
 
 // Use the visible panels for hands, jewellery and depth tests.

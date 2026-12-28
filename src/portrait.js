@@ -86,6 +86,28 @@ function topology(g,index,level=0){
   return {originals,edges,index,geometry}
 }
 
+// Work on the portrait's own morph, once before the higher resolutions
+// inherit it. The shared source package stays untouched. Both vermilion
+// margins move in concert even though the UV island opens at the seam.
+function shapeSmile(geometry,channel){
+  const smile=geometry.morphAttributes.position[channel]
+  if(!smile)return
+  const uv=geometry.attributes.uv
+  const bell=t=>Math.exp(-t*t)
+  for(let i=0;i<uv.count;i++){
+    const u=uv.getY(i)*2048-1058.4,x=Math.abs(u),y=uv.getX(i)*2048
+    if(y<1730||y>1910||x>147)continue
+    const cheek=bell((x-80)/34)*bell((y-1789-.36*(67-x))/32)
+    const corner=bell((x-38)/19)*bell((y-1857)/23)
+    const centre=bell(x/26)
+    const close=centre*(1.49*bell((y-1873)/8.3)-.91*bell((y-1848)/7.3))
+    smile.setXYZ(i,
+      smile.getX(i)+.001*Math.sign(u)*(.61*cheek-.46*corner),
+      smile.getY(i)+.001*(2.81*cheek+1.14*corner+close),
+      smile.getZ(i)+.001*(1.96*cheek-.66*corner))
+  }
+}
+
 export function refineFace(actor){
   const body=actor.root.getObjectByName('body')
   const g=body.geometry,{position}=g.attributes
@@ -104,6 +126,7 @@ export function refineFace(actor){
       old.fine?.forEach(q=>q.geometry.dispose())
     }
     const patch=actor.detailMesh=topology(g,face)
+    shapeSmile(patch.geometry,body.morphTargetDictionary.mouthSmile)
     // A neck triangle can cross the jaw sculpt's falloff even if its first
     // corner is below it. Pin all shared cage vertices, including UV splits.
     const trunk=new Set(rest.map(i=>actor.vertexIds[i]))

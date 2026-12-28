@@ -2,6 +2,24 @@
 
 在衣帽间点「发型」，可切到正面、左右两侧、背面和发顶。拖动角色可连续旋转，滚轮可以切换半身和面部特写。切换同一角色的发型会保留观察角度，方便比较。发色支持混色、挑染和渐变。
 
+## 0.4.3 的 21 款发型
+
+[实机转头演示](media/atelier-043.mp4)从第 8 秒开始展示发型。下图按衣柜中的顺序排列。每款都可以在游戏里调整发色与蓬松度。
+
+### 祁川
+
+正面看三七侧分的发际线和自然短发的前刺，转到耳侧看鬓角。束发和松影卷烫可以从背面比较后颈的长度和收束。
+
+[![祁川的 11 款男发，正面、侧面与背面](media/hair-m-043.jpg)](media/hair-m-043.jpg)
+
+### 伊芙
+
+轻柔长发和法式大波浪可以从正面对照发根和肩前的发束。转到侧后方，观察飒爽高马尾的扎点，以及缎带半扎卷的上下两层。
+
+[![伊芙的 10 款女发，正面、侧面与背面](media/hair-f-043.jpg)](media/hair-f-043.jpg)
+
+## 历史版本
+
 **0.4.1 发顶对照**　[十款女发一览](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Hair-0.4.1.jpg)　·　[新旧版本对照图册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Portraits-0.4.1.html)　·　[转头演示](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Portraits-0.4.1.mp4)
 
 图册下载后用浏览器打开，点「伊芙 · 发顶」。每款有 9 个角度，可以放大查看发根。女 01 轻柔长发从正面看分缝，女 02 法式大波浪从斜前方看弧度。选「头顶」后切换款式，可以在相同角度比较中分、侧分和扎发。

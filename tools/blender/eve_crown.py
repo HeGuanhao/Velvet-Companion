@@ -199,15 +199,16 @@ class EveSalon(Salon):
         j = self.j
         for i in range(76):
             x = (i-37.5)*.72+j(.23)
-            arch = 46.7-3.2*exp(-(x/7.8)**2)+j(.94)
-            side = np.tanh((x-self.offset*.45)/13.5)
-            slope = 1.61*side+j(.23)
+            arch = 44.7-2.4*exp(-(x/9.8)**2)+j(.91)
+            side = np.tanh((x-self.offset*.22)/8.2)
+            slope = 1.62*side+j(.27)
             p = np.array([[0.,0.,5.9],[.85,3.,9.4],[2.4,7.,12.3],
                           [5.,12.,13.5],[9.,17.,12.4],[14.,21.,9.2],[18.,23.,3.7]])
             p[:,0] = x+slope*p[:,0]
             p[:,1] += arch
             p[:,2] -= .0037*p[:,0]**2+j(.63)
-            super().add(p,.42+j(.14),3,'baby',1.04+j(.13),.96,2.4)
+            p[:,2]-=np.array([0.,.4,1.2,3.,4.,4.,4.])
+            super().add(p,.45+j(.14),3,'baby',1.04+j(.13),.96,2.4)
 
     def divide(self):
         self.turn_hairline()

@@ -10,7 +10,10 @@ const root=fileURLToPath(new URL('../../',import.meta.url))
 const out=path.join(root,'.work','blender','base')
 const {chromium}=createRequire(import.meta.url)(process.env.VELVET_PLAYWRIGHT||'playwright')
 await mkdir(out,{recursive:true})
-const vite=await createServer({root,server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'error'})
+// The isolated bake uses an empty document and explicit imports. Skip
+// entry scanning and project plugins so it never needs a parent config.
+const vite=await createServer({root,configFile:false,optimizeDeps:{noDiscovery:true,include:[]},
+  server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'error'})
 let browser
 try{
  await vite.listen()

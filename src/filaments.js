@@ -162,7 +162,10 @@ void main(){
   vec3 outward=mat3(viewMatrix*joint)*shape;
   float envelope=.72+.39*smoothstep(-.72,.91,dot(outward,vec3(-.44,.68,.58)));
   float skylight=normalAt.w==0.?.74:abs(normalAt.w);
-  hair=vec4(dir.w*growth.z*envelope*(.31+.73*skylight),along,position.x,seed);
+  // Occlusion depends on where a fibre sits in the lock. The outside
+  // catches light and the inside stays shaded when the camera turns.
+  float coat=dot(radial,shape)*smoothstep(.38,1.04,fibre.z)*bow;
+  hair=vec4(dir.w*growth.z*envelope*(.31+.73*skylight)*(1.+coat*.29),along,position.x,seed);
   gl_Position=projectionMatrix*mv;
   sampleAt=vec4(position.x*strand,hash(fibre.x*.173)*.81+hash(seed)*.19,min(0.,growth.w),strand);
 }`
@@ -205,23 +208,23 @@ void main(){
     if(alpha<.049)discard;
   }
   vec3 v=normalize(viewVector), t=normalize(axis);
-  float tilt=(noise.g-.5)*.151+.054*sin(hair.w*7.)+.012*cos(hair.y*12.+hair.w);
+  float tilt=(noise.g-.5)*.119+.043*sin(hair.w*7.)+.022*cos(hair.y*8.+hair.w);
   vec3 key=normalize(vec3(-.48,.84,.53));
   vec3 back=normalize(vec3(.71,.8,-.55));
   vec3 h=normalize(v+key);
   float primary=dot(t,h)+.094+tilt;
   float secondary=dot(t,h)-.176+tilt;
   float rim=dot(t,normalize(v+back))-.093+tilt;
-  float a=pow(max(0.,1.-primary*primary),68.);
-  float b=pow(max(0.,1.-secondary*secondary),27.);
+  float a=pow(max(0.,1.-primary*primary),91.);
+  float b=pow(max(0.,1.-secondary*secondary),19.);
   float c=pow(max(0.,1.-rim*rim),49.);
   float diff=.7+.3*sqrt(max(0.,1.-pow(abs(dot(t,key)),2.)));
   float streak=mix(.42+noise.x*1.21,1.,single*.48);
   float value=hair.x*streak*(.55+.49*smoothstep(-.06,.283,hair.y));
   vec3 pigment=colour*(.67+.33*diff);
-  vec3 light=(vec3(.060,.054,.054)+colour*.19)*a;
-  light+=(vec3(.017,.011,.009)+colour*.31)*b;
-  light+=(vec3(.037,.032,.036)+colour*.28)*c;
+  vec3 light=(vec3(.053,.048,.046)+colour*.15)*a;
+  light+=(vec3(.016,.010,.008)+colour*.24)*b;
+  light+=(vec3(.031,.027,.029)+colour*.24)*c;
   vec3 result=pigment*value+(light+vec3(.002,.0015,.001))*value*(.49+.99*noise.r);
   // Small hairs let the colour of the skin below show through.
   vec3 warm=vec3(.114,.073,.060)+.64*colour;

@@ -1,6 +1,76 @@
 import * as T from 'three'
 import {currentColors} from './dyes.js'
 
+// When a bent thigh lifts the fronts of a closed jacket, the trouser
+// waistband can sit well below the new hem. Fit a soft, turned-in band
+// inside the two pieces. Use the wearer's actual trouser section so the
+// facing follows both narrow and relaxed cuts without moving the pockets.
+export function seatFacing(a,seated){
+  if(a.waistFacing){
+    a.waistFacing.visible=seated
+    return
+  }
+  if(!seated||!a.male||!a.fabric[0].rows.length)return
+  const {mesh,g,p}=a.fabric[1]
+  const hip=a.rest.Hips.point.y,centre=.023
+  const count=64,step=Math.PI*2/count
+  const ring=new Float32Array(count)
+  for(const i of g.index.array){
+    const y=p.getY(i)-hip
+    if(y<-.068||y>.12)continue
+    const x=p.getX(i),z=p.getZ(i)-centre
+    const radius=Math.hypot(x,z)
+    if(radius>.24)continue
+    const k=(Math.round(Math.atan2(x,z)/step)+count)%count
+    ring[k]=Math.max(ring[k],radius)
+  }
+  const {lerp,smoothstep}=T.MathUtils
+  const geometry=new T.BufferGeometry()
+  const index=[],xyz=[],weights=[],ids=[],colors=[]
+  const pelvis=a.avatar.bones.indexOf(a.bones.Hips),spine=a.avatar.bones.indexOf(a.bones.Spine)
+  const levels=[-.082,-.036,.004,.028,.034,.037,.055,.061,.064,.083,.089,.092,.117,.158,.205]
+  for(let j=0;j<levels.length;j++)for(let k=0;k<count;k++){
+    const theta=step*k,sin=Math.sin(theta),cos=Math.cos(theta)
+    let r=0,w=0
+    for(let d=-3;d<=3;d++){
+      const sample=ring[(k+d+count)%count]
+      if(sample){const f=4-Math.abs(d);r+=f*sample;w+=f}
+    }
+    const h=levels[j],bend=smoothstep(h,.02,.166)
+    const tuck=(j===5||j===8||j===11)
+    // Only the jacket fronts lift. Keep the back of the facing inside
+    // the waistband even when the spine bends away from the pelvis.
+    const front=smoothstep(cos,-.17,.66)
+    const rise=lerp(.34,1,front)
+    const scale=lerp(.858,.756,smoothstep(h,.01,.186))
+    const radius=lerp(Math.min(.061,(w?r/w:.118)*.50),(w?r/w:.118)*scale,front)
+      -.011*(1-smoothstep(h,-.08,.01))-(tuck?.0013:0)
+    const depth=h*rise+.005*sin*smoothstep(h,0,.11)
+    xyz.push(sin*radius,hip+depth,centre+cos*radius)
+    ids.push(pelvis,spine,0,0);weights.push(1-bend,bend,0,0)
+    const shade=(tuck?.447:.63)*(1-.22*bend)
+    colors.push(shade,shade,shade)
+    if(j){
+      const i=j*count+k,n=j*count+(k+1)%count
+      index.push(i-count,n-count,i,i,n-count,n)
+    }
+  }
+  geometry.setIndex(index)
+  geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+  geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(ids,4))
+  geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4))
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geometry.computeVertexNormals()
+  const mat=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.84})
+  mat.color=mesh.material.userData.tint
+  const lining=a.waistFacing=new T.SkinnedMesh(geometry,mat)
+  lining.name='waist-facing'
+  lining.frustumCulled=false
+  lining.receiveShadow=true
+  mesh.add(lining)
+  lining.bind(mesh.skeleton,mesh.bindMatrix)
+}
+
 // Trace the cut edge including the back vent. UV duplicates are sewn into
 // one physical edge. The hem and its facing have identical skinning so
 // yaw, the walk cycle and a change in body proportions cannot open a gap.

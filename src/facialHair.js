@@ -21,10 +21,14 @@ export const whiskerShader=String.raw`
   float kind=whiskerInk.a;
   float bed=kind<2.5?beds.r:kind<3.5?beds.g:beds.b;
   float dots=pow(abs(pigment(px*vec2(2.06,1.48))),2.)*7.83;
-  float shade=kind<1.5?.336:kind>3.5?.839:.732;
+  // A slight cool cast where follicles show through the skin. Leave the
+  // upper cheek and oral margin soft even at maximum stubble density.
+  float jawShade=smoothstep(1827.,1921.,y+.21*x);
+  float shade=kind<1.5?.347+.312*jawShade+.074*beds.b:kind>3.5?.822:.756+.056*jawShade;
   float fuzz=clamp(.834+dots*detail*.361+.28*pigment(px*.239),0.,1.24);
   float cover=clamp(stubble*bed*shade*fuzz,0.,.945)*(1.-lipstick);
-  col=mix(col,whiskerInk.rgb*vec3(.73,.69,.73)*(.74+natural),cover);
+  vec3 follicle=whiskerInk.rgb*vec3(.79,.81,.88)*(.74+natural);
+  col=mix(col,follicle,cover);
 `
 
 // The full bind, including blinking and strand direction, is restored when
@@ -83,8 +87,8 @@ function attach(actor,asset,kind){
   let i=0,index=0
   for(const k of rows){
     const region=data[k+9], tone=data[k+10], curl=data[k+11]
-    const opacity=lashes?(region?(actor.male?.65:.556):.885):(kind===1?.589:.796)
-    const taper=kind===1?.237:kind===3&&region===1?1.49:kind===4?1.14:1
+    const opacity=lashes?(region?(actor.male?.625:.663):.885):(kind===1?.589:.796)
+    const taper=kind===1?(region===2?.361:.354):kind===3&&region===1?1.49:kind===4?1.14:1
     const width=data[k+12]*.001*(lashes?3.32:kind===1?2.56:region===2?3.17:2.67)
     pt.set(0,0,0)
     normal.set(0,0,0)
@@ -95,9 +99,11 @@ function attach(actor,asset,kind){
       pt.addScaledVector(sample.fromBufferAttribute(geometry.attributes.position,j),a)
       normal.addScaledVector(sample.fromBufferAttribute(geometry.attributes.normal,j),a)
       for(let h=0;h<targets.length;h++){
-        const arr=source.morphAttributes.position[h].array
-        for(let v=0;v<3;v++)delta[3*h+v]+=arr[id*3+v]*a
-        if(lashes&&blinks.has(h)&&(arr[id*3+1]!==0||
+        // Use the fitted expression, including the cheek and lip roll,
+        // so stubble stays on the skin during a smile.
+        const arr=geometry.morphAttributes.position[h].array
+        for(let v=0;v<3;v++)delta[3*h+v]+=arr[j*3+v]*a
+        if(lashes&&blinks.has(h)&&(arr[j*3+1]!==0||
             h===body.morphTargetDictionary[source.attributes.position.getX(id)>0?'eyeBlinkLeft':'eyeBlinkRight'])){
           delta[3*h+1]+=geometry.attributes.lidShift.getY(j)*a
           delta[3*h+2]+=geometry.attributes.lidShift.getZ(j)*a
@@ -106,6 +112,11 @@ function attach(actor,asset,kind){
     }
     normal.normalize()
     pt.addScaledVector(normal,lashes?.000017:.000081)
+    // The mobile lid turns as well as descending. Rotate the ribbon
+    // around its root, including its width, so the tips remain in front
+    // of the cheek rather than turning edge-on as the eye closes.
+    const angle=lashes?curl*(region?.78:actor.male?1.19:1.25):0
+    const tilt=Math.sin(angle),drop=1-Math.cos(angle)
     for(let j=0;j<steps;j++){
       const t=j/(steps-1),radius=width*(1-.61*t**1.49)
       const x=j?data[k+13+(j-1)*3]*.001*taper:0
@@ -129,10 +140,11 @@ function attach(actor,asset,kind){
         weights.copyAt(i,skinWeight,data[k])
         for(let h=0;h<targets.length;h++){
           const v=targets[h]
-          const spin=lashes&&blinks.has(h)&&Math.abs(delta[3*h+1])>.00052?curl:0
+          const spin=lashes&&blinks.has(h)?T.MathUtils.smoothstep(Math.abs(delta[3*h+1]),.00012,.0008):0
+          const dy=vertices[q+1]-pt.y,dz=vertices[q+2]-pt.z
           v[q]=delta[3*h]
-          v[q+1]=delta[3*h+1]-spin*(y*.302+z*.717)
-          v[q+2]=delta[3*h+2]+spin*(y*.717-z*.302)
+          v[q+1]=delta[3*h+1]-spin*(dy*drop+dz*tilt)
+          v[q+2]=delta[3*h+2]+spin*(dy*tilt-dz*drop)
         }
         i++
       }

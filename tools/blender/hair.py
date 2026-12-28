@@ -5,6 +5,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import bpy
 from paths import BASE, EDIT, load
 from comb import put, export_groom
+from hair_finish import finish_hair
 
 
 def temple_lining(male):
@@ -44,7 +45,7 @@ def comb(key,cut):
     # the moving helix and temple landmarks on the live avatar.
     anchors=[a for a in cut['edge'] if a.get('anchor',0)>0]
     anchors.extend(temple_lining(key.startswith('M')))
-    return create(int(key[1:])),anchors
+    return finish_hair(create(int(key[1:])),key),anchors
 
 def rack(male,only):
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -56,7 +57,10 @@ def rack(male,only):
     mat.diffuse_color=(.035,.027,.033,1.) if male else (.085,.041,.027,1.)
     mat.roughness=.36
     prefix='M' if male else 'F'
-    for path in sorted(BASE.glob(f'hair_{int(male)}_*.json')):
+    inputs=sorted(BASE.glob(f'hair_{int(male)}_*.json'))
+    if not inputs:
+        raise FileNotFoundError('Missing hair guides. Run node tools/blender/scan.mjs hair first.')
+    for path in inputs:
         cut=load(path)
         n=cut['number']
         key=prefix+str(n).zfill(2)

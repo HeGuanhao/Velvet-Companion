@@ -58,8 +58,8 @@ export const archGLSL=String.raw`
   float archCoverage=texture2D(browArch,browUV).a;
   float browBody=texture2D(browArch,browUV,2.38).a;
   float browBed=texture2D(browArch,browUV,4.14).a;
-  float archPaint=min(.975,archCoverage*.693+browBody*.546+browBed*.51)
-       *archRegion*(.669+.32*taper)*smoothstep(17.,28.,x);
+  float archPaint=min(.97,archCoverage*.601+browBody*.648+browBed*.493)
+       *archRegion*(.641+.355*taper)*smoothstep(15.,31.,x);
   vec3 fibreColour=archInk.rgb*(.71+.39*natural+grain*.21);
-  col=mix(col,fibreColour,archPaint*archInk.a*(1.-.224*nearLevel));
+  col=mix(col,fibreColour,archPaint*archInk.a*(1.-.142*nearLevel));
 `

@@ -2,9 +2,10 @@ import {BufferAttribute,MathUtils,Vector3} from 'three'
 import {resetClearance,unskin} from './clearance.js'
 import {garments,lowerCut,legOpening} from './garments.js'
 import {finishEdges,settleDetails,openings} from './edging.js'
-import {longSleeves,neckAllowance,restoreShoulder,cuffSeam} from './sleeves.js'
+import {longSleeves,neckAllowance,restoreShoulder,cuffSeam,bindElbows} from './sleeves.js'
 import {legCut,cutLeg,foldLeg} from './trousers.js'
 import {subdivide,relaxPattern} from './subdivide.js'
+import {seamLinks} from './clothLOD.js'
 import {Surface} from './surface.js'
 import {garmentSculpt} from './couture.js'
 
@@ -28,20 +29,31 @@ function frame(a,side,arm){
 // Never pull a shirt tail into the hip joint. In a deep squat the left hip
 // flexes past 120 degrees. Fabric slides up that side and gathers on the
 // outside of the thigh, while the back panel stays below the belt.
-function seatHem(a,x,y,z,low){
+function seatHem(a,x,y,z,low,tailored){
   const hip=a.rest.Hips.point.y
   const raised=!lowerCut(a.config).paired
   const front=s(z,-.090,.114)
-  const side=s(x,-.035,.134)
+  const side=tailored?s(x,-.113,.147):s(x,-.035,.134)
   const bend=raised?side*s(z,-.139,.091):0
   const stop=hip+(a.male?.304:.254)
   const amount=clamp((stop-y)/(stop-low),0,1)
   const hem=hip+lerp(a.male?-.052:-.002,a.male?.016:.038,front)+bend*(a.male?.119:.105)
   const yy=y+(hem-low)*amount*(.76+.24*amount)
-  const fold=bell((amount-.86)/.103)-.62*bell((amount-.73)/.081)+.48*bell((amount-.57)/.10)
-  const ease=(.006+.008*bend)*fold+.005*bend
+  // A jacket has a supported front: stress runs from the button to the
+  // lifted hip. Leave the outer quarters free to drape over the trousers.
+  // Reserve the deeper, stacked compression for unstructured fabrics.
+  let ease
+  if(tailored){
+    const lateral=s(Math.abs(x),.01,.15)
+    const run=amount-.67+.094*lateral-.103*bend
+    const turn=bell((run-.152)/.147)-.56*bell((run+.008)/.101)
+    ease=(.003+.0034*lateral)*turn+.005*bend+.0062*amount*front
+  }else{
+    const fold=bell((amount-.86)/.103)-.62*bell((amount-.73)/.081)+.48*bell((amount-.57)/.10)
+    ease=(.006+.008*bend)*fold+.005*bend
+  }
   const radius=Math.max(.07,Math.hypot(x,z-.022))
-  const waist=amount*(a.male?.046:.10)
+  const waist=amount*(tailored?.02:a.male?.046:.10)
   return [x*(1-waist+ease/radius),yy,.022+(z-.022)*(1-waist-.08*bend*amount+ease/radius)]
 }
 
@@ -184,6 +196,89 @@ function skirtBinding(a,g,indices){
     skinWeight.setXYZW(i,1-legs,t*legs,(1-t)*legs,0)
   }
   skinIndex.needsUpdate=skinWeight.needsUpdate=true
+}
+
+// Derive a signed distance to the sewn edge, in millimetres. The shell
+// and the sleeve have different UVs but coincident points at the armhole.
+// Limit the search to the shoulder so a placket or pocket cannot seed it.
+function setSleeves(g,indices,frames,[axis,border]){
+  const {clothOrigin:rest,uv,position:p}=g.attributes
+  const twins=seamLinks(rest),ring=[[],[]]
+  const sleeve=i=>uv.getComponent(i,axis)>border
+  const band=g.attributes.armhole||new BufferAttribute(new Float32Array(p.count),1)
+  if(!g.attributes.armhole)g.setAttribute('armhole',band)
+  const cap=[]
+  for(const i of indices){
+    const x=rest.getX(i),u=Math.abs(x)
+    if(u<.132||u>.381||rest.getY(i)<1.142)continue
+    cap.push(i)
+    if(sleeve(i)!==sleeve(twins[i]))ring[+(x>0)].push(new Vector3().fromBufferAttribute(rest,i))
+  }
+  band.array.fill(48)
+  const point=new Vector3(),out=new Vector3()
+  for(const i of cap){
+    point.fromBufferAttribute(rest,i)
+    const side=+(point.x>0),f=frames[side]
+    let d2=.048*.048
+    for(const q of ring[side])d2=Math.min(d2,point.distanceToSquared(q))
+    if(d2>=.048*.048)continue
+    const d=Math.sqrt(d2)*1000*(sleeve(i)?1:-1)
+    // Keep the shader distance unsigned so it cannot cross zero again
+    // where the cap ends and the rest of the sleeve takes over.
+    band.setX(i,Math.abs(d))
+    // Raise the outer cap above its seam allowance. No extra volume
+    // under the armpit where the sleeve already folds into the body.
+    out.subVectors(point,f.pivot)
+    out.addScaledVector(f.up,-out.dot(f.up)).normalize()
+    const ridge=.0026*bell((d-12)/9)-.00048*bell(d/4)
+    point.fromBufferAttribute(p,i).addScaledVector(out,ridge*s(out.y,-.24,.46))
+    p.setXYZ(i,point.x,point.y,point.z)
+  }
+  band.needsUpdate=true
+}
+
+// The scan includes solid buttons, but its clearance was authored before
+// adding sleeve ease. Project once in fitted space, outside the pose loop.
+function mountCuffs(actor,mesh,count){
+  const {position:p,uv,sleevePanel:panel}=mesh.geometry.attributes
+  // Hardware shares its own UV islands, including the rim and threads.
+  const isStud=i=>uv.getX(i)>.70&&uv.getY(i)<.31
+  const pt=new Vector3()
+  for(const side of ['Left','Right']){
+    const sign=side==='Left'?1:-1
+    const group=[]
+    let first=Infinity,last=-Infinity
+    for(let i=0;i<p.count;i++){
+      if(p.getX(i)*sign<.38||!isStud(i))continue
+      group.push(i)
+      first=Math.min(first,panel.getX(i))
+      last=Math.max(last,panel.getX(i))
+    }
+    if(!group.length)continue
+    const wrist=actor.rest[side+'Hand'].point
+    const axis=actor.rest[side+'ForeArm'].point.clone().sub(wrist).normalize()
+    const center=new Vector3()
+    for(const i of group)center.add(pt.fromBufferAttribute(p,i))
+    center.divideScalar(group.length)
+    const normal=center.clone().sub(wrist)
+    normal.addScaledVector(axis,-normal.dot(axis)).normalize()
+    const cloth=new Surface(center,normal,.125,96)
+    cloth.add(mesh,(q,i)=>q.distanceToSquared(center)<.010&&!isStud(i),false)
+    const pieces=Array.from({length:count},()=>[])
+    for(const i of group)pieces[Math.min(count-1,Math.floor(count*(panel.getX(i)-first)/(last-first||1)))].push(i)
+    for(const piece of pieces){
+      // Move the entire button, including its shank, as one rigid piece.
+      // Keep the back just inside the cloth even on a very narrow wrist.
+      let low=Infinity
+      for(const i of piece)low=Math.min(low,cloth.gap(pt.fromBufferAttribute(p,i)))
+      const lift=clamp(-.00009-low,0,.0027)
+      if(!lift)continue
+      for(const i of piece){
+        pt.fromBufferAttribute(p,i).addScaledVector(normal,lift)
+        p.setXYZ(i,pt.x,pt.y,pt.z)
+      }
+    }
+  }
 }
 
 function prepare(a,mesh,top){
@@ -447,16 +542,21 @@ function prepare(a,mesh,top){
     origin.copyArray(p.array)
   }
   garmentSculpt(a,g,cut.id,indices,top?null:contact)
+  if(cut.sleeveIsland)setSleeves(g,indices,frames,cut.sleeveIsland)
+  if(cut.finish==='top_tux')mountCuffs(a,mesh,4)
+  if(top)bindElbows(a,g,cut)
   // Snapshot both poses after shaping. Restoring a pre-press hem would
   // undo the tailored waist the first time the character stood back up.
   for(let k=0;k<rows.length;k++){
     const i=rows[k],x=p.getX(i),y=p.getY(i),z=p.getZ(i)
-    rows[k]=[i,x,y,z,...seatHem(a,x,y,z,low)]
+    rows[k]=[i,x,y,z,...seatHem(a,x,y,z,low,a.male&&cut.lapel)]
   }
   cloth.needsUpdate=origin.needsUpdate=p.needsUpdate=true
   if(outer)skinIndex.needsUpdate=skinWeight.needsUpdate=true
   g.computeVertexNormals()
-  return {p,g,linen,rows,mesh}
+  const elbows=top&&!cut.sleeveless&&!cut.shortSleeve?
+    ['Left','Right'].map((side,k)=>elbowPlane(a,side,frames[1-k])):null
+  return {p,g,linen,rows,mesh,elbows}
 }
 
 // Work from the sewn openings rather than a global height. The arm
@@ -550,6 +650,27 @@ function flex(a,key){
   return s(a.bones[key].quaternion.angleTo(a.rest[key].q),.07,1.96)
 }
 
+// Resolve a forearm's bend in the sleeve's own bind frame. Using the
+// forearm axis removes axial twist. Shoulder turns and camera rotation
+// cannot move a crease from the inner elbow onto the outside.
+function elbowPlane(a,side,f){
+  const key=side+'ForeArm',bone=a.bones[key],{w,q}=a.rest[key]
+  const parent=w.clone().multiply(q.clone().invert())
+  const local=f.down.clone().negate().applyQuaternion(w.clone().invert())
+  const lateral=f.cross.clone().multiplyScalar(side==='Left'?1:-1)
+  const forward=new Vector3().crossVectors(f.axis,f.cross)
+  const direction=new Vector3()
+  return (axes,offset,bend)=>{
+    direction.copy(local).applyQuaternion(bone.quaternion).applyQuaternion(parent).add(f.up)
+    const weight=s(bend,.025,.277)
+    const x=weight*direction.dot(lateral)
+    const y=1-weight+weight*direction.dot(forward)
+    const r=Math.hypot(x,y)
+    axes.setComponent(offset,r>.001?x/r:0)
+    axes.setComponent(offset+1,r>.001?y/r:1)
+  }
+}
+
 // A compressive displacement is calculated on the posed surface. Map it
 // back through the blended skinning transform, preserving the original
 // weights, UV seams and lighting normals throughout the seated pose.
@@ -620,8 +741,28 @@ function followLap(a,top,lower){
     const sample=lid.slice()
     for(let i=0;i<size;i++)lid[i]=.5*sample[i]+.25*(sample[wrap(i-1)]+sample[wrap(i+1)])
   }
+  const shaped=a.male&&garments[a.config.clothes[0]].lapel
+  if(shaped){
+    // Share the *final height* across the adjoining panels, not just
+    // the raw clearance correction. An isolated high point on a knee
+    // then lifts the neighbouring cloth without pulling the seam down.
+    const floorLift=lid.slice()
+    for(let i=0;i<size;i++){
+      if(!Number.isFinite(floor[i]))continue
+      let sum=0,weight=0
+      for(let j=-9;j<=9;j++){
+        const k=wrap(i+j)
+        if(!Number.isFinite(floor[k]))continue
+        const w=bell(j/5.7)
+        sum+=w*(floor[k]+floorLift[k])
+        weight+=w
+      }
+      lid[i]=Math.max(lid[i],sum/weight-floor[i])
+    }
+  }
   for(const row of top.rows){
-    const t=arrival(row),i=Math.floor(t),weight=1-s(row[5],hip.y+.02,hip.y+.281)
+    const t=arrival(row),i=Math.floor(t)
+    const weight=shaped?1-s(row[2],hip.y-.092,hip.y+.201):1-s(row[5],hip.y+.02,hip.y+.281)
     const lift=lerp(lid[wrap(i)],lid[wrap(i+1)],t-i)*weight
     if(lift<.0001)continue
     const r=Math.max(.081,Math.hypot(row[4],row[6]-.024))
@@ -650,5 +791,10 @@ export function foldCloth(a,seated){
   }
   const lean=flex(a,'Spine')*6
   top.linen.set(flex(a,'LeftForeArm'),flex(a,'RightForeArm'),+seated,lean)
+  if(top.elbows){
+    const axes=top.mesh.material.userData.bendAxes.value
+    top.elbows[0](axes,0,top.linen.x)
+    top.elbows[1](axes,2,top.linen.y)
+  }
   lower.linen.set(flex(a,'LeftLeg'),flex(a,'RightLeg'),+seated,lean)
 }
