@@ -334,7 +334,9 @@ class Velvet : Window {
             if(!placed){px=work.Right-Width-15;py=work.Bottom-Height+11;placed=true;}
             Left=px;Top=py;
         }else{
-            Width=Math.Min(1340,work.Width*.94);Height=Math.Min(890,work.Height*.94);
+            // Limit offscreen WARP memory in the isolated two-launch migration test.
+            bool small=check && Array.IndexOf(Environment.GetCommandLineArgs(),"--check-small")>=0;
+            Width=Math.Min(small?880:1340,work.Width*.94);Height=Math.Min(small?650:890,work.Height*.94);
             Left=work.Left+(work.Width-Width)/2;Top=work.Top+(work.Height-Height)/2;
         }
         if(check){Left=-6400;Top=-4400;}
@@ -382,6 +384,7 @@ class Velvet : Window {
                     return;
                 }
                 if(data=="studio"||data=="pet"){
+                    if(check)checkTransitions++;
                     Mode(data=="pet");
                     if(WindowState==WindowState.Minimized)Tell("music:hide");
                     Opacity=1;
@@ -413,29 +416,60 @@ class Velvet : Window {
             throw new Exception(step+" failed to enter desktop mode "+info);
         }
     }
+    // The test drives a real WebView2. PostWebMessageAsString is queued, so
+    // a fixed delay cannot establish that the renderer has applied a turn.
+    int checkTransitions;
+    async Task CheckFacing(string expected,string step){
+        var core=view.CoreWebView2;
+        var clock=System.Diagnostics.Stopwatch.StartNew();
+        string result="";
+        do{
+            result=await core.ExecuteScriptAsync("Number(document.body.dataset.facing)");
+            if(result==expected)return;
+            await Task.Delay(100);
+        }while(!closed&&clock.ElapsedMilliseconds<15000);
+        var state=await core.ExecuteScriptAsync("JSON.stringify([document.body.className,document.body.dataset.facing,window.checkReason])");
+        throw new Exception(step+" expected "+expected+" actual "+result+" state "+state);
+    }
+    async Task CheckModeApplied(int before,bool pet,string command){
+        for(int i=0;i<200&&!closed&&checkTransitions==before;i++)await Task.Delay(100);
+        if(isPet!=pet || checkTransitions==before)throw new Exception("Missing mode response after "+command);
+    }
+    async Task CheckFrame(string tag){
+        var core=view.CoreWebView2;
+        if(await core.ExecuteScriptAsync("!document.querySelector('canvas').getContext('webgl2').isContextLost()")!="true")
+            throw new Exception("WebGL unavailable during "+tag);
+        using(var fs=File.Create(Path.Combine(logs,"check-"+tag+".png"))){
+            await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,fs);
+            fs.Position=0;
+            var frame=BitmapFrame.Create(fs,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
+            var sample=new TransformedBitmap(frame,new ScaleTransform(48.0/frame.PixelWidth,48.0/frame.PixelHeight));
+            var pixels=new int[sample.PixelWidth*sample.PixelHeight];
+            new FormatConvertedBitmap(sample,PixelFormats.Bgra32,null,0).CopyPixels(pixels,4*sample.PixelWidth,0);
+            if(Array.TrueForAll(pixels,p=>p==pixels[0]))throw new Exception("Empty WebView preview during "+tag);
+        }
+    }
     async Task Verify(){
         var core=view.CoreWebView2;
         await core.ExecuteScriptAsync("window.addEventListener('error',e=>window.checkReason=e.message);window.addEventListener('unhandledrejection',e=>window.checkReason=String(e.reason))");
         if(!isPet)await core.ExecuteScriptAsync("document.querySelector('[data-do=\"select:0\"]').click()");
         await AwaitPet("Character selection");
         Tell("facing:reset");
-        await Task.Delay(350);
+        await CheckFacing("0","Reset facing");
         BeginTurn(new Point(30,80));
         TrackTurn(new Point(31,81));
         if(!EndTurn())throw new Exception("Right click should keep menu");
         BeginTurn(new Point(40,80));
         TrackTurn(new Point(40+Width,90));
         if(EndTurn())throw new Exception("Rotation should suppress menu");
-        await Task.Delay(550);
-        if(await core.ExecuteScriptAsync("Number(document.body.dataset.facing)===1.35")!="true")
-            throw new Exception("Right drag limit");
-        using(var fs=File.Create(Path.Combine(logs,"check-right-drag.png")))await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,fs);
+        await CheckFacing("1.35","Right drag limit");
+        await CheckFrame("right-drag");
+        int before=checkTransitions;
         Tell("pose:idle");
-        await Task.Delay(620);
-        if(await core.ExecuteScriptAsync("Number(document.body.dataset.facing)===1.35")!="true")
-            throw new Exception("Facing not persisted");
+        await CheckModeApplied(before,true,"pose:idle");
+        await CheckFacing("1.35","Facing not persisted");
         Tell("facing:reset");
-        await Task.Delay(350);
+        await CheckFacing("0","Reset facing");
         foreach(var cmd in new[]{"pose:idle","react","pose:sit","swap","pose:idle","daily","edit"}){
             bool coin=cmd=="react"&&Array.IndexOf(Environment.GetCommandLineArgs(),"--check-coins")>=0;
             if(coin){
@@ -446,12 +480,16 @@ class Velvet : Window {
                     await Task.Delay(70);
                 }
                 ClickPet(); // A quick second click must not pay again.
-            }else Tell(cmd);
+            }else {
+                before=checkTransitions;
+                Tell(cmd);
+                if(cmd!="react")await CheckModeApplied(before,cmd!="daily"&&cmd!="edit",cmd);
+            }
             await Task.Delay(cmd=="react"?610:1180);
             var tag=cmd.Replace(":","-");
             string info=await core.ExecuteScriptAsync("JSON.stringify([document.body.className,innerWidth,innerHeight,document.body.dataset.facing,document.querySelector('canvas').getContext('webgl2').isContextLost(),document.querySelector('canvas').width])");
             File.AppendAllText(Path.Combine(logs,"check.log"),cmd+" "+info+Environment.NewLine);
-            using(var fs=File.Create(Path.Combine(logs,"check-"+tag+".png")))await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,fs);
+            await CheckFrame(tag);
             if(cmd=="daily"){
                 // Exercise the bundled, offline WebView, including an item
                 // the fixture may not own. No purchase or save takes place.
@@ -465,7 +503,7 @@ class Velvet : Window {
                         q('[data-do=""preview:stars""]').getAttribute('aria-pressed')==='true';
                 })()")!="true")throw new Exception("Missing shop preview or studio music");
                 await Task.Delay(670);
-                using(var fs=File.Create(Path.Combine(logs,"check-preview.png")))await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,fs);
+                await CheckFrame("preview");
                 if(await core.ExecuteScriptAsync(@"(() => {
                     const q=s=>document.querySelector(s);
                     q('#music').click();
@@ -487,7 +525,7 @@ class Velvet : Window {
         await Task.Delay(800);
         if(await core.ExecuteScriptAsync("document.body.classList.contains('shoe-view')")!="true")
             throw new Exception("Missing shoe camera");
-        using(var fs=File.Create(Path.Combine(logs,"check-shoes.png")))await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,fs);
+        await CheckFrame("shoes");
         await core.ExecuteScriptAsync("document.querySelector('[data-do=\"view:full\"]').click()");
         if(await core.ExecuteScriptAsync("document.querySelector('canvas').getContext('webgl2').isContextLost()")!="false")
             throw new Exception("WebGL context lost");

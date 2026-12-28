@@ -49,7 +49,9 @@ Windows 版沿用 `%LOCALAPPDATA%\VelvetCompanion\WebView` 和 `https://velvet.l
 
 完成 `npm.cmd run windows` 或 `npm.cmd run setup` 后可执行 `npm.cmd run test:migration`。[迁移测试](../desktop/test-migration.ps1) 在 `.work` 中新建独立目录，用 [WebView2 测试程序](../tests/LegacyMigration.cs) 在旧版同源页面写入模拟的两套造型、单品和工作记录，再启动本次构建的游戏。首次核对受保护存档，接着更改旧记录，重新启动并检查没有二次导入。日志和截图留在运行时显示的测试目录中。
 
-测试用 `--check` 在工作目录下建立独立的 `test-profile` 和 `test-saves`，不会修改真实玩家档案。以下命令可以重复执行，分别检查首次启动和恢复搭档。用 `check.log` 和 `check-*.png` 核对选人、右键横拖、互动、坐姿、切换搭档、返回试衣间和鞋履镜头。 在全新的测试档上使用 `--check --check-coins` 可模拟连续两次点击。`test-migration.ps1` 在二次启动时执行这项测试，核对实际余额只增加 1 枚。
+测试用 `--check` 在工作目录下建立独立的 `test-profile` 和 `test-saves`，不会修改真实玩家档案。以下命令可以重复执行，分别检查首次启动和恢复搭档。用 `check.log` 和 `check-*.png` 核对选人、右键横拖、互动、坐姿、切换搭档、返回试衣间和鞋履镜头。在全新的测试档上使用 `--check --check-coins` 可模拟连续两次点击。`test-migration.ps1` 在二次启动时执行这项测试，核对实际余额只增加 1 枚。
+
+迁移测试在两次启动中都传入 `--check --check-small`，将离屏试衣间限制在 880 × 650 逻辑像素以内，减少 Windows 软件渲染的内存开销。普通启动不受影响。测试等待实际转身角度与模式切换回执，检查 WebGL 状态并对截图采样。丢失渲染上下文或整张截图为单色时，检查会失败。
 
 ```powershell
 $work = New-Item -ItemType Directory -Force -Path .work\native-check

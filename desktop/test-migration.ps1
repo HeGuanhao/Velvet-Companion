@@ -39,9 +39,9 @@ function Invoke-ProfileFixture([string]$program,[string]$operation,[string]$name
     }
 }
 Invoke-ProfileFixture $probe seed seed
-Invoke-ProfileFixture $game '--check' first
+Invoke-ProfileFixture $game '--check --check-small' first
 Invoke-ProfileFixture $probe verify verify
 Invoke-ProfileFixture $probe change change
-Invoke-ProfileFixture $game '--check --check-coins' second
+Invoke-ProfileFixture $game '--check --check-small --check-coins' second
 Invoke-ProfileFixture $probe recheck recheck
 Write-Output 'Passed WebView migration and one-time import checks'
