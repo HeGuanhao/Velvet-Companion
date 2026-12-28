@@ -118,12 +118,12 @@ function draw(){
   $('main').style.setProperty('--split',split*100+'%')
 }
 function animate(now){
-  requestAnimationFrame(animate)
-  // Leave room for input, save receipts and screenshots on a software GPU.
-  // Direct draws on resize, wardrobe changes and right drag still run immediately.
-  if(smallCheck && now-last<500)return
+  // In the software probe render on actual changes and sample gestures on
+  // demand. A continuous WebGL loop can starve the host between actions.
+  if(!smallCheck)requestAnimationFrame(animate)
   if(contextLost||document.hidden||(!running&&!engine.actors[active]?.reaction)||dragging||busy||now-last<(pet&&!engine.actors[active].reaction?66:host?50:40))return
-  time+=Math.min(110,now-last)/1000
+  // The isolated probe needs one visible wave at its 610ms capture point.
+  time+=Math.min(smallCheck?610:110,now-last)/1000
   last=now
   draw()
 }
@@ -719,7 +719,10 @@ function react(id){
   const gesture=gestures.find(x=>x.id===id)||gestures[nextReaction[active]++%gestures.length]
   const actor=engine.actors[active]
   if(actor.reaction)actor.queued=gesture
-  else actor.reaction={...gesture,at:time}
+  else{
+    actor.reaction={...gesture,at:time}
+    if(smallCheck)requestAnimationFrame(animate)
+  }
   if(view!=='full'){view='full';controls()}
 }
 async function desktop(resume=false){

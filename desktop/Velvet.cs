@@ -335,11 +335,11 @@ class Velvet : Window {
         if(pet){
             Width=Math.Round(heightPet*.70);Height=heightPet;
             if(!placed){px=work.Right-Width-15;py=work.Bottom-Height+11;placed=true;}
-            Left=px;Top=py;
+            if(!check){Left=px;Top=py;}
         }else{
             // Limit offscreen WARP memory in the isolated two-launch migration test.
             Width=Math.Min(smallCheck?880:1340,work.Width*.94);Height=Math.Min(smallCheck?650:890,work.Height*.94);
-            Left=work.Left+(work.Width-Width)/2;Top=work.Top+(work.Height-Height)/2;
+            if(!check){Left=work.Left+(work.Width-Width)/2;Top=work.Top+(work.Height-Height)/2;}
         }
         if(check){Left=-6400;Top=-4400;}
     }
