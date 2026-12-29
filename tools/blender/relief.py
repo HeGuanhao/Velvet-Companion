@@ -25,6 +25,26 @@ def noise(x,y,step,seed):
         return rand[(b+j)%512,(a+i)%512]
     return (1-g)*((1-f)*at(0,0)+f*at(1,0))+g*((1-f)*at(0,1)+f*at(1,1))
 
+def follicles(x,y,seed):
+    """Uneven, shallow pits measured in the face atlas. A sheared grid
+    follows the cheek and warps gently at the nostril. Evaluate the nearest
+    cell only, with compact kernels fading to zero before any boundary.
+    The same coordinates are used across tile boundaries and UV splits.
+    """
+    a=np.abs(x)
+    inner=bell((a-35.)/29.)*bell((y-1769.)/35.)
+    u=(x+.48*noise(x,y,5.7,seed)+.086*(y-1760.))/1.46
+    v=(y+.51*noise(x,y,4.5,seed+1)-.19*a)/1.59
+    i,j=np.floor(u).astype(int),np.floor(v).astype(int)
+    rng=np.random.default_rng(seed+2)
+    table=rng.uniform(-1,1,(3,256,256)).astype('f')
+    dx,dy,amount=table[:,j%256,i%256]
+    du=(u-i-.5-.173*dx)/(.137+.032*amount+.019*inner)
+    dv=(v-j-.5-.174*dy)/(.151+.028*dy+.023*inner)
+    d=np.sqrt(du*du+dv*dv)
+    relief=(.21*bell((d-1.21)/.37)-.88*bell(d/.71))*sm(1.65,1.24,d)
+    return relief*sm(-.75,.68,amount)*(.58+.42*inner)
+
 def tile(start,stop,m):
     x,y=np.meshgrid((np.arange(SIZE,dtype='f')+.5)/SCALE+OX-1058.4,
                     (np.arange(start,stop,dtype='f')+.5)/SCALE+OY)
@@ -39,21 +59,21 @@ def tile(start,stop,m):
         # One continuous crease, tapered near both corners. Keep skin grain
         # in the green channel so it can't bend the edge of the fold.
         dy=y-(1698.65+8.31*t*t-2.62*t)
-        top=sm(45,59,a)*sm(98,82,a)
-        fold=(-.205*bell(dy/1.72)+.216*bell((dy-3.08)/2.87)+.069*bell((dy+3.36)/3.58))*top
+        top=sm(46,60,a)*sm(99,82,a)
+        fold=(-.218*bell(dy/1.82)+.226*bell((dy-3.08)/2.87)+.069*bell((dy+3.36)/3.58))*top
     else:
-        dy=y-(1700.1+7.9*t*t-2.4*t+.32*n(10,2)-.31)
+        dy=y-(1699.8+7.9*t*t-2.4*t)
         top=sm(45,57,a)*sm(99,82,a)
-        fold=(-.33*bell(dy/2.08)+.401*bell((dy-3.41)/2.81)+.192*bell((dy+3.71)/3.60))*top
+        fold=(-.286*bell(dy/2.01)+.357*bell((dy-3.41)/2.96)+.145*bell((dy+3.71)/3.60))*top
     lower=1730.8-7.61*t*t-1.42*t
     dy2=y-lower
     pad=sm(48,60,a)*sm(93,78,a)
     if m:
         # The pretarsal roll rises just below the lower lid. Blend its lower
         # flank gently into the cheek, without engraving a second crease.
-        fold+=pad*(.256*bell((dy2-1.48)/4.27)+.128*bell((dy2-5.35)/8.53))
+        fold+=pad*(.240*bell((dy2-1.48)/4.02)+.148*bell((dy2-5.35)/9.60))
     else:
-        fold+=pad*(.391*bell((dy2-1.28)/4.17)+.062*bell((dy2-5.73)/7.61))
+        fold+=pad*(.317*bell((dy2-1.28)/4.24)+.091*bell((dy2-5.73)/8.76))
     # Two interleaved sets of lines radiate outwards from the seam into the
     # vermilion. They split and fade into the boundary of each lip.
     ay=abs(y-1859)
@@ -75,7 +95,11 @@ def tile(start,stop,m):
     # eyelids. Encode warm flecks as pigment, never as surface cavities.
     tzone=bell(a/29.)*bell((y-1756)/59.)+.4*bell(a/70.)*bell((y-1661)/33.)
     malar=bell((a-75.)/46.)*bell((y-1768.)/26.)
-    pores*=(.72+.39*tzone+.22*malar)*(1.-.67*lips-.52*sm(1680,1705,y)*sm(1744,1729,y)*top)
+    # Preserve gaps between pores, with softer skin on mobile lids.
+    lid=sm(1680,1705,y)*sm(1747,1726,y)*top
+    pores*=.69+.22*tzone+.15*malar
+    pores+=follicles(x,y,seed+60)*(.62+.39*tzone+.34*malar)
+    pores*=1.-.73*lips-.71*lid
     # Fine compression at the outer canthus, glabella and nasolabial plane.
     weather=np.zeros_like(x)
     for i,slope in enumerate([-.36,.04,.49]):
@@ -89,9 +113,11 @@ def tile(start,stop,m):
     weather+=(.045 if m else .46)*bell((dy2-6.8-.29*n(4.2,25))/1.26)*pad
     field=(fold+lip)*fade
     grain=(pores+.078*n(.29,15))*fade
-    flecks=sm(.55,.90,.76*n(2.02,35)+.24*n(3.69,23)+.17*n(9.2,7))
+    # Broad islands of pigment contain a few much smaller flecks.
+    flecks=sm(.49,.87,.78*n(1.91,35)+.25*n(3.69,23)+.21*n(9.2,7))
+    flecks*=.87+.41*n(19.0,57)
     warm=sm(1728.,1750.,y)*sm(1817.,1771.,y)*sm(136.,95.,a)
-    worn=(.255+.19*coarse+.46*weather+flecks*warm*(.37+.21*malar))*fade
+    worn=(.255+.19*coarse+.46*weather+flecks*warm*(.43+.23*malar))*fade
     return np.rint(np.clip(np.stack((.5+field*.75,.5+grain*.48,crack,worn),axis=2),0,1)*255).astype('u1')
 
 def make(tag):

@@ -2,7 +2,10 @@ import {test} from 'node:test'
 import {Bone,BufferGeometry,Float32BufferAttribute,MeshStandardMaterial,Skeleton,SkinnedMesh,Uint16BufferAttribute} from 'three'
 import {clothLOD,releaseCloth} from '../src/clothLOD.js'
 import assert from 'node:assert/strict'
-import {createGame,transact,products,restoreGame} from '../src/game.js'
+import {allTab,stockPage,changeFilter} from '../src/pages.js'
+import {accessorySlots} from '../src/accessories.js'
+import {uniform,jobFor} from '../src/work.js'
+import {createGame,transact,products,restoreGame,jobs} from '../src/game.js'
 import {wardrobe,findPiece,owns,pending,filterItems,garmentTags,totalPrice} from '../src/wardrobe.js'
 import {presets} from '../src/looks.js'
 import {faces,faceChoice,sculptFace,studioPortrait} from '../src/faces.js'
@@ -378,5 +381,97 @@ test('近景和远景沿用同一片皮面的受光，保留折边、缝线和�
     mesh.skeleton.dispose()
     mesh.material.dispose()
     g.dispose()
+  }
+})
+
+test('全部穿搭分页完整、不重复，筛选或切换已拥有后页码合法',()=>{
+  const g=createGame()
+  for(const gender of [0,1]){
+    const first=stockPage(g,gender,allTab)
+    const all=[]
+    for(let page=0;page<first.pages;page++){
+      const q=stockPage(g,gender,allTab,{page})
+      assert.equal(q.page,page)
+      assert(q.shown.length>0&&q.shown.length<=9)
+      all.push(...q.shown)
+    }
+    assert.equal(new Set(all.map(item=>item.key)).size,first.total)
+    const allPieces=wardrobe[gender].slice(2,5).flat()
+    const want=[...allPieces.map(item=>item.key),...products.filter(q=>q.outfits).map(q=>q.id),...jobs.map(q=>q.id)]
+    assert.deepEqual(all.map(q=>q.key).sort(),want.sort())
+    const seen=[]
+    for(const tag of first.tags){
+      const filter=changeFilter({page:4},tag)
+      assert.equal(filter.page,0)
+      const last=stockPage(g,gender,allTab,{...filter,page:1e5})
+      assert.equal(last.page,last.pages-1)
+      for(let page=0;page<last.pages;page++){
+        const q=stockPage(g,gender,allTab,{...filter,page})
+        assert(q.shown.every(item=>item.category===tag))
+        seen.push(...q.shown.map(item=>item.key))
+      }
+    }
+    assert.deepEqual(seen.sort(),want.sort())
+    const defaults=stockPage(g,gender,allTab,changeFilter({page:3},'owned'))
+    assert.equal(defaults.total,allPieces.filter(q=>!q.price).length)
+    assert(defaults.shown.every(q=>!q.price&&!q.work))
+    assert.equal(stockPage(g,gender,allTab,{page:-5}).page,0)
+    assert.equal(stockPage(g,gender,allTab,{page:NaN}).page,0)
+    for(const tab of [1,2,3,4]){
+      const q=stockPage(g,gender,tab)
+      assert.equal(q.total,wardrobe[gender][tab].length)
+      assert(q.shown.length<=(tab===1?8:9))
+    }
+  }
+})
+
+test('配饰栏分别存取。拒绝跨栏编号，移除预览工种，不覆盖已有耳饰',()=>{
+  const options={eyewear:'surf',watch:'classic',handbag:'ivory'}
+  for(const gender of [0,1]){
+    const legacy=normalizeLook(presets[gender],gender)
+    const look=normalizeLook({...legacy,...options,workRole:'coffee'},gender)
+    assert(!('workRole' in look))
+    assert.equal(look.earStyle,legacy.earStyle)
+    for(const {id} of accessorySlots){
+      assert.equal(legacy[id],undefined)
+      assert.equal(look[id],options[id])
+      for(const bad of [id==='watch'?'ivory':'classic','__proto__',null,{},[look[id]]]){
+        const without=normalizeLook({...look,[id]:bad},gender)
+        assert.equal(without[id],undefined)
+        for(const q of accessorySlots)if(q.id!==id)assert.equal(without[q.id],options[q.id])
+      }
+    }
+    assert.deepEqual(pending(createGame(),look),pending(createGame(),legacy))
+  }
+})
+
+test('工作造型可以预览并按期限借用，换装和领取报酬不转移制服所有权',()=>{
+  const now=1812345678000
+  for(const gender of [0,1])for(const job of jobs){
+    const initial={...structuredClone(presets[gender]),eyewear:'surf',handbag:'ivory',watch:'classic',pose:'sit'}
+    const saved=structuredClone(initial)
+    const work=uniform(initial,job.id)
+    const g=createGame(),shift=transact(g,'job',job.id,gender,now)
+    assert(shift.ok)
+    const end=now+job.seconds*1000
+    assert.equal(jobFor(shift.state.shift,gender,end-1),job.id)
+    assert.equal(jobFor(shift.state.shift,1-gender,now),null)
+    assert.equal(jobFor(shift.state.shift,gender,end),null)
+    assert.equal(work.pose,'idle')
+    assert.equal(work.workRole,job.id)
+    assert.equal(work.handbag,undefined)
+    assert.equal(work.watch,job.id==='photo'?'classic':undefined)
+    assert.equal(work.eyewear,job.id==='show'?'surf':undefined)
+    assert(work.clothes.every((key,i)=>findPiece(gender,i+2,key)))
+    assert.deepEqual(initial,saved)
+    assert.equal(shift.state.coins,g.coins)
+    assert.deepEqual(shift.state.owned,[])
+    assert(!transact(shift.state,'claim',null,gender,end-1).ok)
+    const result=transact(shift.state,'claim',null,gender,end)
+    assert.equal(result.state.coins,g.coins+job.pay)
+    assert.deepEqual(result.state.owned,[])
+    assert.equal(result.state.shift,null)
+    assert.equal(jobFor({gender,id:'toString',until:end},gender,now),null)
+    assert.equal(uniform(initial,null),initial)
   }
 })

@@ -100,6 +100,7 @@ internal sealed class GameRules : InputFields {
     public Goods[] products {get;set;}
     public Job[] jobs {get;set;}
     public Row[] presets {get;set;}
+    public Dictionary<string,string[]> accessories {get;set;}
     public string[] beards {get;set;}
     public string[] complexions {get;set;}
     public string[] brows {get;set;}
@@ -190,6 +191,10 @@ internal sealed class GameRules : InputFields {
         if(complexions.Contains(Text(data,"complexion")))result["complexion"]=Text(data,"complexion");
         if(i==1)result["beard"]=beards.Contains(Text(data,"beard"))?Text(data,"beard"):"none";
         if(brows.Contains(Text(data,"eyebrows")))result["eyebrows"]=Text(data,"eyebrows");
+        if(accessories!=null)foreach(var slot in accessories) {
+            var choice=Text(data,slot.Key);
+            if(slot.Value.Contains(choice))result[slot.Key]=choice;
+        }
         foreach(var k in new[]{"earrings","necklace"})if(Field(data,k) is bool)result[k]=Field(data,k);
         if(new[]{"signature","stud","drop"}.Contains(Text(data,"earStyle")))result["earStyle"]=Text(data,"earStyle");
         if(new[]{"signature","plain","coin"}.Contains(Text(data,"chainStyle")))result["chainStyle"]=Text(data,"chainStyle");

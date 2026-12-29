@@ -7,6 +7,8 @@
 - [HumanForge](https://github.com/abdulrehman043/humanforge) 0.9.0 的运行时代码使用 MIT 许可。其随附授权中将 [MPFB](https://github.com/makehumancommunity/mpfb2)、[MakeHuman 系统素材](https://www.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) 和采用的社区发型列为 CC0。完整的作者、许可和来源清单见[第三方声明](docs/THIRD-PARTY.txt)。
 - 从 0.4.0 起，[Blender 制作脚本](tools/blender)以基础骨架、网格和项目的剪裁数据为起点，制作角色体型、五官雕形、发丝曲线、眉睫、胡须、皮肤微表面、服装、鞋袜、饰品和动作。可编辑工程及回导范围见[制作流程](docs/blender.md)。游戏读取[运行数据](public/studio/wardrobe.vlt)，用 Three.js 对齐每位玩家的体型、耳朵和五官，补充缝线、领片、发丝与妆容。
 - [图标](public/velvet.svg) 由本项目绘制，使用 resvg 生成多尺寸 Windows 图标和 PNG。试衣间按钮使用 Lucide 图标。
+- 0.4.4 的[海岸衣橱](docs/models.md#海岸衣橱参考)使用项目服装版型、原创棕榈叶纹和 Blender 建模的配饰。参考照片及第三方游戏画面不随游戏分发。咖啡杯与腕表等小件的制作脚本为 [carry.py](tools/blender/carry.py)。
+- 0.4.4 的六张 GIF 与 1080p 无声合集均使用本项目的试衣间和角色渲染器。演示使用测试存档和模拟的桌面消息，背景与字幕在本地绘制，工作等待时间有缩短。视频由 Blender 视频序列编辑器输出。
 - `docs/media` 中的角色图、动图和演示来自本项目 WebGL 画面。0.4.1 的 30 秒无声对比和图册用相同镜头分别渲染 0.4.0 与 0.4.1，封面与字幕在本机排版。0.4.0 的演示包含游戏内试衣间操作、按帧渲染的角色特写及桌面交互示意，标题和桌面背景在本地绘制。0.3.2 的演示和 0.4.0 的 10 秒眉眼特写无声。0.3.3 至 0.4.0 的试衣间演示使用游戏内原创配乐《午后窗边》。
 - [发型图鉴](docs/hairstyles.md)和[剪裁与服饰参考](docs/models.md#造型参考)列出了公开参考链接。图册只收录本项目的渲染结果。首尔衣橱的八款服装参考见[款式表](docs/models.md#首尔衣橱参考)，图册中的参考链接由玩家主动打开。设计时观察了 [ZEPETO 服装绑定指南](https://docs.zepeto.me/studio-guide/3d-rigging-clothing)的权重示例和[恋与深空官方画廊](https://deepspace.papegames.com/gallery?type=img)中的人像构图。发行内容未包含这些游戏的模型、人物或图像。
 - 桌面窗口使用 [Microsoft Edge WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/platforms/wpf)，分发包中含对应许可和声明。

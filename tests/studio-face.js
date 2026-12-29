@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {PerspectiveCamera,Vector3} from 'three'
 import {sliders} from '../src/catalog.js'
 import {presets} from '../src/looks.js'
+import {faces,sculptFace} from '../src/faces.js'
 import {previewFace} from '../src/sculptPreview.js'
 import {portraitLOD,showPortrait} from '../src/portrait.js'
 import {beards,retouch} from '../src/vanity.js'
@@ -103,7 +104,60 @@ function levels(a){
   assert(patch.mesh.geometry.index.count>4*patch.geometry.index.count)
 }
 
+// Intersect the rendered mesh in millimetres, ignoring the ears and neck.
+// Counting the nearest vertices alone is biased by uneven loop spacing.
+function portraitSections(a){
+  const {attributes:{position:p},index}=a.detailMesh.mesh.geometry
+  const front=a.eyes.geometry.boundingBox.max.z
+  const x=i=>p.getX(i)*1000,y=i=>(a.eyeY-p.getY(i))*1000,z=i=>(p.getZ(i)-front)*1000
+  function width(height){
+    let left=0,right=0
+    for(let i=0;i<index.count;i+=3)for(let j=0;j<3;j++){
+      const k=index.getX(i+j),l=index.getX(i+(j+1)%3)
+      const u=y(k),v=y(l)
+      if(u>=height||v<height)continue
+      const t=(height-u)/(v-u)
+      if(z(k)+(z(l)-z(k))*t < -69)continue
+      const q=x(k)+(x(l)-x(k))*t
+      left=Math.min(left,q)
+      right=Math.max(right,q)
+    }
+    return right-left
+  }
+  function profile(lo,hi){
+    let depth=-Infinity
+    for(let i=0;i<p.count;i++)if(Math.abs(x(i))<7&&y(i)>=lo&&y(i)<hi)
+      depth=Math.max(depth,z(i))
+    return depth
+  }
+  return {cheeks:width(26),jaw:width(68),lower:width(81),
+    nose:profile(22,45),lip:profile(51,74),chin:profile(83,111)}
+}
+
+async function checkProfiles(a,m){
+  const look=structuredClone(presets[m])
+  for(let style=0;style<faces[m].length;style++){
+    sculptFace(look,style)
+    await a.dress(look)
+    for(const near of [false,true]){
+      showPortrait(a,near)
+      const {cheeks,jaw,lower,nose,lip,chin}=portraitSections(a)
+      const name=faces[m][style].name+(near?' portrait':' desktop')
+      // These bounds describe this cast, not anatomical rules for a
+      // player's custom sculpt. A wide square jaw or pinched chin should
+      // be caught even when the mesh remains closed and finite.
+      assert(cheeks>125&&cheeks<155&&cheeks>jaw&&jaw>lower,name+' section order')
+      const taper=jaw/cheeks
+      assert(m?taper>.74&&taper<.856:taper>.704&&taper<.813,name+' taper '+taper)
+      assert(lower/jaw>(m?.84:.775)&&lower/jaw<.97,name+' lower cheek transition')
+      assert(nose-lip>4&&nose-lip<16,name+' nose and lip depth')
+      assert(lip-chin>.3&&lip-chin<8,name+' lip and chin depth')
+    }
+  }
+}
+
 export async function checkPortrait(a,reference,m){
+  await checkProfiles(a,m)
   const c=structuredClone(presets[m])
   await a.dress(c)
   levels(a)

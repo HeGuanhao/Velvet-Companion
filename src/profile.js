@@ -1,3 +1,4 @@
+import {accessorySlots,validAccessory} from './accessories.js'
 import {presets} from './looks.js'
 import {eyePalette,sliders,bodyMinimum} from './catalog.js'
 import {poses} from './poses.js'
@@ -30,6 +31,7 @@ export function normalizeLook(data,i){
   // A clean-shaven player from a release without beards stays clean-shaven.
   if(i===1)c.beard=beards.some(([k])=>k===data.beard)?data.beard:'none'
   if(brows.some(([k])=>k===data.eyebrows))c.eyebrows=data.eyebrows
+  for(const {id} of accessorySlots)if(validAccessory(id,data[id]))c[id]=data[id]
   for(const k of ['earrings','necklace'])if(typeof data[k]==='boolean')c[k]=data[k]
   if(['signature','stud','drop'].includes(data.earStyle))c.earStyle=data.earStyle
   if(['signature','plain','coin'].includes(data.chainStyle))c.chainStyle=data.chainStyle

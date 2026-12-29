@@ -78,20 +78,28 @@ function grade({block,model,mesh,matrices},key,delta){
 const cottonGrain=`
   vec2 grainWidth=fwidth(grain);
   float u=grain.x;
+  // Integrate each pinstripe over a pixel, including the unresolvable
+  // portion. A thin stripe must not disappear as the camera pulls back.
+  float halfLine=mix(.043,.071,poplin);
   float w=min(.48,grainWidth.x*.52+.002);
   float d1=abs(fract(u+.5)-.5);
   float d2=abs(fract(u+.63)-.5);
-  float line=clamp((.071-d1+w)/(2.*w),0.,1.)*min(1.,.071/w);
-  float shadowLine=clamp((.021-d2+w)/(2.*w),0.,1.)*min(1.,.021/w);
+  float line=clamp((halfLine-d1+w)/(2.*w),0.,min(1.,halfLine/w));
+  float shadowLine=clamp((.017-d2+w)/(2.*w),0.,min(1.,.017/w));
   float spun=sin(6.283185*grain.y*16.+sin(6.28*grain.x*10.)*.47);
   float warp=sin(grain.x*6.283185*10.);
   float structure=mix((spun*.025+warp*.023+spun*warp*.024),0.,smoothstep(.016,.084,length(grainWidth)));
   float twill=sin((grain.x+grain.y)*16.8)*(1.-smoothstep(.09,.31,length(grainWidth)));
 `
 const striped=`
-  float lines=(.70*line+.31*shadowLine)*(1.-smoothstep(.17,.72,grainWidth.x));
+  float lines=mix(.70*line+.31*shadowLine,1.4*halfLine+.0105,smoothstep(.21,.68,grainWidth.x));
+  float twillSheen=(.64*twill+.36*warp)*(1.-smoothstep(.03,.106,length(grainWidth)));
   diffuseColor.rgb=mix(diffuseColor.rgb,dyeShade,lines*stripeAmount);
-  diffuseColor.rgb*=1.+structure-.082*smoothstep(.21,.74,grainWidth.x)*stripeAmount;
+  // Crossed picks in poplin soften the warp edges without bleeding
+  // into the seam or rotating the pocket's stripe direction.
+  float pick=sin(6.283185*grain.y*4.0);
+  float rib=poplin*(1.-smoothstep(.061,.134,length(grainWidth)))*pick;
+  diffuseColor.rgb*=1.+structure*(1.+poplin*.38)+.036*twillSheen+.026*rib;
   if(design>0.){
     // Panel UVs are in 10.85 mm repeats even where a sleeve narrows.
     // Use the same print library as the rest of the wardrobe.
@@ -124,6 +132,7 @@ function surface(key,spec,uniforms){
       varying float optical;
       uniform vec3 dyeShade;
       uniform float stripeAmount;
+      uniform float poplin;
       uniform float design;
       ${style==='stripe'?printGLSL:''}
     `+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+code+'\n diffuseColor.rgb*=optical;')
@@ -144,11 +153,15 @@ function surface(key,spec,uniforms){
       float influence=(1.-smoothstep(93.,139.,length(radial)))*(1.-smoothstep(86.,131.,abs(h)));
       panelFrame=vec4(h,sign(position.x)*t,radial.z,sign(position.x)*influence);
     `)
+    s.fragmentShader=s.fragmentShader.replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=clamp(roughnessFactor+.051*twillSheen+.025*rib+.018*twill-.031*lines*stripeAmount,.37,.94);
+    `)
     s.fragmentShader=sleeveField+'varying vec4 panelFrame;uniform vec4 compression;\n'+s.fragmentShader.replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       float bend=panelFrame.w>0.?compression.x:compression.y;
       float fold=abs(panelFrame.w)*sleeveFold(panelFrame.x,panelFrame.y,panelFrame.z,bend,panelFrame.w>0.);
-      float clothHeight=.00124*fold;
+      float clothHeight=(.00108+.00017*poplin)*fold+.000016*twillSheen+.000018*rib;
       vec3 across=dFdx(-vViewPosition);
       vec3 down=dFdy(-vViewPosition);
       ${foldsNormal}
@@ -167,7 +180,7 @@ function create(block){
     g.setAttribute(key,key==='skinIndex'||key==='skinWeight'?attr.clone():attr)
   }
   g.setIndex(model.index)
-  const uniforms={design:{value:0},stripeAmount:{value:1},dyeShade:{value:new T.Color()},
+  const uniforms={poplin:{value:0},design:{value:0},stripeAmount:{value:1},dyeShade:{value:new T.Color()},
     compression:{value:null},bendAxes:{value:null},pivots:{value:[]},axes:{value:[]}}
   const mats=groups.map(({start,count,mat},i)=>{
     g.addGroup(start,count,i)
@@ -187,7 +200,8 @@ export function dyeShirt(actor,look,colors){
   const friday=look.clothes[0]==='top_friday'
   const {uniforms,mesh,block}=shirt
   uniforms.design.value=look.pattern||0
-  uniforms.stripeAmount.value=friday?1:look.pattern?0:.185
+  uniforms.poplin.value=friday?1:0
+  uniforms.stripeAmount.value=friday?.89:look.pattern?0:.228
   uniforms.dyeShade.value.set(colors.stitch||colors.main)
   if(!friday)uniforms.dyeShade.value.lerp(new T.Color('#bbb5c0'),.44)
   for(const [i,surface] of mesh.material.entries()){
@@ -197,8 +211,11 @@ export function dyeShirt(actor,look,colors){
     if(key<=3||key===5||key===11){
       c.set(colors.main).multiplyScalar(({1:1.027,2:1.108,3:.82,5:.31,11:1.3})[key])
       if(key===11)c.lerp(new T.Color('#efefea'),friday?.28:.022)
-      surface.roughness=friday?.743:.534
-    }else if(key===6)c.set(colors.tie)
+      surface.roughness=friday?.81:.616
+    }else if(key===6){
+      c.set(colors.tie)
+      surface.roughness=.576
+    }
     else if(key===7)c.set(colors.metal)
     else if(key===8)c.set(friday?'#ecf4fd':'#565461')
     else if(key===4)c.set(friday?'#dfebff':'#aaa4a6')

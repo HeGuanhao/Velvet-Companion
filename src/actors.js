@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { loadHumanPackage, HumanAvatar, DEFAULT_HUMAN } from 'humanforge/human'
+import {fitAccessories,clearAccessories,settleAccessories} from './wearables.js'
 import {prepareStage} from './choreography.js'
 import {poseBody} from './poses.js'
 import {gestureAt,idleAt,expression} from './motion.js'
@@ -8,6 +9,7 @@ import {binary,loadTexture} from './assets.js'
 import {loadStudioPack} from './library.js'
 import {formDriver} from './figure.js'
 import {sculptHair} from './hair.js'
+import {cutTails,removeTails} from './tails.js'
 import {pinShirt,unpinShirt} from './shirts.js'
 import {fitFootwear} from './footwear.js'
 import {alignBow} from './ribbon.js'
@@ -72,6 +74,11 @@ export class Actor {
     const {avatar,root} = this
     const token=this.request=Symbol()
     this.scrubbing=false
+    // A gesture targets the outgoing meshes. In particular, discard
+    // an unfinished bag reach before switching to the coffee shift.
+    this.fitting=null
+    clearAccessories(this)
+    removeTails(this)
     releaseCloth(this)
     unpinShirt(this)
     restoreLining(this)
@@ -112,11 +119,13 @@ export class Actor {
     offset.set(basePositions)
     fitLayers(this)
     for(let i=0;i<offset.length;i++)offset[i]=basePositions[i]-offset[i]
+    cutTails(this)
     pinShirt(this)
     fitFootwear(this)
     refineFace(this)
     facialHair(this)
     this.groom()
+    fitAccessories(this)
     this.pose()
   }
   // The vanity mirror can pin the fringe out of the way. Do not write a
@@ -165,6 +174,8 @@ export class Actor {
     drape(this)
     this.hair.setTime(time)
     this.root.updateMatrixWorld(true)
+    this.tails?.drape(this.gathered)
+    settleAccessories(this)
     hangEarrings(this)
     layChains(this)
   }

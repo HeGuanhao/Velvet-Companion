@@ -5,6 +5,8 @@ import {pockets} from './pockets.js'
 import {swatch} from './textiles.js'
 import {turnback,notions,ribHem} from './trimmings.js'
 import {biasStrap} from './seoulDetails.js'
+import {cuffStrap} from './coastDetails.js'
+import {apronHarness} from './apron.js'
 import {foldedCollar} from './collars.js'
 
 const v=(...q)=>new T.Vector3(...q)
@@ -44,7 +46,7 @@ export function openings(g,cut){
     const box=new T.Box3()
     for(const i of row)box.expandByPoint(v().fromBufferAttribute(p,i))
     const {min,max}=box
-    const neck=min.y>1.21&&min.x<-.036&&max.x>.036&&max.x<(cut.neckShape?.238:.136)
+    const neck=min.y>1.21&&min.x<-.036&&max.x>.036&&max.x<(cut.neckShape?.238:cut.fullTank?.178:.136)
     const cuff=Math.min(Math.abs(min.x),Math.abs(max.x))>(cut.sleeveless?.078:.136)&&min.x*max.x>0&&max.z-min.z>.026
     const hem=!!cut.hemBand&&max.y<1.214&&min.x<-.058&&max.x>.058
     const waist=cut.layer==='lower'&&min.y>.848&&min.x<-.058&&max.x>.058
@@ -68,7 +70,7 @@ export function openings(g,cut){
 
 // Project a pattern in x/y onto the front of the dressed chest and copy
 // the supporting triangle's barycentrically blended skinning weights.
-function frontPattern(g,neck,shoulder=false){
+function frontPattern(g,neck,shoulder=false,rear=false){
   const {position:p}=g.attributes,ix=g.index.array,bins=new Map()
   const row=shoulder?i=>p.getZ(i):i=>p.getY(i)
   const depth=shoulder?i=>p.getY(i):i=>p.getZ(i)
@@ -77,7 +79,7 @@ function frontPattern(g,neck,shoulder=false){
     const a=ix[i],b=ix[i+1],c=ix[i+2]
     if(shoulder){
       if(p.getY(a)<neck-.19||Math.abs(p.getX(a))>.198)continue
-    }else if(p.getY(a)<neck-.655||Math.abs(p.getX(a))>.255||p.getZ(a)<-.01)continue
+    }else if(p.getY(a)<neck-.655||Math.abs(p.getX(a))>.255||(rear?p.getZ(a)>.07:p.getZ(a)<-.01))continue
     const ax=p.getX(a),ay=row(a),bx=p.getX(b),by=row(b),cx=p.getX(c),cy=row(c)
     const det=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax)
     if(Math.abs(det)<1e-10)continue
@@ -96,7 +98,7 @@ function frontPattern(g,neck,shoulder=false){
       const s=((x-ax)*cy-(y-ay)*cx)/det,t=((y-ay)*bx-(x-ax)*by)/det
       if(s<-.0001||t<-.0001||s+t>1.0001)continue
       const z=(1-s-t)*depth(a)+s*depth(b)+t*depth(c)
-      if(!closest||z>closest.z)closest={z,source:[[a,1-s-t],[b,s],[c,t]]}
+      if(!closest||(rear?z<closest.z:z>closest.z))closest={z,source:[[a,1-s-t],[b,s],[c,t]]}
     }
     return closest
   }
@@ -246,6 +248,7 @@ function finishTop(a,mesh,cut,vertex,indices,pos){
   for(const {row,neck,hem} of openings(g,cut)){
     if(neck&&cut.lapel)continue
     const pts=row.map(i=>v().fromBufferAttribute(p,i)),count=pts.length
+    if(!neck&&!hem&&cut.trench)cuffStrap(a,g,row,pts,vertex,indices)
     if(neck&&cut.neckShape==='slant')biasStrap(row,pts,vertex,indices)
     if(hem){
       ribHem(row,pts,cut.hemBand,vertex,indices,cut.zipHem)
@@ -290,7 +293,12 @@ function finishTop(a,mesh,cut,vertex,indices,pos){
     const shoulder=frontPattern(g,a.rest.Neck.point.y,true)
     foldedCollar(a,cut,project,shoulder,join,vertex,indices)
   }
+  if(a.config.workRole==='coffee'){
+    const neck=a.rest.Neck.point.y
+    apronHarness(a,project,frontPattern(g,neck,true),frontPattern(g,neck,false,true),vertex,indices)
+  }
   notions(a,cut,project,vertex,indices)
+  if(cut.trench)notions(a,cut,frontPattern(g,a.rest.Neck.point.y,false,true),vertex,indices,true)
 }
 function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
   if(a[key]){
@@ -448,7 +456,7 @@ function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
         float thread=1.-smoothstep(.017,.05+.35*fwidth(edge.w),rail);
         diffuseColor.rgb=bandTint*(.91+.09*wave+.14*(facingWeave.r-.5)-.26*thread);
       }
-      if(abs(edge.y-6.)<.5||abs(edge.y-9.)<.5){
+      if(abs(edge.y-6.)<.5||abs(edge.y-9.)<.5||abs(edge.y-43.)<.5){
         vec2 d=.5-abs(edge.zw-.5);
         float edgeDist=min(d.x,d.y);
         float loom=edge.z*13.4+edge.w*37.;
@@ -493,6 +501,19 @@ function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
         diffuseColor.rgb=poplinTint*(.936+.054*yoke*rib+.09*(facingWeave.r-.5));
       }
       if(abs(edge.y-36.)<.5)diffuseColor.rgb=outerTint*.44+vec3(.048,.035,.022);
+      if(abs(edge.y-42.)<.5){
+        float groove=abs(min(edge.w,1.-edge.w)-.13);
+        float stitch=(1.-smoothstep(.002,.024+fwidth(groove)*.44,groove))*step(.38,fract(58.*edge.z));
+        diffuseColor.rgb*=.98+.14*(facingWeave.a-.5)-.18*stitch;
+      }
+      if(abs(edge.y-40.5)<1.){
+        bool strap=edge.y>40.5;
+        float rim=min(min(edge.z,1.-edge.z),min(edge.w,1.-edge.w));
+        float stitch=(1.-smoothstep(.005,.012+fwidth(rim)*.47,abs(rim-.033)))
+          *step(.29,fract(32.*(edge.z+edge.w)));
+        vec3 canvas=strap?vec3(.18,.082,.034):vec3(.0168,.0802,.0648);
+        diffuseColor.rgb=canvas*(.96+.18*(facingWeave.a-.5)-.18*(1.-smoothstep(.0,.027,rim)))+.061*stitch;
+      }
       diffuseColor.rgb*=edge.x;
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       if(abs(edge.y-5.)<.5||(edge.y>6.5&&edge.y<8.5))roughnessFactor=.30;

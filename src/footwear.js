@@ -126,7 +126,10 @@ export function lastPattern(id,long){
     const wrinkle=(sport?.41:.85)*(Math.sin(wave)+.51*Math.cos(1.81*wave))*fold
     const lip=smoothstep(w,0,15)
     const width=x+sign*((low*.42+extra)*Math.sin(theta))*lip
-    const height=y+wrinkle*round+extra*round*lip
+    // Brogued leather bends behind the cap. A small asymmetric roll on
+    // the outer vamp follows the break at the little toe.
+    const breakIn=brogue?.43*Math.exp(-Math.pow((t-8.67+.19*x/40)/.31,2)):0
+    const height=y+(wrinkle-breakIn)*round+extra*round*lip
     const scar=(t<4?-1:1)*(1-lip)
     return v(width,height,z+extra*(toe(t)-1+smoothstep(t,0,2))+scar*.76*Math.sin(low*3.14159))
   }
@@ -257,10 +260,18 @@ export function lastPattern(id,long){
     if(brogue)for(const s of sideSigns)for(let k=0;k<15;k++){
       const q=k/14,u=s*(.042+.25*q)
       const t=11.47+.51*Math.sin(q*6.28)+.18*q
-      disk(last(t,u,1.27),across(t,u),k%3===0?1.64:1.04,.48,dark)
+      const punch=k%3===0?1.66:.94
+      // A bevel around the larger perforations catches a narrow highlight.
+      if(k%3===0)ring(last(t,u,1.31),across(t,u),punch+.136,.253,weltEdge)
+      disk(last(t,u,1.27),across(t,u),punch,.48,dark)
+    }
+    if(brogue){
+      ring(last(12.19,0,1.31),across(12.19,0),1.82,.31,weltEdge)
+      disk(last(12.19,0,1.39),across(12.19,0),1.71,.48,dark)
     }
     if(brogue)for(let k=0;k<20;k++){
       const a=k*TAU/20,u=.126*Math.sin(a),t=12.19+.509*Math.cos(a)
+      if(k%5===0)ring(last(t,u,1.31),across(t,u),1.671,.24,weltEdge)
       disk(last(t,u,1.26),across(t,u),k%5===0?1.53:.77,.51,dark)
     }
   }
@@ -273,6 +284,13 @@ export function lastPattern(id,long){
         const q=.2+t*1.185
         return flank(q,backPanel(q)+margin,1.32)
       }),margin?.52:.77,margin?thread:dark)
+    }
+    if(brogue){
+      // Graduated perforations on the quarter follow the rear seam.
+      for(let j=0;j<21;j++){
+        const q=.36+j*.047,t=backPanel(q)-.285
+        disk(flank(q,t,1.22),across(t,sign*q),j%3===1?1.28:.68,.45,dark)
+      }
     }
     const sideEnd=q=>sport?9.86-.94*Math.cos((q-.55)*5):8.03-.89*smoothstep(q,.38,.91)+.27*q
     grid(40,21,(t,u)=>{
@@ -292,10 +310,16 @@ export function lastPattern(id,long){
       for(const a of [.078,.924]){
         pipe(range(38,u=>flank(.36+1.04*u,panel(u,a),2.08)),.56,thread)
       }
-      grid(27,16,(a,u)=>flank(.44+.958*u,3.32+1.23*a+.69*Math.sin(u*3.14),2.1),trim)
+      const bridge=(a,u,h)=>flank(.44+.958*u,3.32+1.23*a+.69*Math.sin(u*Math.PI),h)
+      grid(27,16,(a,u)=>bridge(a,u,2.1),trim)
+      for(const a of [.098,.916])pipe(range(31,u=>bridge(a,u,2.28)),blue?.392:.48,thread)
       for(let y=0;y<3;y++)for(let x=0;x<4;x++){
         const t=4.26+.28*x+.19*y,q=sign*(.67+.11*y)
-        disk(last(t,q,2.25),across(t,q),1.65,.32,dark)
+        // A stamped rim fits inside the existing reinforcement. Keep the
+        // liner recessed so even the dark upper catches a fabric edge.
+        const lip=blue?1.63:1.54
+        disk(last(t,q,2.15),across(t,q),lip-.21,.27,dark)
+        ring(last(t,q,2.24),across(t,q),lip,.29,blue?trim:cap)
       }
     }else{
       pipe(range(49,u=>flank(.56+.66*u,3+4.06*Math.sin(u*1.57),1.18)),.46,thread)
@@ -308,15 +332,26 @@ export function lastPattern(id,long){
   const collar=(a,y,extend=0)=>{
     const x=Math.sin(a),z=Math.cos(a)
     const f=boot?(1-smoothstep(y,0,.88)):1
-    return v(x*(42+extend-.057*y*30),lerp(71+(z>0?14:0),boot?135:sport?109:97,y)+z*y*7,
+    return v(x*(42+extend-.057*y*30),lerp(71+14*smoothstep(z,-.3,.42),boot?135:sport?109:97,y)+z*y*7,
       -10+(48+extend+6*f)*z)
   }
   grid(68,12,(a,y)=>collar(a*TAU,y),sport?trim:hide)
   grid(68,7,(a,y)=>collar(a*TAU,1-y*.21,-6*Math.sin(y*1.57)),pad)
   pipe(range(72,a=>collar(a*TAU,1)),sport?3.66:1.74,sport?pad:trim)
   pipe(range(72,a=>collar(a*TAU,.87,.62)),.56,thread)
+  if(boot){
+    // Rolled top of the shaft with a recessed stitched reinforcement.
+    pipe(range(72,a=>collar(a*TAU,.81,.45)),.51,thread)
+    pipe(range(72,a=>collar(a*TAU,.758,.31)),.84,dark)
+  }
   if(boot&&!long){
-    grid(16,16,(u,t)=>v((u-.5)*19,108+t*34,-67-5.22*Math.sin(t*3.14)),trim)
+    // The pull loop is folded back into the heel, including the inner
+    // face and the ridge at the top. Keep it tucked under full trousers.
+    const loop=(u,t,r)=>v((u-.5)*19,108+t*34,-67-5.22*Math.sin(t*Math.PI)+r)
+    grid(16,16,(u,t)=>loop(u,t,0),trim)
+    grid(8,16,(u,t)=>loop(1-u,t,1.64),hide)
+    grid(8,5,(u,t)=>loop(u,1,1.64*t).add(v(0,.76*Math.sin(t*Math.PI),0)),trim)
+    for(const edge of [0,1])grid(2,16,(r,t)=>loop(edge,t,r*1.64),trim)
     for(const s of sideSigns)pipe([v(7*s,108,-67),v(7*s,124,-72),v(7*s,141,-67)],.56,thread)
   }
   // A stitched backstay runs into the rolled collar. It follows the curve of
@@ -336,6 +371,7 @@ export function lastPattern(id,long){
   if(sport){
     // Two contrasting inset bands echo the layers at the heel.
     for(const off of [.36,.48])grid(21,2,(u,y)=>stay(u,off+y*.058).add(v(0,0,-.64)),trim)
+    if(!blue)for(const y of [.328,.568])pipe(range(25,u=>stay(.085+u*.83,y).add(v(0,0,-.51))),.47,thread)
   }
   // Eyelets, crossed laces with lifted crossings, a small tie and lace tips.
   const rows=boot?7:sport?6:5
@@ -362,21 +398,27 @@ export function lastPattern(id,long){
       ring(c,n,r-.24,boot?.95:sport?.7:.6,metallic)
       if(i===rows-1)break
       const z=lerp(start,end,(i+1)/(rows-1))
-      const lift=(s>0?6:3.13)*(long&&i<2?.61:1)
+      // Let the upper lace clear the other by two cord radii at
+      // the crossing. Flatten only where a long hem hides the knot.
+      const tucked=long&&i<2
+      const size=sport?2.35:boot?1.76:1.26
+      const radius=tucked?size*.704:size
+      const lift=(tucked?1.75:3.13)+(s>0?2.13*radius:0)
       pipe(range(14,a=>{
         const q=lerp(t,z,a),u=s*(1-2*a)*throat(q)
         return last(q,u,3.38+Math.sin(a*Math.PI)*lift)
-      }),sport?2.35:boot?1.76:1.26,cord,8)
+      }),radius,cord,8)
     }
   }
   pipe(range(12,u=>last(end,(2*u-1)*throat(end),3.5+3.4*Math.sin(u*Math.PI))),sport?2.35:1.53,cord)
   // Tuck the bow below a full-length hem. A loose aglet here can protrude
   // through a moving trouser leg even though the eyelets remain covered.
   if(long)return kit
-  const knot=last(start+.46,0,10.2)
+  const knot=last(start+.46,0,sport?11.78:10.2)
   for(const s of sideSigns){
     const rel=(x,y,z)=>knot.clone().add(v(s*x,y,z))
-    pipe([eye(0,s,1),rel(6,0,4),knot,rel(14,6,-5),rel(24,3,3),rel(13,4,9),rel(-2,3,2),rel(11,3,14),rel(18,-1,19)],sport?2:1.46,cord,8)
+    const arc=sport?2.4*s:0
+    pipe([eye(0,s,1),rel(6,0,4),knot,rel(14,6+arc,-5),rel(24-arc,4,3+arc),rel(13,4,9+arc*.5),rel(-2,3,2),rel(11,3,14),rel(18,-1,19)],sport?2:1.46,cord,8)
     pipe([rel(18,-1,19),rel(22,-3,23)],1.44,metallic)
   }
   return kit
@@ -405,7 +447,7 @@ function fittedLast(atelier,id,long){
 
 function footwearMaterial(){
   const mat=new T.MeshStandardMaterial({color:0xffffff,roughness:.49,vertexColors:true,side:T.DoubleSide})
-  mat.customProgramCacheKey=()=>'velvet-footwear-v2'
+  mat.customProgramCacheKey=()=>'velvet-footwear-v3'
   mat.onBeforeCompile=s=>{
     const share='varying vec3 shoeP; varying vec4 surface;\n'
     s.vertexShader=share+'attribute vec3 shoeCoord; attribute vec4 finish;\n'+s.vertexShader
@@ -430,44 +472,143 @@ function footwearMaterial(){
         float big=grainAt(shoeP*.116);
         float pebble=grainAt(shoeP*1.43);
         float fine=grainAt(shoeP*3.1);
-        float relief=0.;
+        float relief=0.,finishShift=0.;
+        if(kind==0.&&surface.z>.5){
+          // Brushed eyelet metal, held separate from soft lace shading.
+          float turn=cos((shoeP.y+.19*shoeP.x)*5.3);
+          float hairline=.46*turn*(1.-smoothstep(.27,.84,length(fwidth(shoeP))));
+          finishShift=.084+.052*hairline;
+          diffuseColor.rgb*=1.+.13*hairline;
+        }
+        // Keep pores on the hide, with a tighter reflection on a buffed
+        // cap and a softer break over the vamp. Units are last-space mm.
         if(kind==1.||kind==2.) {
           float leather=kind==2.?1.:.61;
+          // Tumbled side panels have flatter, wider plateaus than the
+          // smooth cap. Resolve the shallow valleys before the fine pores.
+          if(kind==2.){
+            float valley=abs(grainAt(shoeP*.68)+.23*big);
+            float cell=1.-smoothstep(.02,.155,valley);
+            float weight=1.-smoothstep(.95,2.91,length(fwidth(shoeP)));
+            diffuseColor.rgb*=1.-.34*cell*weight+.071*weight;
+            relief+=(.069-.31*cell)*weight;
+            float grainGloss=.066*cell*weight;
+            float contact=1.-smoothstep(3.,10.,abs(shoeP.y-31.));
+            diffuseColor.rgb*=1.-.074*contact+.078*weight*big;
+            finishShift+=.022+grainGloss+.032*contact;
+          }
           float mottled=grainAt(shoeP*.42);
           float saddle=smoothstep(133.,214.,shoeP.z);
+          float cognac=smoothstep(.055,.134,diffuseColor.r-diffuseColor.b);
+          // The sole seam casts a soft contact shadow across the welt;
+          // stop it above the counters even when the heel is stacked.
+          float weltSeat=15.7+19.*(1.-smoothstep(-37.,21.,shoeP.z))+8.*smoothstep(132.,217.,shoeP.z);
+          float lipShade=1.-smoothstep(0.,7.4,shoeP.y-weltSeat);
+          diffuseColor.rgb*=1.-.224*lipShade*cognac;
+          float weltShadow=1.-smoothstep(1.,5.,shoeP.y-weltSeat);
+          diffuseColor.rgb*=1.-.17*weltShadow*(1.-cognac);
+          float burnish=cognac*(smoothstep(119.,204.,shoeP.z)+.57*(1.-smoothstep(-61.,-28.,shoeP.z)));
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.585,.436,.372),burnish);
+          diffuseColor.rgb*=1.+cognac*(.095*mottled+.067*big);
           float polish=1.-.31*saddle-.125*(1.-smoothstep(-65.,-36.,shoeP.z));
           diffuseColor.rgb*=polish*(1.+.139*big+leather*(.146*mottled+.34*pebble*scale));
-          relief=leather*(.28*pebble+.19*fine+.106*mottled);
+          float wax=1.-smoothstep(.305,.465,surface.y);
+          // A smooth polished toe reflects a tighter highlight than
+          // the flexible vamp. Avoid over-darkening black calfskin.
+          float mirror=wax*(1.-cognac)*saddle;
+          finishShift-=.048*mirror;
+          diffuseColor.rgb*=1.+mirror*(.084-.084*big);
+          // Restrict flex marks to the part of the vamp between toe cap and
+          // lacing. A short pair of asymmetric creases softens the last.
+          float roll=shoeP.z-109.+shoeP.x*.19-.0048*shoeP.x*shoeP.x;
+          float gather=exp(-pow(abs(roll)/2.46,2.))+.54*exp(-pow(abs(roll+8.82-.16*shoeP.x)/2.17,2.));
+          gather*=wax*smoothstep(25.,54.,shoeP.y)*(1.-smoothstep(28.,57.,abs(shoeP.x)));
+          diffuseColor.rgb*=1.-.129*gather;
+          relief-=.64*gather;
+          float flex=1.-smoothstep(8.,46.,abs(shoeP.z-102.));
+          finishShift+=-.031*burnish+wax*(.093*flex+.048-.085*saddle+.038*mottled);
+          diffuseColor.rgb*=1.+wax*(.052*flex-.043*saddle);
+          relief+=leather*(.28*pebble+.19*fine+.106*mottled)*(1.-.37*wax*saddle);
         }else if(kind==3.){
-          diffuseColor.rgb*=1.+.23*big+.59*pebble*scale;
-          relief=.67*fine;
+          // Short suede pile, combed along the last. Keep it matte
+          // alongside the broader, brighter mesh and smooth midsole.
+          float nap=grainAt(shoeP*vec3(1.26,.843,.51));
+          diffuseColor.rgb*=.94+.123*big+(.37*pebble+.16*nap)*scale;
+          relief=.41*fine+.25*nap;
+          // Warmth at the rolled suede edge beside the rubber foxing.
+          float turn=1.-smoothstep(24.,41.,shoeP.y);
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.931,.897,.864),turn);
+          finishShift=.142+.038*nap;
         }else if(kind==4.){
           float x=shoeP.x+shoeP.y*.74,z=shoeP.z+shoeP.y*.4;
+          // Stagger the eyelets in the ventilated mesh. Use the same
+          // last coordinates on the instep and quarter when flexing.
+          vec2 tile=vec2(x/3.85,z/3.24);
+          float row=floor(tile.y);
+          vec2 d=fract(tile+vec2(.5*mod(row,2.),0.))-.5;
+          float aperture=length(d*vec2(1.12,.79));
+          float hole=1.-smoothstep(.105,.269,aperture);
+          float lip=1.-smoothstep(.022,.101,abs(aperture-.283));
+          float meshScale=1.-smoothstep(1.55,4.1,length(fwidth(shoeP)));
           float weave=sin(x*2.93+.39*sin(z*3.7))*sin(z*3.7);
-          diffuseColor.rgb*=1.+(.35*weave+.23*fine)*scale+.12*big;
-          relief=.32*weave+.34*fine;
+          diffuseColor.rgb*=.963+(.148*weave+.14*fine)*scale+.079*big+meshScale*(.143*lip-.49*hole);
+          relief=.203*weave+.213*fine+.164*lip-.31*hole;
+          finishShift=.073*hole;
         }else if(kind==5.){
-          float rib=sin(shoeP.y*6.5);
-          diffuseColor.rgb*=1.+(.116*rib+.22*pebble)*scale;
-          relief=.132*rib+.13*pebble;
+          float rib=sin(shoeP.y*6.5)*(1.-smoothstep(.26,.64,fwidth(shoeP.y)));
+          float foam=smoothstep(.194,.52,diffuseColor.b);
+          float tread=1.-smoothstep(6.,13.,shoeP.y);
+          float mould=grainAt(shoeP*vec3(.53,1.67,.54));
+          diffuseColor.rgb*=1.+tread*(.174*mould*scale-.081);
+          relief+=.13*mould*tread;
+          float cell=smoothstep(.134,.31,pebble)*foam*scale;
+          // Fine sanding on the dressed block heel. Narrow layers
+          // share the sole's edge but stop above the rubber lift.
+          float stack=(1.-smoothstep(-13.,3.,shoeP.z))*(1.-foam)*
+            smoothstep(2.5,4.1,shoeP.y)*(1.-smoothstep(16.,19.,shoeP.y));
+          float marks=cos(3.695*shoeP.y+1.57*big)*(1.-smoothstep(.48,1.55,fwidth(shoeP.y)));
+          diffuseColor.rgb*=1.+stack*(.197*marks+.163*mould);
+          relief+=.164*stack*marks;
+          diffuseColor.rgb*=1.+(.093*rib+.177*pebble)*scale-.082*cell;
+          relief+=.111*rib+.104*pebble-.176*cell;
+          finishShift=.067*foam;
         }else if(kind==6.){
-          if(fract(surface.w/4.33)>.67)discard;
+          // Preserve the mean coverage of 4.33 mm stitches as the heel
+          // recedes. Close up, genuine openings still reveal the leather.
+          float phase=surface.w/4.33;
+          float span=max(.015,.5*fwidth(phase));
+          float fill=1.-smoothstep(.335-span,.335+span,abs(fract(phase+.165)-.5));
+          fill=mix(fill,.67,smoothstep(.18,.44,span));
+          if(fill<.04)discard;
+          diffuseColor.rgb*=mix(.19,1.,fill);
         }else if(kind==7.){
-          float braid=sin((surface.w+.22*shoeP.x)*5.88);
-          diffuseColor.rgb*=1.+scale*(.22*braid+.08*fine);
-          relief=.138*braid;
+          float seam=surface.w+.19*shoeP.x;
+          float braid=sin(seam*5.88)*sin((seam-.38*shoeP.y)*3.62);
+          float resolved=1.-smoothstep(.24,.72,fwidth(seam));
+          diffuseColor.rgb*=1.+resolved*(.28*braid+.065*fine);
+          relief=.194*braid*resolved;
+          finishShift=.033*braid*resolved;
         }
         diffuseColor.rgb*=.77+.23*smoothstep(9.,54.,shoeP.y);
       `).replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
-        roughnessFactor=clamp(surface.y+.05+.09*big+.093*pebble*scale,.295,.96);
+        roughnessFactor=clamp(surface.y+.05+finishShift+.082*big+.082*pebble*scale,.295,.96);
       `).replace('#include <metalnessmap_fragment>',`
         #include <metalnessmap_fragment>
         metalnessFactor=surface.z;
       `).replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
-        normal=normalize(normal+vec3(dFdx(relief),dFdy(relief),0.)*scale*.51);
+        vec3 U=dFdx(-vViewPosition),V=dFdy(-vViewPosition);
+        vec3 rx=cross(V,normal),ry=cross(normal,U);
+        float det=dot(U,rx);
+        vec3 slope=sign(det)*(rx*dFdx(relief)+ry*dFdy(relief))/max(abs(det),1.e-13);
+        slope*=.00036*scale;
+        normal=normalize(normal-slope/max(1.,length(slope)*3.));
       `).replace('#include <opaque_fragment>',`
+        if(kind==3.){
+          float glint=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+          outgoingLight+=sqrt(diffuseColor.rgb)*glint*glint*.112;
+        }
         outgoingLight/=1.+.52*outgoingLight;
         #include <opaque_fragment>
       `)

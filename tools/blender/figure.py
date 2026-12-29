@@ -39,42 +39,46 @@ def portrait_planes(p, origin, keys, m):
     # plane fades into the corner of the jaw without a trench at the mouth.
     malar=brush(31,-31,17,17)*sm(-28,-2,z)
     ridge=bell((a-54)/16)*bell((y+23.-.42*(a-48))/13)
-    masseter=brush(53,-65,17,15)
+    masseter=brush(53,-65,19,19)
+    # Follow the diagonal below the cheekbone down to the chin. Blend
+    # across the masseter without cutting into lip or ear attachments.
+    sweep=bell((a-45.-.55*(y+70.))/18.)*bell((y+67.)/24.)*sm(-70,-26,z)
     rim=sm(-108,-59,z)*sm(-141,-106,y)*sm(76,57,a)
     sculpt('01 Mandible | 下颌',rim,
-           side*((2.40 if m else -.80)*jaw+(3.04 if m else .58)*plane+
-                 (4.49 if m else 2.16)*chin-.62*corner),
-           (-.82 if m else 1.20)*jaw+(.33 if m else .13)*chin+
-           (.26 if m else 1.03)*jawline+(1.38 if m else -.19)*mental+
-           (1.93 if m else .95)*throat+(1.77 if m else .29)*corner,
+           side*((-1.07 if m else 1.04)*jaw+(.62 if m else 3.54)*plane+
+                 (3.82 if m else 3.47)*chin-.78*corner),
+           (-.61 if m else .79)*jaw+(.31 if m else .06)*chin+
+           (.26 if m else 1.03)*jawline+(1.64 if m else .55)*mental+
+           (2.89 if m else 1.51)*throat+(2.37 if m else .82)*corner,
            (1.36 if m else .98)*chin+.37*plane+
-           (2.91 if m else 6.26)*mental+1.02*jawline-1.03*throat)
+           (1.60 if m else 5.44)*mental+(.93 if m else .85)*jawline-(1.38 if m else 1.21)*throat)
     sculpt('02 Zygoma | 颧弓',rim*sm(9,-13,y)*sm(8,22,a),
-           side*((.93 if m else .52)*cheek+(-.09 if m else -1.38)*flank+
-                 (1.32 if m else .78)*ridge+(1.81 if m else -.33)*masseter),
+           side*((.48 if m else .27)*cheek+(-.58 if m else -.66)*flank+
+                 (.92 if m else .53)*ridge+(-.49 if m else .88)*masseter+
+                 (-1.07 if m else .92)*sweep),
            (1.07 if m else 1.82)*cheek+(.55 if m else 1.15)*malar,
            sm(-48,-8,z)*((1.17 if m else 1.95)*cheek+.74*ridge-.31*flank)+
-           (-.27 if m else -.34)*hollow+(.79 if m else 1.07)*malar)
+           (-.19 if m else .26)*hollow+(1.02 if m else 1.32)*malar+.42*sweep)
 
     # Add brow support above the mobile lid. Leave the eye aperture and
     # the eyelid rim alone so the blink and separate eye mesh still meet.
-    shelf=brush(28,14,21,9.7)
+    shelf=brush(30,14,20,9.7)
     tail=brush(44,15,12,10)
     root=brush(11,9,7.8,13)
     medial=brush(17,14,12,10.)
     sculpt('03 Orbit | 眉弓和眼窝',sm(-41,-7,z)*sm(4,11,y),
            side*(.74*tail+.34*shelf),
-           (-1.13 if m else .02)*shelf+(.24 if m else .79)*tail+(-.99 if m else .16)*medial,
-           (.81 if m else .83)*shelf+.74*tail+(.38 if m else .47)*root-
-           (1.14 if m else .07)*medial)
+           (-.82 if m else .04)*shelf+(.05 if m else .63)*tail+(-.43 if m else .07)*medial,
+           (1.02 if m else .73)*shelf+.65*tail+(.46 if m else .43)*root-
+           (.81 if m else .05)*medial)
     # Carry both lid rims together at the outer canthus. A constant
     # translation here also leaves room for the closed lids to touch.
     lateral=brush(43,1,13,11)
-    support=brush(25,-11,17,6.5)
+    support=brush(25,-11,18,7.1)*sm(-4,-10,y)
     sculpt('03 Orbit | 眉弓和眼窝',sm(-35,-7,z),
            side*(.96 if m else 1.57)*lateral,
            (.23 if m else .83)*lateral+.22*support,
-           (.69 if m else .88)*support-.21*lateral)
+           (.87 if m else .91)*support-.21*lateral)
     # A longer dorsal plane and fuller alar base on the square face.
     # The second profile has a finer bridge and a softer tip transition.
     tip=brush(0,-39 if m else -34,9.7,8.5)
@@ -99,16 +103,16 @@ def portrait_planes(p, origin, keys, m):
     dome=brush(0,-40.6 if m else -30.7,9.6,8.7)
     septum=brush(0,-44 if m else -36,4.9,5.6)
     sculpt('04 Profile | 鼻梁与鼻尖',sm(-2,9,z)*sm(25,16,a),
-           side*((.34 if m else -.79)*wing+(.94 if m else -.76)*dorsum+
-                 (.60 if m else .29)*lobule),
-           (1.93 if m else .82)*tip-.17*wing+(.31 if m else .08)*base+
+           side*((.07 if m else -.60)*wing+(.55 if m else -.48)*dorsum+
+                 (.52 if m else .71)*lobule),
+           (2.18 if m else .70)*tip-.15*wing+(.31 if m else .08)*base+
            (.91 if m else .62)*tip_base,
            (.58 if m else -.83)*dorsum+(-1.73 if m else -.19)*tip+
-           (-2.69 if m else -2.09)*bridge-.33*base+1.09*wing+
-           (1.45 if m else .12)*radix+.57*lobule+
-           (1.68 if m else -1.46)*sellion-(.94 if m else .21)*glabella-
+           (-2.39 if m else -2.03)*bridge+.11*base+.92*wing+
+           (1.22 if m else .45)*radix+.51*lobule+
+           (1.39 if m else -1.15)*sellion-(.94 if m else .21)*glabella-
            (1.56 if m else 1.17)*turn-(.43 if m else .61)*tip_base+
-           (2.08 if m else 1.36)*crest+(1.95 if m else 1.91)*dome+.36*septum)
+           (2.29 if m else 1.51)*crest+(2.00 if m else 1.31)*dome+.59*septum)
     # Expand along the mouth seam as a single ribbon, preserving contact.
     seam=-69.1 if m else -61.3
     mouth=brush(16,seam,18,11)
@@ -127,14 +131,14 @@ def portrait_planes(p, origin, keys, m):
     cushion=brush(0,seam-(13.5 if m else 13.9),16.,4.2)
     low_edge=brush(0,seam-10.,15.,3.45)
     sculpt('05 Vermilion | 唇形',sm(-21,-1,z)*sm(38,26,a),
-           side*((2.96 if m else 1.52)*mouth+.54*corners),
-           (.18 if m else -.29)*corners+(.06 if m else .46)*bow-
-           .15*mid+(-.164 if m else -.047)*mouth*(y-seam)+
-           (.71 if m else .48)*arc+(-.25 if m else .81)*outline,
+           side*((1.53 if m else 1.15)*mouth+.21*corners),
+           (.68 if m else .11)*corners+(.07 if m else .32)*bow-
+           .15*mid+(-.175 if m else -.082)*mouth*(y-seam)+
+           (.48 if m else .36)*arc+(-.18 if m else .68)*outline,
            (-.93 if m else -.94)*roll+(.09 if m else .17)*bow-.23*corners+
-           (.06 if m else .52)*vermilion-(1.56 if m else 1.95)*upper+
+           (.18 if m else .47)*vermilion-(1.18 if m else 1.78)*upper+
            (.12 if m else -.70)*lower+.29*outline+
-           (.53 if m else 1.25)*cushion-(.04 if m else .93)*low_edge)
+           (.86 if m else 1.38)*cushion-(.04 if m else .74)*low_edge)
 
 def facial_form(p,person,m,*,lid_support=True):
     """A new rest form, registered to the original eye plane, skull cap and ears."""

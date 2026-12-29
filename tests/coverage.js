@@ -21,6 +21,28 @@ function baked(mesh){
   assert(mesh.material.opacity===1&&mesh.material.depthWrite,mesh.name)
   return new T.Mesh(g,new T.MeshBasicMaterial({side:T.DoubleSide}))
 }
+// The lower-back vertices restored for a short top must stop underneath
+// the fitted seated belt. Check the rendered index, including a return
+// to the original standing mask after the chair pose.
+function checkRearWaist(actor,shell,tag){
+  const body=actor.root.getObjectByName('body'),g=body.geometry
+  const rim=shell.geometry.attributes.position.getY(0)
+  const ray=new T.Raycaster(),p=new T.Vector3(),origin=new T.Vector3()
+  let sample=0
+  for(const i of new Set(g.index.array)){
+    p.fromBufferAttribute(g.attributes.position,i)
+    if(Math.abs(p.x)>.218||Math.abs(p.y-rim)>.14||p.z>.015)continue
+    body.getVertexPosition(i,p)
+    if(p.y>rim-.013||p.y<rim-.141)continue
+    origin.set(0,p.y,.024)
+    ray.set(origin,p.clone().sub(origin).normalize())
+    const surface=ray.intersectObject(shell,false)[0]
+    assert(surface&&surface.distance>=p.distanceTo(origin)-.0006,tag+' rear waist '+i)
+    sample++
+  }
+  assert(sample>0,tag+' no overlap at belt')
+}
+
 export async function checkCoverage(actor){
   const camera=new T.PerspectiveCamera(19,.86,.02,30)
   const ray=new T.Raycaster(),point=new T.Vector3(),target=new T.Vector3()
@@ -35,7 +57,7 @@ export async function checkCoverage(actor){
     const kept=new Set()
     const band=Math.max(...actor.ring.map(row=>row.body.y))
     for(let j=0;j<body.index.count;j+=3)kept.add(body.index.array.slice(j,j+3).join('/'))
-    const skin=body.attributes.position
+    const standing=body.index,skin=body.attributes.position
     let checked=0
     for(let j=0;j<actor.baseIndex.length;j+=3){
       const tri=Array.from(actor.baseIndex.slice(j,j+3))
@@ -51,6 +73,8 @@ export async function checkCoverage(actor){
       actor.pose(.56)
       actor.root.updateMatrixWorld(true)
       const meshes=(pose.seated?[actor.seatSkirt]:[actor.bottom,actor.pleats,actor.hemFacing].filter(Boolean)).map(baked)
+      if(pose.seated)checkRearWaist(actor,meshes[0],id+'/'+build)
+      else assert.equal(body.index,standing,'standing skin mask changed')
       const hip=actor.rest.Hips.point.y
       for(let angle=0;angle<360;angle+=15){
         const rad=angle*Math.PI/180
@@ -75,6 +99,9 @@ export async function checkCoverage(actor){
       }
       for(const m of meshes){m.geometry.dispose();m.material.dispose()}
     }
+    actor.config.pose='idle'
+    actor.pose(.82)
+    assert.equal(body.index,standing,'standing skin not restored')
   }
   console.log('Opaque skirt coverage:',rays,'view rays')
 }

@@ -1,6 +1,6 @@
 {
   "name": "velvet-companion",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "绮遇是一款 3D 桌面换装养成游戏，支持捏脸、自由搭配、拍照动作、签到打工和桌面互动。项目定制建模署名为 GPT-6.3 Astra，使用 Blender、Python 和 Three.js。人体底模和形变数据来自 HumanForge / MakeHuman，画面由 WebGL 2 实时渲染。",
   "private": true,
   "type": "module",
@@ -16,6 +16,7 @@
     "icon": "node tools/icon.js",
     "windows": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1",
     "setup": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/setup.ps1",
+    "test:studio": "node tools/test-studio.mjs",
     "test:profile": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/test-profile.ps1",
     "test:migration": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/test-migration.ps1",
     "test:setup": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/test-setup.ps1"

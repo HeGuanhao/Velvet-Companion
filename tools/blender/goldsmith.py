@@ -10,6 +10,7 @@ import numpy as np
 import bpy
 from meshkit import geometry,material,group,new_scene,from_blender,vecs,view_at,sm
 from paths import EDIT,record
+import carry
 
 tau=pi*2
 finishes={
@@ -17,6 +18,7 @@ finishes={
  'garnet':('8e1031',.12,.26),'onyx':('15131d',.13,.28),
  'pearl':('fff4e4',.23,.15),'crystal':('d2e2f3',.13,.55),
  'burnish':('754121',.34,.54),'ribbon':('2a2634',.59,.12),'rim':('524b60',.53,.15)}
+finishes.update(carry.finishes)
 materials={}
 
 class Piece:
@@ -239,6 +241,7 @@ if __name__=='__main__':
         ears(ear,False)
         necklaces(group('Bails + charms'))
         bow(group('Half-up'))
+        carry.make(group('Accessories + café'),Piece)
         view_at((.085,0,-.016),.37)
         bpy.ops.wm.save_as_mainfile(filepath=str(EDIT/'Jewels.blend'),compress=True)
     raw=bytearray()
@@ -246,6 +249,6 @@ if __name__=='__main__':
     for obj in sorted(bpy.context.scene.objects,key=lambda o:o.name):
         if 'part' in obj:
             bake(obj,raw,spec)
-    assert len(spec)==14,len(spec)
+    assert len(spec)==18 and {'surf','ivory','classic','latte'}<=spec.keys(),spec.keys()
     record('jewels',spec,raw)
     print(len(spec),'jewels and ribbon /',len(raw),'bytes')

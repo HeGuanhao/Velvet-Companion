@@ -1,4 +1,5 @@
 import {test} from 'node:test'
+import {frameClock} from '../src/frameClock.js'
 import assert from 'node:assert/strict'
 import {transact,createGame,remaining,jobs,products,canPattern,restoreGame,petProgress,petReward} from '../src/game.js'
 import {productLook} from '../src/product-look.js'
@@ -6,6 +7,23 @@ import {presets} from '../src/looks.js'
 import {poses} from '../src/poses.js'
 import {shapes} from '../src/fit.js'
 import {tops,bottoms,shoes} from '../src/catalog.js'
+test('显示刷新率不改变动作速度，桌宠待机限帧，暂停后不追帧',()=>{
+  for(const hz of [60,90,120,144,165])for(const fps of [15,30,60]){
+    const step=frameClock()
+    let time=0,frames=0
+    for(let i=0;i<4*hz;i++){
+      const dt=step(i*1000/hz+.13*Math.sin(i),fps)
+      if(dt)frames++
+      time+=dt
+    }
+    assert.equal(frames,4*fps)
+    assert(Math.abs(time-4)<1/hz+.001)
+    assert.equal(step(4100,0),0)
+    assert(Math.abs(step(30000,60)-1/60)<.0001)
+    assert(step(80000,60)<=.05)
+    assert.equal(step(80001,60),0)
+  }
+})
 test('桌宠金币从旧档零次开始，跨日保留间隔，浏览器不能自行发奖',()=>{
   const now=new Date(2026,11,27,23,59,50).getTime()
   const old=restoreGame({version:2,coins:754})

@@ -1,9 +1,14 @@
-import { createElement, Camera, Shirt, Footprints, Eye, Gem, UserRound, UsersRound, RotateCcw, Image, MoveHorizontal, PersonStanding, ScanFace, Scissors, Check, ChevronRight, ArrowLeft, Sparkles, RotateCw, Save, Pipette, Undo2, Sun, Pause, Play } from 'lucide'
+import {frameClock} from './frameClock.js'
+import { createElement, LayoutGrid, Camera, Shirt, Footprints, Eye, Gem, UserRound, UsersRound, RotateCcw, Image, MoveHorizontal, PersonStanding, ScanFace, Scissors, Check, ChevronRight, ArrowLeft, Sparkles, RotateCw, Save, Pipette, Undo2, Sun, Pause, Play } from 'lucide'
 import {dailyIcon,daily,previewBar,updateClock,available,atelier,patterns} from './daily.js'
 import {game,profile,openProfile,commit,normalizeLook,readOnly,rotationLimit} from './profile.js'
 import {pending,owns,findPiece} from './wardrobe.js'
-import {filterBy,closet,trialBar,cancelTrial,checkout} from './closet.js'
-import {products} from './game.js'
+import {allTab} from './pages.js'
+import {accessorySlots,validAccessory} from './accessories.js'
+import {startFitting} from './fitting.js'
+import {filterBy,turnPage,closet,wearPanel,trialBar,cancelTrial,checkout} from './closet.js'
+import {jobs,products} from './game.js'
+import {jobFor,uniform} from './work.js'
 import {productLook} from './product-look.js'
 import {colorSlots,dye,hexDye,resetDye,selectGarment,restoreDyes,matchGarment} from './dyes.js'
 import {dyePanel,syncDyePanel} from './dye-panel.js'
@@ -34,7 +39,7 @@ const cameraViews=()=>['full','half',...(active>=0&&tab===1?['hair']:[]),'face',
 const headings=[['正面',0],['左侧',-Math.PI/2],['背面',Math.PI],['右侧',Math.PI/2],['发顶',0]]
 const homeView=()=>tab===0?'face':tab===1?'hair':tab===4?'feet':tab===5?'half':'full'
 const pants=['svg',Shirt[1],[['path',{d:'M6 3h12l3 17-6 1-3-12-3 12-6-1Z M6 6h12 M12 6v3'}]]]
-const categories=[['捏脸',ScanFace],['发型',Scissors],['上衣',Shirt],['下装',pants],['鞋履',Footprints],['配饰',Gem],['体型',PersonStanding],['动作',Sparkles]]
+const categories=[['捏脸',ScanFace],['发型',Scissors],['全部',LayoutGrid,allTab],['上衣',Shirt,2],['下装',pants,3],['鞋履',Footprints,4],['配饰',Gem,5],['体型',PersonStanding,6],['动作',Sparkles,7]]
 const icon=shape=>createElement(shape).outerHTML
 const btn=(action,inside,label='',extra='')=>'<button type="button" data-do="'+action+'" '+(label?'aria-label="'+label+'" title="'+label+'" ':'')+extra+'>'+inside+'</button>'
 const chosen=flag=>'aria-pressed="'+!!flag+'"'
@@ -43,7 +48,8 @@ const fresh=()=>structuredClone(presets)
 const saved=profile.looks.slice()
 const looks=fresh()
 let active=-1,tab=0,part=0,view='full',angle=0,time=0,engine,running=!matchMedia('(prefers-reduced-motion:reduce)').matches
-let dragging=null,last=0,timer,clock=0,room=true,busy=0,changed=false
+const frameStep=frameClock()
+let dragging=null,timer,clock=0,room=true,busy=0,changed=false
 const history=[[],[]]
 let preview=null
 const background=file('atelier.png')
@@ -104,7 +110,7 @@ function draw(){
   if(!engine||contextLost)return
   for(const [i,a] of engine.actors.entries()){
     a.ambient=running&&view==='full'&&(pet||active<0||tab===8)
-    a.onDuty=game.shift?.gender===i&&game.shift.until>Date.now()
+    a.onDuty=!!a.config.workRole
   }
   const split=engine.draw(view,angle,time,active)
   if(active>=0&&tab===1&&!pet){
@@ -121,10 +127,14 @@ function animate(now){
   // In the software probe render on actual changes and sample gestures on
   // demand. A continuous WebGL loop can starve the host between actions.
   if(!smallCheck)requestAnimationFrame(animate)
-  if(contextLost||document.hidden||(!running&&!engine.actors[active]?.reaction)||dragging||busy||now-last<(pet&&!engine.actors[active].reaction?66:host?50:40))return
-  // The isolated probe needs one visible wave at its 610ms capture point.
-  time+=Math.min(smallCheck?610:110,now-last)/1000
-  last=now
+  const current=engine.actors[active]
+  const interacting=!!(current?.reaction||current?.fitting)
+  const paused=contextLost||document.hidden||(!running&&!interacting)||dragging||busy
+  const resting=pet&&!current?.config?.workRole
+  const step=frameStep(now,paused?0:interacting?60:resting?15:30)
+  if(!step)return
+  // Isolated WebView checks explicitly request a single frame of the wave.
+  time+=smallCheck?.61:step
   draw()
 }
 function controls(){
@@ -151,7 +161,7 @@ function controls(){
   $('#actions').innerHTML=pair?names.map((n,i)=>btn('select:'+i,'<span class="gender">'+(i?'♂':'♀')+'</span><strong>'+n+'</strong><span>'+(i?'男':'女')+'角色</span>'+icon(ChevronRight),'选择'+n)).join(''):btn('pair',icon(UsersRound)+'双人对比')+btn('daily',dailyIcon+'日常商城','',chosen(tab===8))+(host?btn('pet',icon(PersonStanding)+'放到桌面'):btn('react',icon(Sparkles)+'互动'))
   if(!pair){
     $('#profile').innerHTML=btn('pair',icon(ArrowLeft),'返回选角')+'<h1>'+names[active]+'<small>'+(active?'男':'女')+'角色</small></h1>'+btn('switch','切换角色'+icon(ChevronRight))
-    $('nav').innerHTML=categories.map(([name,i],j)=>btn('tab:'+j,icon(i)+name,'',chosen(tab===j))).join('')
+    $('nav').innerHTML=categories.map(([name,i,j],index)=>btn('tab:'+(j??index),icon(i)+name,'',chosen(tab===(j??index)))).join('')
     $('#savebar').innerHTML=btn('undo',icon(Undo2),'撤销上一步')+btn('reset','还原初始')+btn('save',icon(Save)+'保存造型')
     changedButtons()
   }
@@ -219,7 +229,7 @@ function options(){
   let html=''
   if(tab===0){
     html=facePanel(c,part,{btn,chosen,colors,irisOptions,title,browView:!!engine.actors[active].browView})
-  }else if(tab<=4){
+  }else if(tab<=4||tab===allTab){
     html=closet(c,tab,{btn,chosen,tick})
     if(tab===1)html+=hairPanel(c,{btn,chosen,colors,title})
     if(tab===2||tab===3)html+=dyeOptions(c,tab-2)
@@ -240,7 +250,7 @@ function options(){
     html+=title('互动动作')+'<div class="posegrid">'+gestures.map(q=>btn('gesture:'+q.id,icon(Play)+q.name)).join('')+'</div>'
   }else{
     if(tab===8)html=daily(btn,preview?.item)
-    else html=title('佩戴配饰')+'<div class="jewels">'+[
+    else html=wearPanel(c,btn,chosen)+title('耳饰与项链')+'<div class="jewels">'+[
       ['earrings','earStyle',['signature','stud','drop'],active?['银色环坠','黑曜耳钉','单边长坠']:['金色耳环','珍珠耳钉','石榴石长坠']],
       ['necklace','chainStyle',['signature','plain','coin'],active?['双层银链','极简银链','黑曜星币']:['石榴石吊坠','极简金链','贝母星币']]
     ].map(([key,field,ids,labels],i)=>{
@@ -283,12 +293,23 @@ function dragFace(el){
     }
   })
 }
-async function update(index){
+async function update(index,change){
   if(sculpt?.index===index)sculpt=null
   const trial=active===index?preview:null
   busy++
   try{
-    await engine.actors[index].dress(trial?.look??looks[index])
+    const actor=engine.actors[index]
+    const assigned=pet&&active===index?jobFor(game.shift,index):null
+    const original=pet&&pending(game,looks[index]).length?saved[index]:looks[index]
+    const look=assigned?uniform(original,assigned):trial?.look??original
+    if(look.workRole||actor.config?.workRole){
+      actor.reaction=actor.queued=null
+      if(look.workRole!==actor.config?.workRole)actor.workStart=time
+    }
+    const serial=actor.dressing=(actor.dressing||0)+1
+    await actor.dress(look)
+    if(change&&actor.dressing===serial&&index===active&&running&&!pet&&!smallCheck)
+      startFitting(actor,change,time)
     draw()
   }catch(err){
     console.error(err)
@@ -319,8 +340,10 @@ function edit(field,value){
   if(tintFields.has(field))tint(looks[active],field,value)
   else{
     looks[active][field]=value
-    if(field==='hair')styleHair()
-    else update(active)
+    if(field==='hair'){
+      styleHair()
+      if(running&&!smallCheck)startFitting(engine.actors[active],'hair',time)
+    }else update(active,['earrings','necklace'].includes(field)?field:null)
   }
   options()
 }
@@ -399,11 +422,13 @@ document.addEventListener('click',async e=>{
   const [action,s,v]=button.dataset.do.split(':')
   const i=Number(s),c=looks[active]
   if(action==='preview')return previewProduct(s)
+  if(action==='uniform')return previewUniform(s)
   if(action==='stopPreview')return stopPreview()
-  if(preview&&['tab','daily'].includes(action))stopPreview()
+  if(preview&&['tab','daily','piece','page','filter'].includes(action))stopPreview()
   if(preview&&['checkout','endTrial','save','undo','reset','pet'].includes(action))return
-  if(action==='filter'){
-    filterBy(active,tab,s)
+  if(action==='filter'||action==='page'){
+    if(action==='filter')filterBy(active,tab,s)
+    else turnPage(active,tab,i)
     $('#options').scrollTop=0
     return options()
   }
@@ -437,7 +462,7 @@ document.addEventListener('click',async e=>{
       stopPreview()
       return earn()
     }
-    if(await commit('buy',s,index,notice)&&index===active&&tab===8)return wear(s)
+    if(await commit('buy',s,index,notice)&&index===active&&(tab===8||tab===allTab))return wear(s)
     return options()
   }
   if(['job','claim','checkin','collect','forget'].includes(action)){
@@ -445,7 +470,14 @@ document.addEventListener('click',async e=>{
       const top=findPiece(active,2,c.clothes[0])
       if(!owns(game,top)&&!await unlock('收藏',[top]))return
     }
-    await commit(action,action==='collect'?c:action==='forget'?i:s,active,notice)
+    const index=active
+    const ok=await commit(action,action==='collect'?c:action==='forget'?i:s,index,notice)
+    if(ok&&action==='job'&&active===index){
+      if(!host)return previewUniform(s,true)
+      preview=null
+      return desktop(true)
+    }
+    if(ok&&action==='claim'&&preview?.item.work)return stopPreview()
     return options()
   }
   if(action==='wear')return wear(s)
@@ -487,9 +519,10 @@ document.addEventListener('click',async e=>{
   }
   if(action==='pair')return focus(-1)
   if(action==='switch'){
-    const id=preview?.item.id
+    const item=preview?.item
     focus(1-active)
-    if(id)previewProduct(id)
+    if(item?.work)previewUniform(item.id)
+    else if(item)previewProduct(item.id)
     return
   }
   if(action==='photo')return snapshot()
@@ -569,11 +602,25 @@ document.addEventListener('click',async e=>{
   if(action==='set')return edit(s,v)
   if(action==='pattern')return edit('pattern',i)
   if(action==='jewel')return edit(s,c[s]===false)
+  if(action==='accessory'&&tab===5){
+    if(!accessorySlots.some(slot=>slot.id===s))return
+    if(v!=='none'&&!validAccessory(s,v))return
+    if(c[s]===v)return
+    checkpoint()
+    if(v==='none')delete c[s]
+    else c[s]=v
+    selectView(s==='eyewear'?'face':'full')
+    angle=s==='handbag'?-.48:0
+    controls()
+    update(active,s)
+    return options()
+  }
   if(action==='ornament'){
     checkpoint()
     c[s]=v
-    c[s==='earStyle'?'earrings':'necklace']=true
-    update(active)
+    const slot=s==='earStyle'?'earrings':'necklace'
+    c[slot]=true
+    update(active,slot)
     return options()
   }
   if(action==='match'&&tab===2&&!preview){
@@ -583,17 +630,24 @@ document.addEventListener('click',async e=>{
     looks[active]=look
     selectView('full')
     controls()
-    update(active)
+    update(active,'trousers')
     return options()
   }
-  if(action==='item'){
+  if(action==='item'||action==='piece'){
     if(tab===1)return edit('hair',hair[active][i][0])
-    const [key]=[null,null,tops[active],bottoms[active],shoes][tab][i]
+    const slot=action==='piece'?i:tab
+    const piece=[null,null,tops[active],bottoms[active],shoes][slot]?.[action==='piece'?Number(v):i]
+    if(!piece)return
+    const [key]=piece
     checkpoint()
     zone='main'
-    if(tab<4)selectGarment(c,tab-2,key)
+    if(slot<4)selectGarment(c,slot-2,key)
     else c.clothes[2]=key
-    update(active)
+    if(tab===allTab){
+      selectView('full')
+      controls()
+    }
+    update(active,['shirt','trousers','shoe'][slot-2])
     return options()
   }
   if(action==='undo'||action==='reset'){
@@ -679,16 +733,27 @@ document.addEventListener('change',e=>{
   changed=false
   if(e.target.type==='color')options()
 })
+function previewUniform(id,force=false){
+  const job=jobs.find(q=>q.id===id)
+  if(!job||active<0||pet||!(tab===8||tab===allTab))return
+  if(preview?.item.id===id&&!force)return stopPreview()
+  preview={item:{...job,work:true},look:uniform(looks[active],id),live:force,origin:preview?.origin??{view,angle}}
+  view='full'
+  angle=0
+  update(active)
+  controls()
+  options()
+}
 function previewProduct(id){
   const item=products.find(q=>q.id===id)
-  if(!item||tab!==8||active<0||pet)return
+  if(!item||!(tab===8||tab===allTab&&item.outfits)||active<0||pet)return
   if(preview?.item===item)return stopPreview()
   const look=productLook(looks[active],item)
   preview={item,look,origin:preview?.origin??{view,angle}}
   engine.actors[active].reaction=null
   engine.actors[active].queued=null
   if(view!=='half'||!item.outfits)view='full'
-  update(active)
+  update(active,item.outfits?'shirt':null)
   controls()
   options()
 }
@@ -710,14 +775,17 @@ function wear(id){
   engine.actors[active].reaction=null
   engine.actors[active].queued=null
   if(!same){angle=0;view='full'}
-  update(active)
+  update(active,item.outfits?'shirt':null)
   controls()
   options()
 }
 function react(id){
   if(active<0)return
-  const gesture=gestures.find(x=>x.id===id)||gestures[nextReaction[active]++%gestures.length]
   const actor=engine.actors[active]
+  // Keep the cup upright on the working hand during desktop greetings.
+  const pool=actor.config.workRole==='coffee'?gestures.filter(g=>g.id!=='spin'):gestures
+  const gesture=pool.find(x=>x.id===id)||pool[nextReaction[active]++%pool.length]
+  actor.fitting=null
   if(actor.reaction)actor.queued=gesture
   else{
     actor.reaction={...gesture,at:time}
@@ -729,6 +797,10 @@ async function desktop(resume=false){
   if(preview||active<0||!host||readOnly)return
   if(!resume&&!await saveLook(true))return
   pet=true
+  const index=active
+  engine.actors[index].fitting=null
+  await update(index)
+  if(active!==index||!pet)return
   music.setStudio(false)
   angle=profile.turns[active]
   document.body.dataset.facing=String(angle)
@@ -784,6 +856,12 @@ function nativeMessage({data}){
     music.setStudio(true)
     view='full'
     tab=data==='daily'?8:2
+    // A tray swap can leave the hidden companion in a borrowed uniform
+    // or the saved look used in place of a pending trial. Both actors
+    // must show their own editable outfits in the studio and pair view.
+    engine.actors.forEach((actor,i)=>{
+      if(i===active||actor.config!==looks[i])update(i)
+    })
     controls()
     options()
     send('studio')
@@ -839,7 +917,15 @@ window.addEventListener('keydown',e=>{
   if(preview)stopPreview()
   else focus(-1)
 })
-setInterval(()=>{if(!pet&&tab===8)updateClock()},500)
+// The clock keeps running while the host is minimized or rendering is
+// paused. Restore only the visual layer. The reward still needs a claim.
+setInterval(()=>{
+  if(!pet&&tab===8)updateClock()
+  if(!engine||active<0||busy)return
+  const actor=engine.actors[active]
+  if(pet&&(actor.config.workRole||null)!==jobFor(game.shift,active))update(active)
+  if(!host&&preview?.item.work&&preview.live&&!jobFor(game.shift,active))stopPreview()
+},500)
 new ResizeObserver(draw).observe(canvas)
 async function boot(){
   try{

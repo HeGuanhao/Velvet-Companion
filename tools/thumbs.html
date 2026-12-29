@@ -10,7 +10,12 @@ import {finishEdges} from '/src/edging.js'
 import {faces} from '/src/faces.js'
 import {showPortrait} from '/src/portrait.js'
 import {brows,beards} from '/src/vanity.js'
-import {verifyThumbnails} from '/tools/thumbnail-keys.js'
+import {accessorySlots} from '/src/accessories.js'
+import {products} from '/src/game.js'
+import {productLook} from '/src/product-look.js'
+import {uniform} from '/src/work.js'
+import {jewel} from '/src/goldsmith.js'
+import {verifyThumbnails,sets} from '/tools/thumbnail-keys.js'
 const canvas=document.querySelector('canvas')
 const {actors,renderer,scene,camera}=await studio(canvas)
 renderer.setPixelRatio(1)
@@ -135,7 +140,7 @@ for(const [i,a] of actors.entries()){
       }
       const m=slot===2?a.footwear:a.root.getObjectByName('clothes-'+key)
       const prior=a.root.children.filter(c=>c.visible)
-      const layers=new Set(slot===0?[m,a.edging]:slot===1?[m,a.welts,a.pleats,a.hemFacing]:[m])
+      const layers=new Set(slot===0?[m,a.edging,a.tails?.mesh]:slot===1?[m,a.welts,a.pleats,a.hemFacing]:[m])
       for(const c of prior)c.visible=layers.has(c)
       a.jewelry.lobes.visible=a.jewelry.pendant.visible=false
       a.root.rotation.y=slot===2?.75:-.19
@@ -160,6 +165,43 @@ for(const [i,a] of actors.entries()){
       camera.rotation.set(0,0,0)
     }
   }
+  for(const key of sets){
+    const product=products.find(p=>p.id===key)
+    const c=product?productLook(presets[i],product):uniform(presets[i],key)
+    await a.dress(c)
+    a.root.rotation.y=-.2
+    a.pose(key==='coffee'?1.2:key==='show'?6.42:0)
+    const center=new T.Vector3(0,a.rest.Hips.point.y+.061,.09)
+    camera.fov=18
+    camera.position.copy(center)
+    camera.position.z+=4.24
+    camera.lookAt(center)
+    camera.updateProjectionMatrix()
+    renderer.render(scene,camera)
+    results['set-'+i+'-'+key]=canvas.toDataURL('image/webp',.937).split(',')[1]
+    camera.rotation.set(0,0,0)
+  }
+}
+actors.forEach(a=>{a.root.visible=false})
+for(const {items} of accessorySlots)for(const [key] of items){
+  const obj=jewel(actors[0].atelier.get('jewels'),key)
+  obj.scale.setScalar(.001)
+  obj.rotation.set(...(key==='classic'?[.44,-.53,-.29]:key==='surf'?[.21,.44,.06]:[.134,-.55,0]))
+  obj.position.y=1.
+  scene.add(obj)
+  obj.updateMatrixWorld()
+  const box=new T.Box3().setFromObject(obj,true)
+  const size=box.getSize(new T.Vector3())
+  const center=box.getCenter(new T.Vector3())
+  camera.fov=13
+  camera.position.copy(center)
+  camera.position.z+=Math.max(size.x,size.y*1.21)*5.37
+  camera.lookAt(center)
+  camera.updateProjectionMatrix()
+  renderer.render(scene,camera)
+  results[key]=canvas.toDataURL('image/webp',.971).split(',')[1]
+  obj.removeFromParent()
+  obj.geometry.dispose()
 }
 verifyThumbnails(results)
 window.done=Object.keys(results).length

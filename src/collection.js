@@ -1,3 +1,4 @@
+import {coastFinish} from './coastFinish.js'
 import {seoulFinish} from './seoulFinish.js'
 
 // Decorative construction lines are tied to bind-space coordinates.
@@ -32,7 +33,10 @@ const baseball=`
   float armhole=ax+.042*(1.46-y)+.095*abs(z-.02)-.190;
   float colorBlock=smoothstep(-.0016,.0016,armhole)*smoothstep(1.171,1.25,y)+
     arm*(1.-smoothstep(1.171,1.25,y));
-  c=mix(c,dye_sleeves*.75,colorBlock);
+  // Smooth the contrast sleeve like cowhide, but leave the body in melton.
+  float hide=colorBlock*(.971+.029*spun.a);
+  c=mix(c,dye_sleeves*(.812+.071*lintLevel),hide);
+  glossy=.124*hide;
   float wrist=1.-smoothstep(.044,.047,rimGap.y);
   float base=(1.-smoothstep(.981,.984,y))*(1.-arm);
   float neck=1.-smoothstep(.018,.022,rimGap.x);
@@ -40,13 +44,21 @@ const baseball=`
   float d=mix(.984-y,rimGap.y,wrist);
   d=mix(d,rimGap.x*2.,neck);
   float rails=ridgeAt(d-.012,.0037)+ridgeAt(d-.024,.0028);
-  c=mix(c,mix(dye_trim,dye_sleeves,rails),band);
+  float ribPhase=mix(x*157.,atan(sleeveCoord.y,sleeveCoord.z)*11.46,wrist);
+  float ribWidth=fineLine(ribPhase,.198);
+  c=mix(c,mix(dye_trim,dye_sleeves,rails)*(.997-.162*ribWidth),band);
+  clothHeight+=band*.00051*(1.-ribWidth);
+  glossy*=1.-band;
   float seam=ridgeAt(armhole,.0023)*smoothstep(1.20,1.26,y);
   float channel=abs(armhole)-.0061;
   float stitch=rowOfStitching(channel,(y+.54*z)*160.,.00085)*smoothstep(1.20,1.26,y);
   c=mix(c,dye_accent*.72,seam*.7);
   c=mix(c,mix(dye_sleeves,dye_trim,colorBlock),stitch*.48);
-  clothHeight+=.0031*seam+.00063*stitch-.00074*ridgeAt(channel,.0011);
+  // Stop both furrows above the underarm with the piping itself.
+  float needle=ridgeAt(channel,.0013)*smoothstep(1.20,1.26,y);
+  clothHeight+=.00272*seam+.00077*stitch-.00071*needle;
+  c*=1.-.18*needle;
+  protectedArea=.53*hide*(1.-max(band,seam));
   float placket=(1.-smoothstep(.014,.016,ax))*front;
   c=mix(c,dye_trim,placket);
   // The snaps and slant pockets are cut and sewn onto the shell in
@@ -60,7 +72,9 @@ const baseball=`
   float cordon=1.-smoothstep(.006,.008,abs(chevron));
   c=mix(c,dye_accent,area*cordon);
   c=mix(c,dye_sleeves,area*ridgeAt(chevron,.0048));
-  piping+=area*cordon;
+  float satin=fineLine((emblem.x*sign(emblem.x)+.47*emblem.y)*381.,.231);
+  c*=1.-.181*satin*area*cordon;
+  piping+=area*cordon*(.92+.16*satin);
 `
 
 const racing=male=>`
@@ -92,8 +106,18 @@ const racing=male=>`
   c=mix(c,dye_panel*.76,max(accent,max(stripe,sidePanel)));
   c=mix(c,dye_accent,clamp(stripe2+cap+border,0.,1.));
   c=mix(c,dye_trim,shield);
+  float knitPhase=mix(atan(x,z-.016)*29.9211,atan(radial.x,radial.y)*10.3451,cuff);
+  float ribbing=fineLine(knitPhase,.166)*shield;
+  float channel=ridgeAt(rimGap.y-.044,.0019)+ridgeAt(rimGap.x-.025,.0018);
+  c*=1.+.057*shield-.207*ribbing-.117*channel;
+  clothHeight+=.00026*ribbing-.00043*channel;
   float stitch=rowOfStitching(seamDist-.004,sleeveCoord.x*172.,.00078)*arm*(1.-shield);
-  c*=1.-.22*stitch;
+  float reflective=ridgeAt(seamDist+.0046,.00161)*arm*(1.-shield);
+  float tape=ridgeAt(abs(yoke)-.028,.0011)*(1.-arm);
+  float twin=rowOfStitching(seamDist-.0072,sleeveCoord.x*172.+.5,.00065)*arm*(1.-shield);
+  c*=1.-.22*stitch-.117*twin-.104*tape;
+  glossy=.149*reflective+.084*tape;
+  clothHeight+=.00031*twin-.00037*tape;
   clothHeight+=.00052*stitch+.00112*stripe2-.00074*ridgeAt(seamDist,.00154)*arm;
   welt=border+cap*.27+.23*stripe2;
   piping=shield+stripe*.27;
@@ -125,9 +149,16 @@ const cardi=`
   float lapel=1.-smoothstep(.023,.026,abs(roll-.012));
   float edge=mix(1.-smoothstep(.017,.02,ax),lapel,smoothstep(1.243,1.270,y))*front;
   float band=(1.-smoothstep(.99,.998,y))*(1.-arm);
-  c=mix(c,dye_trim*(1.+.11*cable*cuff),max(cuff,max(edge,band)));
+  float cols=mix(x*118.,phase/6.2831853,step(.5,arm));
+  float rib=fineLine(cols,.144);
+  float inner=fineLine(cols+.182,.089);
+  c*=.922+.135*rib-.088*inner;
+  clothHeight+=.000226*(rib-.69*inner)*(1.-smoothstep(.12,.39,fwidth(cols)));
+  float foldIn=ridgeAt(y-.992,.0015)*(1.-arm);
+  c*=1.-foldIn*.24;
+  c=mix(c,dye_trim*(.972+.11*cable*cuff+.131*rib*band),max(cuff,max(edge,band)));
   c=mix(c,dye_shirt*.701,shirt);
-  c=mix(c,dye_shirt*(.726+.035*cable),wrist);
+  c=mix(c,dye_shirt*(.729+.043*cable+.061*rib),wrist);
   c*=1.-.15*selvedge-.048*lineIn;
   clothHeight+=.00084*wrist-.00065*selvedge+.00022*lineIn+.00136*cuff;
   float seam=ridgeAt(roll-.024,.0025)*front;
@@ -146,10 +177,17 @@ const boucle=`
   c=mix(c,dye_trim,.49*front*body);
   c=mix(c,dye_trim,max(trim*front,pipingY));
   vec2 lattice=uvCloth*vec2(71.,96.);
-  float tweed=threadLine(lattice.x,.144)+threadLine(lattice.y,.164);
-  float thread=threadLine(lattice.x*.49+lattice.y*.1,.041);
-  c*=.79+.31*tweed+.24*thread;
-  c+=.022*thread;
+  // A two-tone bouclé with a loose, irregular pick. Keep the brighter
+  // yarn within the checks instead of drawing an even square grid.
+  vec2 laid=lattice+.036*(woven.gb-.5);
+  float tweed=fineLine(laid.x,.105)+fineLine(laid.y,.166);
+  float thread=fineLine(laid.x*.5,.043)*(.76+.48*spun.r);
+  float trimEdge=max(trim*front,pipingY);
+  float twist=fineLine(y*188.+x*71.,.29);
+  c*=.829+.248*tweed+.205*thread;
+  c+=.021*thread;
+  c*=1.+trimEdge*.143*(twist-.58);
+  clothHeight+=.00036*trimEdge*twist+.00024*tweed;
   vec2 pkt=vec2(ax-.095,y-1.171);
   float flap=(1.-smoothstep(.040,.044,abs(pkt.x)))*(1.-smoothstep(.007,.009,abs(pkt.y)))*front;
   float buttonGap=mod(y-1.048+.031,.062)-.031;
@@ -175,8 +213,12 @@ const sailor=`
   float base=(1.-smoothstep(1.193,1.195,y))*(1.-smoothstep(.34,.41,sleeveCoord.w));
   float band=max(1.-smoothstep(.023,.025,rimGap.y),base);
   c=mix(c,dye_trim,clamp(stripe,0.,1.));
-  c=mix(c,dye_trim*.72,band);
-  piping=band;
+  float pocketEdge=mix(drop-.192,rimGap.y-.036,smoothstep(.34,.41,sleeveCoord.w));
+  float bindingStitch=fineLine(warpLine.x*8.,.275)*ridgeAt(abs(pocketEdge)-.005,.001);
+  float ribs=fineLine(warpLine.x*6.,.25);
+  c=mix(c,dye_trim*(.77-.091*ribs),band);
+  c=mix(c,dye_trim,.34*bindingStitch);
+  piping=band*(.68+.12*ribs)+.29*stripe+.14*bindingStitch;
 `
 
 const cargo=`
@@ -199,12 +241,16 @@ const runner=`
 `
 export const panelFinish=Object.fromEntries(Object.entries({
   ...seoulFinish,
+  ...coastFinish,
   varsity:baseball,apex:racing(true),circuit:racing(false),cardigan:cardi,
   boucle,marina:sailor,cargo,runner,
   resort:`
     // Linen with grouped warp ends, a piping cord and a two-needle hem.
-    float warp=threadLine(uvCloth.x*136.,.065);
-    float fleck=threadLine(uvCloth.y*89.,.087)*smoothstep(.55,.70,spun.r);
+    float warp=fineLine(warpLine.x*4.,.082);
+    float fleck=fineLine(warpLine.y*6.,.105)*smoothstep(.55,.70,spun.r);
+    float slub=(woven.a-.5)*(.48+warp)+.19*fleck;
+    c*=.97+.27*slub;
+    clothHeight+=.00029*slub;
     float tip=ridgeAt(rimGap.y-.028,.0027)+ridgeAt(rimGap.y-.035,.0014);
     float band=1.-smoothstep(.968,.972,y);
     float stay=front*ridgeAt(ax-.017,.0015);
@@ -212,7 +258,9 @@ export const panelFinish=Object.fromEntries(Object.entries({
     c=mix(c,dye_trim,.13*band+.42*stay);
     float tuck=ridgeAt(y-.972,.0022);
     float hem=rowOfStitching(y-.966,x*170.,.00087);
-    piping=tip+.38*stay+.096*warp;
+    float shirtStay=(1.-arm)*front*ridgeAt(ax-.026,.00093);
+    c*=1.-.092*shirtStay;
+    piping=tip+.38*stay+.072*warp+.118*shirtStay;
     welt=tuck+hem*.71;
   `,
   polo:`
@@ -221,7 +269,15 @@ export const panelFinish=Object.fromEntries(Object.entries({
     float seam=ax-.157-.173*(y-1.291);
     float piping1=ridgeAt(seam,.002)*shoulder;
     float cuffLine=ridgeAt(rimGap.y-.025,.0031)+ridgeAt(rimGap.y-.033,.0018);
-    c=mix(c*.87,dye_accent,clamp(cuffLine+.72*piping1,0.,1.));
+    // Classically staggered piqué cells. The trough is fully opaque.
+    vec2 pick=warpLine*vec2(6.,7.);
+    float f=.5-.5*cos(pick.y*6.283185)*cos(pick.x*6.283185+cos(pick.y*3.14159));
+    float resolve=1.-smoothstep(.195,.48,max(fwidth(pick.x),fwidth(pick.y)));
+    float cell=(f-.5)*resolve;
+    float line=ridgeAt(seam-.0042,.00097)*shoulder;
+    c=mix(c*(.875+.159*cell),dye_accent,clamp(cuffLine+.72*piping1,0.,1.));
+    c*=1.-.131*line;
+    clothHeight+=.000205*cell-.00035*line;
     piping=piping1+.6*cuffLine;
     welt=ridgeAt(y-1.112,.0018)*(1.-arm)*.26;
   `,
@@ -231,14 +287,21 @@ export const panelFinish=Object.fromEntries(Object.entries({
     float axis=ax-.047-1.06*down-.029*smoothstep(.026,.097,z);
     float insert=smoothstep(-.003,.003,axis);
     float seam=ridgeAt(axis+.006,.0025)*(1.-arm);
-    float ribbon=frameCloth.z+.19*frameCloth.y-.016+.016*sin(12.*frameCloth.x);
-    float centre=1.-smoothstep(.021,.023,abs(ribbon));
-    float bias=ridgeAt(abs(ribbon)-.028,.0018);
+    // A continuous strip on the outside of each sleeve. Do not
+    // project two separate ribbons through both sides of the arm.
+    float radius=max(length(sleeveCoord.yz),.004);
+    float ribbon=(dot(sleeveCoord.yz,vec2(.930,.367))-.839*radius)*1.84;
+    float width=clamp(.53*fwidth(ribbon),.00057,.0034);
+    float centre=smoothstep(-width,width,ribbon);
+    float bias=ridgeAt(ribbon+.0057,.00197);
+    float edgeTack=rowOfStitching(ribbon-.0032,sleeveCoord.x*172.,.00078);
     float loose=1.-smoothstep(.042,.044,rimGap.y);
     float colorPanel=mix(insert,centre,arm);
     c=mix(c,dye_panel,colorPanel*.87);
     c=mix(c,dye_accent,max(seam,bias*arm));
-    float ridge=threadLine(atan(frameCloth.y,frameCloth.z)*15.,.18);
+    float ridge=fineLine(atan(sleeveCoord.y,sleeveCoord.z+1.e-6)*11.141,.18);
+    c*=1.-arm*(.202*edgeTack+.137*ridgeAt(ribbon,.00164));
+    clothHeight+=arm*(.00047*edgeTack-.00062*ridgeAt(ribbon,.00158));
     c=mix(c,dye_trim*(.9-.19*ridge),loose);
     float tip=ridgeAt(rimGap.y-.028,.0023)+ridgeAt(rimGap.y-.035,.0017);
     c=mix(c,dye_accent,tip*.86);

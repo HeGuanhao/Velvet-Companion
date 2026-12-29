@@ -5,7 +5,7 @@ import {currentColors} from './dyes.js'
 // waistband can sit well below the new hem. Fit a soft, turned-in band
 // inside the two pieces. Use the wearer's actual trouser section so the
 // facing follows both narrow and relaxed cuts without moving the pockets.
-export function seatFacing(a,seated){
+export function seatFacing(a,seated,section){
   if(a.waistFacing){
     a.waistFacing.visible=seated
     return
@@ -13,6 +13,10 @@ export function seatFacing(a,seated){
   if(!seated||!a.male||!a.fabric[0].rows.length)return
   const {mesh,g,p}=a.fabric[1]
   const hip=a.rest.Hips.point.y,centre=.023
+  // A long singlet has an exposed waist on the underlying cropped
+  // pattern. Grade its inner waistband over the abdomen, independently
+  // of the hip width. Measure only once, after all body sliders.
+  const waist=section?.(a,hip+.217)
   const count=64,step=Math.PI*2/count
   const ring=new Float32Array(count)
   for(const i of g.index.array){
@@ -41,11 +45,19 @@ export function seatFacing(a,seated){
     // Only the jacket fronts lift. Keep the back of the facing inside
     // the waistband even when the spine bends away from the pelvis.
     const front=smoothstep(cos,-.17,.66)
-    const rise=lerp(.34,1,front)
+    const cover=waist?smoothstep(cos,-.39,-.08):0
+    // Follow the higher side of the opening above the bent knee.
+    const sideRise=cover*(.67+.22*smoothstep(sin,.12,.74))
+    const rise=lerp(.34,1,Math.max(front,sideRise))
     const scale=lerp(.858,.756,smoothstep(h,.01,.186))
-    const radius=lerp(Math.min(.061,(w?r/w:.118)*.50),(w?r/w:.118)*scale,front)
+    let radius=lerp(Math.min(.061,(w?r/w:.118)*.50),(w?r/w:.118)*scale,front)
       -.011*(1-smoothstep(h,-.08,.01))-(tuck?.0013:0)
     const depth=h*rise+.005*sin*smoothstep(h,0,.11)
+    if(waist){
+      const skin=waist(sin,hip+depth,.024+cos)
+      const wrap=cover*smoothstep(h,-.039,.008)*(1-smoothstep(h,.142,.201))
+      radius=lerp(radius,Math.max(radius,skin+.006),wrap)
+    }
     xyz.push(sin*radius,hip+depth,centre+cos*radius)
     ids.push(pelvis,spine,0,0);weights.push(1-bend,bend,0,0)
     const shade=(tuck?.447:.63)*(1-.22*bend)

@@ -1,6 +1,8 @@
 import {Coins,createElement,LockKeyhole,Check,ShoppingBag} from 'lucide'
 import {file} from './assets.js'
-import {filterItems,owns,findPiece,pending,totalPrice} from './wardrobe.js'
+import {stockPage,allTab,sectionTitles as titles,changeFilter} from './pages.js'
+import {accessorySlots} from './accessories.js'
+import {owns,findPiece,pending,totalPrice} from './wardrobe.js'
 import {selectGarment} from './dyes.js'
 import {game} from './profile.js'
 import {garments} from './garments.js'
@@ -9,11 +11,30 @@ const icon=g=>createElement(g).outerHTML
 const coins=icon(Coins)
 const filters=[{},{}]
 export function filterBy(gender,tab,tag){
-  const f=filters[gender][tab]??={}
-  if(tag==='owned')f.owned=!f.owned
-  else f.tag=tag
+  filters[gender][tab]=changeFilter(filters[gender][tab]||{},tag)
 }
-const titles=['','发型','上衣','下装','鞋履']
+export function turnPage(gender,tab,page){
+  const state=filters[gender][tab]??={}
+  state.page=stockPage(game,gender,tab,{...state,page}).page
+}
+function pager(page,pages,btn,chosen){
+  if(pages<2)return ''
+  const middle=Array.from({length:pages},(_,i)=>btn('page:'+i,i+1,'第 '+(i+1)+' 页',
+    chosen(i===page)+(i===page?' aria-current="page"':''))).join('')
+  return '<div class="page-bar" role="group" aria-label="衣橱翻页">'+
+    btn('page:'+(page-1),'上一页','上一页',!page?'disabled':'')+middle+
+    btn('page:'+(page+1),'下一页','下一页',page+1===pages?'disabled':'')+'</div>'
+}
+export function wearPanel(c,btn,chosen){
+  return accessorySlots.map(({id,name,items})=>{
+    const worn=c[id]
+    return '<section class="adornments"><h2>'+name+
+      (worn?btn('accessory:'+id+':none','摘下','摘下'+name):'<small>未佩戴</small>')+'</h2>'+
+      items.map(([key,title,material])=>btn('accessory:'+id+':'+key,
+        '<img src="'+file('thumbs/'+key+'.webp')+'" alt=""><span><b>'+title+'</b><small>'+material+'</small></span>'+
+        '<em>'+(worn===key?icon(Check)+'已佩戴':'试戴')+'</em>',title,chosen(worn===key))).join('')+'</section>'
+  }).join('')
+}
 function pairing(c,btn){
   const pair=garments[c.clothes[0]]?.match
   if(!pair)return ''
@@ -28,26 +49,27 @@ function pairing(c,btn){
 export function closet(c,tab,{btn,chosen,tick}){
   const gender=c.gender
   const f=filters[gender][tab]||{}
-  const {items,tags,matches,selected}=filterItems(game,gender,tab,f.tag,f.owned)
-  const ref=tab===1?c.hair:c.clothes[tab-2]
+  const {shown,tags,count,total,page,pages,selected}=stockPage(game,gender,tab,f)
   const filtersBar=tags.length?'<div class="filters" role="group" aria-label="'+titles[tab]+'筛选">'+
-    ['',...tags].map(t=>btn('filter:'+t,t||'全部','',chosen(selected===t))).join('')+'</div>':''
-  const cards=matches.map(q=>{
-    const {index,key,label,price}=q,unlocked=owns(game,q)
-    const src=file('thumbs/'+(tab===1?'hair-'+gender+'-':'')+key+'.webp')
+    ['',...tags].map(t=>btn('filter:'+t,t||'全部','',chosen(selected===t&&!!(t||!f.owned)))).join('')+'</div>':''
+  const cards=shown.map(q=>{
+    const {index,key,label,price,category,product,work}=q,unlocked=owns(game,q)
+    const src=file('thumbs/'+(product||work?'set-'+gender+'-':tab===1?'hair-'+gender+'-':'')+key+'.webp')
     const art='<img alt="" src="'+src+'">'
-    const cost=unlocked?(price?icon(Check)+'已拥有':'基础款'):coins+price
-    return btn('item:'+index,art+'<span>'+label+'</span>'+
-      (tags.length?'<small class="'+(unlocked?'mine':'cost')+'">'+cost+'</small>':'')+(key===ref?tick:''),
-      label+(unlocked?'':'，试穿，解锁需 '+price+' 金币'),chosen(key===ref)+' data-key="'+key+'"')
+    const cost=work?'工作预览':unlocked?(price?icon(Check)+'已拥有':'基础款'):coins+price
+    const current=work||product?false:key===(tab===1?c.hair:c.clothes[q.tab-2])
+    const action=work?'uniform:'+work:product?'preview:'+product:tab===allTab?'piece:'+q.tab+':'+index:'item:'+index
+    return btn(action,art+(category?'<b class="card-tag">'+category+'</b>':'')+'<span>'+label+'</span>'+
+      (tags.length?'<small class="'+(unlocked?'mine':'cost')+'">'+cost+'</small>':'')+(current?tick:''),
+      label+(work?'，工作服预览':unlocked?'':'，试穿，解锁需 '+price+' 金币'),chosen(current)+' data-key="'+key+'"')
   }).join('')
-  const count=matches.length+'/'+items.length
-  const compact=tab===2&&matches.length===4&&matches.every(q=>q.label.length<=6)
-  return '<div class="stock"><h2>'+titles[tab]+' <small>'+count+'</small></h2>'+
+  const compact=tab===2&&shown.length===4&&shown.every(q=>q.label.length<=6)
+  return '<div class="stock"><h2>'+titles[tab]+' <small>'+total+'/'+count+'</small></h2>'+
     (tags.length?btn('filter:owned','<i>'+icon(Check)+'</i>已拥有','仅显示已拥有的款式',chosen(f.owned))+
     btn('daily',coins+game.coins,'查看金币和任务'):'')+'</div>'+filtersBar+
+    pager(page,pages,btn,chosen)+
     (cards?'<div class="items pieces'+(compact?' compact':'')+'">'+cards+'</div>':
-      '<div class="empty">这个分类还没有收藏的款式'+btn('filter:owned','查看可试穿款式')+'</div>')+(tab===2?pairing(c,btn):'')
+      '<div class="empty">还没有符合条件的款式'+btn('filter:','查看全部款式')+'</div>')+(tab===2?pairing(c,btn):'')
 }
 export function trialBar(c,btn){
   const list=pending(game,c)

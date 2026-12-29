@@ -64,13 +64,18 @@ export function poseHand(a,side,axis,palm,form='wave',flex=0){
     const original=j===3?direction(a,digit+2,joint):direction(a,joint,digit+(j+1))
     rotate(a,joint,new Quaternion().setFromUnitVectors(original.applyQuaternion(rotation),dir.normalize()).multiply(rotation))
   }
-  const tip=form==='tip',offer=form==='offer'
+  const adjust=form==='adjust'
+  const tip=form==='tip'||adjust,offer=form==='offer'
   const wave=form==='wave'||tip||offer,peace=form==='peace'
   for(const [i,finger] of fingers.entries()){
-    const closed=!wave&&(i>=2||(!peace&&i===1))
-    const bend=closed?[1.16+i*.049,2.41+i*.038,2.94+i*.04]:
+    const closed=form==='grip'||(!wave&&(i>=2||(!peace&&i===1)))
+    // Touch the hinge with the index pad. Curl the other three fingers
+    // behind it so they clear the lens and the cheek.
+    const bend=adjust?[[.055,.231,.405],[.24,.79,1.18],[.33,1.01,1.48],[.4,1.15,1.61]][i]:
+      form==='grip'?[.412+.025*i,1.645+.022*i,2.76+.024*i]:closed?[1.16+i*.049,2.41+i*.038,2.94+i*.04]:
+      offer?[.018+.022*i,.071+.049*i,.156+.061*i]:
       wave?[.045+.018*i,.133+.028*i,.225+.042*i]:
-      peace?[.018,.104,.19]:[.094,.22,.31]
+      peace?[.018+.012*i,.067+.027*i,.126+.057*i]:[.094,.22,.31]
     const spread=closed?(1.85-i)*.031:tip?[.032,.007,-.013,-.032][i]:
       offer?[.107,.025,-.032,-.097][i]:wave?[.14,.032,-.052,-.173][i]:peace?[.216,-.231][i]:.35
     for(let k=0;k<3;k++){
@@ -85,14 +90,16 @@ export function poseHand(a,side,axis,palm,form='wave',flex=0){
       set(finger,k+1,dir)
     }
   }
-  const thumb=tip?[[.87,.39,.23],[.91,.29,.28],[.92,.27,.34]]:wave?[[.62,.78,.07],[.74,.64,.09],[.8,.56,.15]]:
+  const thumb=form==='grip'?[[.85,.26,.40],[.87,-.09,.61],[.85,-.25,.46]]:tip?[[.87,.39,.23],[.91,.29,.28],[.92,.27,.34]]:
+    offer?[[.71,.65,.14],[.81,.46,.18],[.86,.43,.23]]:wave?[[.62,.78,.07],[.74,.64,.09],[.8,.56,.15]]:
     peace?[[.51,-.05,.86],[.37,-.8,.39],[.19,-.98,-.06]]:
     [[.91,.23,.22],[.96,-.03,.09],[.96,-.29,.07]]
   thumb.forEach(([up,out,front],k)=>set('Thumb',k+1,
     axis.clone().multiplyScalar(up).addScaledVector(across,out).addScaledVector(n,-front)))
 }
 
-const sideFor=kind=>kind==='floor'||(kind.startsWith('chest/')&&kind!=='chest/sit')?'Right':'Left'
+const waistTouch=kind=>kind==='waist'||kind.startsWith('belt/')
+const sideFor=kind=>kind==='floor'||kind.startsWith('belt/')||(kind.startsWith('chest/')&&kind!=='chest/sit')?'Right':'Left'
 
 // Use the actual outer shell. Broad bind-space windows reject sleeves,
 // the other arm and any portion of hair hanging in front of the body.
@@ -117,33 +124,40 @@ function target(a,kind){
     return {goal:p,n:v(0,1,0),axis:v(-.71,-.145,-.70).normalize(),
       pole:v(-1,.06,-1),gap:p=>p.y-base}
   }
-  const waist=kind==='waist',spec=lowerCut(a.config)
-  const n=waist?v(.80,0,.60):v(0,1,0)
-  const anchor=waist?v(.119,h+.100,.10):point(a,'LeftLeg')
+  const waist=waistTouch(kind),spec=lowerCut(a.config)
+  const side=sideFor(kind)==='Right'?-1:1
+  const n=waist?v(side*.80,0,.60):v(0,1,0)
+  const anchor=waist?v(side*.119,h+.100,.10):point(a,'LeftLeg')
   if(!waist)anchor.add(spec.paired?v(-.032,.080,-.117):v(.004,.07,-.008))
   const map=new Surface(anchor,n)
   if(waist){
-    const band=p=>p.x>-.06&&p.x<.29&&p.y>h-.15&&p.y<h+.29
+    const band=p=>p.x*side>-.06&&p.x*side<.29&&p.y>h-.15&&p.y<h+.29
     map.add(body,band).add(lower.mesh,band)
+    if(a.tails){
+      // The unbound lower panels, hardware and belt are posed in
+      // avatar space. Sample them too before placing a hand on the hip.
+      a.tails.drape(false)
+      map.add(a.tails.mesh,band,false)
+    }
     for(const detail of [...wornUpper(a),a.welts,a.pleats])if(detail?.geometry.index)map.add(detail,band)
   }else{
     const leg=p=>p.y>h-.64&&p.y<h-.115&&Math.abs(p.x)<.265
     if(spec.closed)map.add(a.seatSkirt,p=>p.z>.034)
     else map.add(body,leg).add(lower.mesh,leg)
   }
-  const axis=waist?v(-.47,-.42,.76):spec.paired?v(-.73,spec.closed?.07:-.10,.67):v(-.64,-.065,.77)
+  const axis=waist?v(-side*.47,-.42,.76):spec.paired?v(-.73,spec.closed?.07:-.10,.67):v(-.64,-.065,.77)
   axis.normalize()
   const palm=map.place(anchor.clone(),a.male?.021:.018)
   // Lay the base of the palm, not the fingertips, against the garment.
   const goal=palm.addScaledVector(axis,a.male?-.075:-.062)
-  return {goal,n,axis,pole:waist?v(1,0,-.29):v(1,-.20,-.20),gap:p=>map.gap(p)}
+  return {goal,n,axis,pole:waist?v(side,0,-.29):v(1,-.20,-.20),gap:p=>map.gap(p)}
 }
 
 // Relax four separate fingers around the tangent of the contact patch.
 // The thumb has an opposing saddle joint and never follows this fan.
 function curl(a,key,kind,axis,n,across){
   const {rotation}=a.contactCache.get(kind)
-  const waist=kind==='waist',brace=kind==='floor',chest=kind.startsWith('chest/')
+  const waist=waistTouch(kind),brace=kind==='floor',chest=kind.startsWith('chest/')
   const fingers=['Index','Middle','Ring','Pinky']
   for(const [index,f] of fingers.entries()){
     const digit=key+f
@@ -224,11 +238,14 @@ export function clearHands(a,pose){
     for(let pass=0;pass<3;pass++){
       joint.updateWorldMatrix(true,true)
       const gap=fingerGap(a,name)
-      if(gap>=.003)break
+      // A hard skip at 3 mm used to jump straight to 6 mm of clearance.
+      // Ease the last 4 mm of correction for a resting, breathing hand.
+      if(gap>=.007)break
       const wrist=point(a,name+'Hand')
       const length=pivot.y-wrist.y+.062
       if(length<.21)break
-      const turn=clamp((.006-gap)/length,0,.109)
+      const lift=gap<.003?.005-gap:(.007-gap)**2/.008
+      const turn=clamp(lift/length,0,.109)
       const target=point(a,lower).sub(pivot).applyAxisAngle(v(0,0,s),turn)
       aim(a,arm,lower,target)
     }
@@ -380,7 +397,7 @@ export function touch(a,kind){
     return
   }
   curl(a,key,kind,axis,n,data.across)
-  if(kind==='waist')seatPalm(a,kind,key,place)
+  if(waistTouch(kind))seatPalm(a,kind,key,place)
   for(let i=0;i<5;i++){
     const {min,palm}=clearance(a,kind)
     if(!Number.isFinite(min))break
@@ -397,7 +414,7 @@ export function touch(a,kind){
     goal.addScaledVector(n,clamp(.001-gap,-.035,.035))
     place()
   }
-  if(kind==='waist'||kind==='lap')settleFingers(a,kind,key)
+  if(waistTouch(kind)||kind==='lap')settleFingers(a,kind,key)
   data.joints=Object.entries(a.bones).filter(([name])=>name.startsWith(key)&&name!==key)
     .map(([,b])=>[b,b.quaternion.clone()])
 }

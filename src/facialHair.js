@@ -24,9 +24,13 @@ export const whiskerShader=String.raw`
   // A slight cool cast where follicles show through the skin. Leave the
   // upper cheek and oral margin soft even at maximum stubble density.
   float jawShade=smoothstep(1827.,1921.,y+.21*x);
-  float shade=kind<1.5?.347+.312*jawShade+.074*beds.b:kind>3.5?.822:.756+.056*jawShade;
+  // A short shadow is denser along the jaw, blending out on the cheek
+  // and next to the philtrum. Individual hairs take over in close-up.
+  float shave=1.-.17*nearLevel*(1.-.35*jawShade);
+  float shade=kind<1.5?(.267+.381*jawShade+.054*beds.b)*shave:kind>3.5?.822:.756+.056*jawShade;
   float fuzz=clamp(.834+dots*detail*.361+.28*pigment(px*.239),0.,1.24);
-  float cover=clamp(stubble*bed*shade*fuzz,0.,.945)*(1.-lipstick);
+  float jawBed=kind<1.5?mix(bed,bed*bed,.23):bed;
+  float cover=clamp(stubble*jawBed*shade*fuzz,0.,.945)*(1.-lipstick);
   vec3 follicle=whiskerInk.rgb*vec3(.79,.81,.88)*(.74+natural);
   col=mix(col,follicle,cover);
 `

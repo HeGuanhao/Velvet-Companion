@@ -23,7 +23,7 @@ STYLES=[
     (1691,1681,1692,.71,17.1,20,94,455),
     (1689,1678,1694,.64, 8.7,24,91,275),
     (1691,1679,1689,.72,13.2,27,79,313),
-    (1692.2,1681.5,1694.1,.659,17.9,20.4,94,641)
+    (1691.4,1680.4,1694.3,.68,16.9,20.1,95.7,641)
 ]
 def flow(index,side):
     rng=np.random.default_rng(1700+index*23+side)
@@ -79,9 +79,14 @@ def flow(index,side):
             # A soft envelope preserves individual tips without a bright
             # gap before the arch or a hook on the inner edge.
             root=np.clip((.22-f)/.25,0.,1.)
-            y+=root*(2.86*t**1.26-.48)
+            y+=root*(1.58*t**1.26-.34)
             y+=.84*np.exp(-((f-.68)/.146)**2)
-            x+=root*(2.32*t+.53*np.sin(np.pi*t))
+            # Keep individual roots upright. A handful of slightly higher
+            # fibres at the leading edge break up the solid outline.
+            feather=root*(.5+.5*np.sin(1.65*i+side))
+            x+=root*(1.49*t+.47*np.sin(np.pi*t))-feather*t*1.88
+            y-=feather*(.72+1.52*t)
+            y-=np.sin(2.61*i)*np.sin(t*np.pi/2)*.61*(1.-f)
             if index==11:
                 # Keep the arch hairs within a gently narrowing envelope.
                 # This retains gaps at the roots but avoids a double tail.
@@ -90,8 +95,8 @@ def flow(index,side):
                 mix=.24*np.clip((f-.18)/.29,0,1)
                 y=y*(1.-mix)+envelope*mix
         paths.append(np.column_stack([x,y]))
-        radius=rng.uniform(.221,.483) if combed else rng.uniform(.251,.544)
-        sizes.append(radius*(1.-.231*tuft)*(1.-.34*np.clip((u-.77)/.19,0,1)))
+        radius=rng.uniform(.193,.424) if combed else rng.uniform(.251,.544)
+        sizes.append(radius*(1.-.26*tuft)*(1.-.42*np.clip((u-.74)/.22,0,1)))
     return np.array(paths),np.array(sizes)
 
 def skin(person):

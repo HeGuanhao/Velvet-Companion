@@ -67,6 +67,14 @@ const swatchGLSL=`
     float a=max(.0002,fwidth(z)*.55);
     return 1.-smoothstep(max(0.,width-a),width+a,d);
   }
+  // Integrated narrow line with a stable mean at distances smaller than
+  // one pattern repeat per pixel. Safe on pinstripes and bias binding.
+  float fineLine(float phase,float halfWidth){
+    float reach=max(.0002,.5*fwidth(phase));
+    float d=abs(fract(phase+.5)-.5);
+    float area=max(0.,min(halfWidth,d+reach)-max(-halfWidth,d-reach));
+    return mix(area/(2.*reach),halfWidth*2.,smoothstep(.17,.49,reach));
+  }
   float rowOfStitching(float x,float y,float size){
     float w=max(fwidth(x)*.65,.0002);
     return (1.-smoothstep(max(0.,size-w),size+w,abs(x)))*threadLine(y,.31);
@@ -153,15 +161,37 @@ const placket=`
 `
 // Use the UV islands to keep the shirt, collar, metalwork and trim
 // independent from the main dye. Keep fine piping antialiased in pet mode.
+// Bind the shoulder tape to the fitted pattern. Stop at the neck edge
+// and armhole, leaving a soft raised seam, even on a rotated shoulder.
+const shoulderTape=(height,width)=>`
+    float span=abs(original.x)/${width};
+    float slope=original.z-.025+.012*span;
+    float tape=smoothstep(.21,.61,span)*(1.-smoothstep(1.,1.19,span))
+      *smoothstep(${height}-.076,${height}-.032,original.y);
+    float stay=tape*ridgeAt(slope,.002);
+    float cotton=tape*rowOfStitching(abs(slope)-.0036,original.x*198.,.00077);
+    diffuseColor.rgb*=1.-.114*stay+.057*cotton;
+    clothHeight+=.00065*cotton-.00053*stay;
+`
 const finishing={
   ...panelFinish,
   top_crew:`
     float edge=1.-smoothstep(.946,.961,original.y);
     float stitch=rowOfStitching(original.y-.958,original.x*154.,.00057);
-    diffuseColor.rgb=fabricTint*(.835-.16*edge-.17*stitch);
+    diffuseColor.rgb=fabricTint*(.82-.119*edge-.146*stitch);
+    ${shoulderTape('1.483','.211')}
+    float turn=ridgeAt(original.y-.965,.00105)*(1.-atLimb);
+    float upperEdge=rowOfStitching(original.y-.962,original.x*164.,.00071);
+    diffuseColor.rgb*=1.-.17*turn-.092*upperEdge;
+    clothHeight+=.00038*(stitch+upperEdge)-.00049*turn;
   `,
   top_tee:`
-    diffuseColor.rgb=fabricTint*.89;
+    // Short slubs run across the jersey, never into the neck binding.
+    vec4 slub=texture2D(textile,warpLine*vec2(.16,1.35));
+    float loop=(slub.a-.5)+.61*(slub.r-.5);
+    diffuseColor.rgb=fabricTint*(.869+.314*loop);
+    clothHeight+=.00022*loop;
+    ${shoulderTape('1.359','.18')}
   `,
   top_tux:`
     float satin=1.-smoothstep(.046,.18,luma);
@@ -178,7 +208,9 @@ const finishing={
     shirt=max(shirt,(1.-smoothstep(inner,inner+.002,ax))*smoothstep(.066,.089,original.z)*smoothstep(1.196,1.211,y));
     float brass=smoothstep(.08,.45,source.r-source.b)*smoothstep(.12,.49,source.g)*(1.-smoothstep(1.109,1.16,y));
     float vent=backVelvet*ridgeAt(ax,.0016);
-    vec3 velvet=fabricTint*(.705+.34*mix(min(.36,luma),.155,backVelvet)-.138*vent);
+    // Carry the pile over the sleeve seam. Keep the bias of the two
+    // foreparts, leaving the satin facing and white bib untouched.
+    vec3 velvet=fabricTint*(.677+.26*mix(min(.36,luma),.155,backVelvet)-.138*vent);
     clothHeight-=.00022*vent;
     diffuseColor.rgb=mix(velvet,vec3(.009,.007,.014)+source*.19,satin);
     diffuseColor.rgb=mix(diffuseColor.rgb,dye_shirt*(.72+.14*luma),shirt);
@@ -214,18 +246,23 @@ const finishing={
     float bib=(1.-smoothstep(-.0018,.0018,edge))*smoothstep(1.088,1.098,y)*front;
     float lapel=(1.-smoothstep(.017,.019,abs(edge)))*smoothstep(1.095,1.153,y)*front;
     float backPanel=(1.-smoothstep(-.018,.01,original.z))*(1.-smoothstep(.088,.165,d));
-    float stripe=mix(threadLine(uvCloth.x*72.,.026),threadLine(original.x*61.,.023),backPanel);
+    float stripe=mix(fineLine(uvCloth.x*72.,.026),fineLine(original.x*61.,.023),backPanel);
+    float dartLine=abs(d-(.083+.046*(y-1.08)));
+    float shaped=ridgeAt(dartLine,.00122)*front*smoothstep(.928,.973,y)
+        *(1.-smoothstep(1.156,1.211,y))*(1.-atLimb);
+    clothHeight-=.00059*shaped;
     float pipe=rowOfStitching(edge-.009,y*167.,.00061);
-    diffuseColor.rgb=fabricTint*(.93+.31*stripe);
+    diffuseColor.rgb=fabricTint*(.861+.667*stripe-.14*shaped);
     diffuseColor.rgb*=1.-.38*lapel;
     diffuseColor.rgb*=1.-.33*(1.-smoothstep(.001,.002,d))*backPanel;
-    diffuseColor.rgb+=vec3(.16,.117,.063)*lapel*pipe;
+    diffuseColor.rgb+=mix(fabricTint,vec3(.148,.121,.112),.47)*lapel*pipe;
+    clothHeight+=.00039*lapel*pipe;
     float shirt=max(bib,collar);
     diffuseColor.rgb=mix(diffuseColor.rgb,dye_shirt*(.95+.018*threadLine(uvCloth.x*182.,.3)),shirt);
     float placket=(1.-smoothstep(.0074,.009,d))*bib;
     diffuseColor.rgb*=1.-.077*placket;
     protectedArea=max(shirt,lapel);
-    glossy=.073*lapel;
+    glossy=.098*lapel-.037*(1.-protectedArea);
   `,
   top_longcoat:`
     float shirt=smoothstep(.39,.69,source.g)*smoothstep(.69,.91,source.r);
@@ -234,15 +271,20 @@ const finishing={
     shirt=max(shirt,max(bib,collar)*smoothstep(1.114,1.135,original.y)*(1.-smoothstep(.07,.079,abs(original.x))));
     float trim=step(.838,uvCloth.x)*step(uvCloth.y,.47);
     float button=1.-smoothstep(.089,.174,source.r);
-    float stripe=threadLine(uvCloth.x*75.,.034);
-    diffuseColor.rgb=fabricTint*(.84+.31*source.r+.086*stripe);
+    float stripe=fineLine(uvCloth.x*75.,.034);
+    float line=abs(original.x)-.102-.12*(original.y-1.055);
+    float princess=(1.-atLimb)*smoothstep(.045,.092,original.z)*smoothstep(.849,.927,original.y)
+       *(1.-smoothstep(1.109,1.235,original.y));
+    float join=princess*ridgeAt(line,.0014);
+    clothHeight+=.00057*princess*ridgeAt(line+.005,.004)-.00052*join;
+    diffuseColor.rgb=fabricTint*(.837+.25*source.r+.111*stripe-.167*join);
     diffuseColor.rgb=mix(diffuseColor.rgb,dye_shirt*(.81+.14*luma),shirt);
     float motif=threadLine((uvCloth.x-uvCloth.y*.72)*74.,.05);
     diffuseColor.rgb=mix(diffuseColor.rgb,dye_tie*(.81+.43*motif)+vec3(.089,.062,.024)*motif,trim);
     button*=1.-shirt;
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.059,.031,.018),button*(1.-trim));
     protectedArea=max(shirt,max(trim,button));
-    glossy=.16*trim+.23*button;
+    glossy=.18*trim+.23*button+.047*(1.-shirt);
   `,
   top_suit:`
     // Remove the photographed tie stripe. The knot and the blade are
@@ -258,24 +300,75 @@ const finishing={
     vec3 poplin=dye_shirt*(.84+.17*luma);
     // The source image includes hard light across the waist. Keep its
     // low values for seams without baking that highlight into every pose.
-    diffuseColor.rgb=fabricTint*(.64+.39*smoothstep(.025,.208,luma));
+    // Pressed worsted stays matte on broad faces. Roll a narrow welt at
+    // the waist and a shallow shaping dart into each front, below the bib.
+    float dart=abs(inset-(.108+.076*(original.y-1.1)));
+    float fore=smoothstep(.042,.086,original.z)*smoothstep(.982,1.046,original.y)
+        *(1.-smoothstep(1.228,1.31,original.y))*(1.-atLimb);
+    float indent=ridgeAt(dart,.00125)*fore;
+    diffuseColor.rgb=fabricTint*(.665+.376*smoothstep(.025,.208,luma)-.112*indent);
+    clothHeight+=fore*.00034*ridgeAt(dart-.0034,.0029)-.00058*indent;
     diffuseColor.rgb=mix(diffuseColor.rgb,mix(poplin,dye_tie*.8,tieMask),lining);
     protectedArea=lining;
-    glossy=.087*tieMask;
+    glossy=.144*tieMask-.055*(1.-lining);
     if(inset>.38&&uvCloth.x>.23&&uvCloth.x<.326&&uvCloth.y<.117){
       diffuseColor.rgb=vec3(.012,.012,.014)+fabricTint*.215;
       glossy=.288;
       protectedArea=1.;
     }
   `,
+  jacket:`
+    // Cotton duck has a coarse doubled warp with a softer cross thread.
+    float rollUp=fineLine(warpLine.x*5.,.169);
+    float pickUp=fineLine(warpLine.y*6.,.184);
+    float home=1.-frameCloth.w;
+    float back=(1.-smoothstep(-.039,.019,original.z))*home;
+    float yoke=original.y-1.347+.092*abs(original.x);
+    float join=back*ridgeAt(yoke,.0024);
+    float row=back*rowOfStitching(yoke-.0056,original.x*166.,.00089);
+    float fold=ridgeAt(rimGap.y-.051,.0024)*frameCloth.w;
+    float web=(rollUp-.338)*.062+(pickUp-.368)*.071;
+    vec4 slub=texture2D(textile,warpLine*vec2(.512,.073));
+    diffuseColor.rgb*=1.026+web+.287*(slub.a-.5)-.182*join+.20*row-.198*fold;
+    float upperFlap=step(1.125,original.y);
+    float centre=mix(.117,.106,upperFlap);
+    float seamGap=abs(original.x)-centre;
+    float openEdge=original.y-mix(1.012,1.23,upperFlap)-mix(.086,-.046,upperFlap)*seamGap;
+    float flap=home*smoothstep(.078,.105,original.z)*(1.-smoothstep(.047,.058,abs(seamGap)));
+    float turn=rowOfStitching(openEdge,original.x*213.,.00087)*flap;
+    diffuseColor.rgb*=1.+.42*turn-.146*flap*ridgeAt(openEdge+.004,.0025);
+    clothHeight+=.00056*row-.00063*join-.00074*fold+.00026*web+.00032*turn;
+    glossy=-.041+.04*(rollUp-.338);
+  `,
+  blouse:`
+    // Satin catches the light along the warp. Folded button stand and
+    // cuff seams stay on their respective pattern pieces when posed.
+    float outside=1.-frameCloth.w;
+    float rearYoke=ridgeAt(original.y-1.289+.10*abs(original.x),.0019)*
+      (1.-smoothstep(-.011,.025,original.z))*outside;
+    float stitch=rowOfStitching(original.y-1.283+.10*abs(original.x),original.x*171.,.00084)*
+      (1.-smoothstep(-.011,.025,original.z))*outside;
+    float band=1.-smoothstep(.045,.048,rimGap.y);
+    float cuff=frameCloth.w*ridgeAt(rimGap.y-.046,.00188);
+    float turn=frameCloth.w*rowOfStitching(rimGap.y-.043,warpLine.x*5.,.00075);
+    float satinWarp=fineLine(warpLine.x*9.,.18)-.36;
+    diffuseColor.rgb*=1.+.069*satinWarp+.021*band-.185*cuff-.143*rearYoke+.148*(stitch+turn);
+    clothHeight+=.00074*band-.00072*(cuff+rearYoke)+.00035*(turn+stitch);
+    glossy=.145-.038*band+.086*satinWarp;
+  `,
   riviera:`
     float coil=atan(abs(original.x)*.807,original.z-.034)*(102./6.283185);
-    float rib=threadLine(coil,.149);
+    float rib=fineLine(coil,.108);
+    float ribTop=fineLine(coil+.43,.192);
     float border=1.-smoothstep(1.019,1.022,original.y);
     float join=ridgeAt(original.y-1.022,.0016);
-    diffuseColor.rgb=fabricTint*(.88-.142*rib-.157*border-.166*join);
+    float twin=min(abs(original.y-1.007),abs(original.y-1.0115));
+    float cover=rowOfStitching(twin,coil*3.,.00072);
+    float cord=join+.55*border;
+    diffuseColor.rgb=fabricTint*(.863-.161*rib+.064*ribTop-.185*cord+.119*cover);
+    clothHeight+=.00024*cover;
     clothHeight+=.00127*border-.00116*join-.00065*ridgeAt(original.y-1.006,.0013);
-    clothHeight+=.00038*cos(coil*6.283185)*(1.-smoothstep(.16,.48,fwidth(coil)));
+    clothHeight+=-.00034*cos(coil*6.283185)*(1.-smoothstep(.16,.48,fwidth(coil)));
   `,
   top_cami:`
     float hem=1.-smoothstep(1.018,1.021,original.y);
@@ -283,22 +376,29 @@ const finishing={
     float jacquard=clamp(luma*.45,0.,.20);
     diffuseColor.rgb=fabricTint*(.89+jacquard-.18*hem);
     diffuseColor.rgb+=vec3(.22,.15,.086)*stitch;
-    glossy=.057*hem;
+    float line=ridgeAt(original.y-1.017,.00123);
+    glossy=.147-.106*hem;
+    clothHeight+=.00034*stitch-.00047*line+.00071*hem;
   `,
   top_cable:`
     // Plaited loops on the body, rib binding at neckline, cuffs and hem.
     float x=abs(original.x),y=original.y;
-    float sleeve=smoothstep(.197,.244,x);
+    float sleeve=atLimb;
     float cuff=1.-smoothstep(.045,.049,rimGap.y);
     float collar=1.-smoothstep(.018,.021,rimGap.x);
     float hem=(1.-smoothstep(.972,.978,y))*(1.-sleeve);
     float bound=max(collar,max(cuff,hem));
-    float rib=threadLine(uvCloth.x*157.,.235);
+    float course=mix(original.x*164.,atan(sleeveCoord.y,sleeveCoord.z)*12.73,sleeve);
+    float rib=fineLine(course,.245);
     // Aran diamonds and crossing two-ply cables, measured on the cloth
     // rather than on UV islands. Alternate over/under at each crossing.
     vec2 panel=vec2(original.x,y-.16*original.z-.13*abs(original.x));
-    vec2 armPanel=vec2(frameCloth.y+.48*frameCloth.z,frameCloth.x);
-    vec2 knitCoord=mix(panel,armPanel,step(.5,sleeve))*1000.;
+    // Close three evenly-spaced cable repeats around the arm. The former
+    // lateral projection stretched a braid flat across the outside elbow.
+    float phi=atan(sleeveCoord.y,sleeveCoord.z);
+    vec2 armPanel=vec2(phi*(3.*164./6.2831853),frameCloth.x*1000.);
+    vec2 knitCoord=mix(panel*1000.,armPanel,step(.5,sleeve));
+    knitCoord*=vec2(mix(1.24,1.,step(.5,sleeve)),1.31);
     float pos=knitCoord.x;
     float q=mod(pos+82.,164.)-82.;
     float p=knitCoord.y;
@@ -316,14 +416,17 @@ const finishing={
     float rope=max(first,last)+.15*min(first,last);
     float groove=ridgeAt(edge-31.,3.9)+ridgeAt(edge-73.,3.7);
     float rail=ridgeAt(edge-37.,5.4)+ridgeAt(edge-79.,4.5);
-    float stitch=cos((p-.6*min(cordA,cordB))*.92)*.078;
-    float reliefKnit=diamond+rope+.53*rail-.24*groove;
+    float spin=(p-.6*min(cordA,cordB))*.92;
+    float stitch=cos(spin)*.089*(1.-smoothstep(1.12,2.9,fwidth(spin)));
+    float loop=(woven.r-.5)*.74+.28*(spun.r-.5);
+    float reliefKnit=diamond+rope+.53*rail-.24*groove+.106*loop;
     float resolved=1.-smoothstep(2.5,11.,fwidth(pos));
-    float knit=.70+.37*(diamond+rope)+.16*rail-.19*groove+stitch*diamond;
+    float knit=.709+.277*(diamond+rope)+.132*rail-.135*groove+stitch*diamond+.049*loop;
     float seam=1.-smoothstep(.22,.5,abs(sleeve-.5));
-    float show=resolved*(1.-seam);
+    float idleBody=1.-.28*compression.z*(1.-sleeve)*(1.-smoothstep(1.04,1.22,y));
+    float show=resolved*(1.-seam)*idleBody;
     diffuseColor.rgb=mix(fabricTint*mix(.81,knit,show),dye_trim*(.86-.24*rib),bound);
-    clothHeight+=mix(.0048*(reliefKnit+stitch*diamond)*show,.0011*(1.-rib),bound);
+    clothHeight+=mix(.00289*(reliefKnit+stitch*diamond)*show,.0011*(1.-rib),bound);
     float thread=rowOfStitching(y-.978,original.x*156.,.0011);
     diffuseColor.rgb*=1.-.18*thread*(1.-sleeve);
     protectedArea=bound;
@@ -416,6 +519,13 @@ export function fabric(mat,id,color,pattern=0,colors={}) {
         crease*=mix(.264,.982,frameCloth.w);
         crease+=(.18+.34*compression.z)*fronts*pinch*(1.-frameCloth.w);
       `:''}
+      ${name==='top_longcoat'?`
+        // The long, canvassed forepart hangs from the shoulder.
+        // In a seat, tension moves diagonally from the hip to the button.
+        float tug=pleat(1000.*(original.y-.993-.42*abs(original.x)),14.);
+        float turnBack=ridgeAt(abs(original.x)-.093,.066)*smoothstep(.047,.089,original.z);
+        crease=mix(.48*crease+.61*compression.z*tug*turnBack,crease,frameCloth.w);
+      `:''}
       float clothHeight=crease*.00172;
       vec3 source=diffuseColor.rgb;
       float luma=dot(source,vec3(.27,.58,.15));
@@ -442,9 +552,14 @@ export function fabric(mat,id,color,pattern=0,colors={}) {
       `:''}
       ${name==='top_crop'?`
         float cuff=smoothstep(.003,.053,source.r-source.g);
-        float rib=threadLine(warpLine.x*6.,.075);
-        float knitted=threadLine(warpLine.x*3.,.066);
-        diffuseColor.rgb*=1.-.142*rib-.055*knitted;
+        // A wider pair of ribs on the body, fewer columns on the sleeve.
+        float column=warpLine.x*5.;
+        float rib=fineLine(column,.136);
+        float knitted=fineLine(column+.231,.145);
+        float ruled=1.-smoothstep(.148,.432,fwidth(column));
+        float ribBody=knitted-.85*rib;
+        diffuseColor.rgb*=.96-.133*rib+.048*knitted;
+        clothHeight+=.000247*ribBody*ruled;
         diffuseColor.rgb*=1.-.31*cuff;
         if(vMapUv.y<.45) {
           float inset=length((vMapUv-vec2(.991,.236))*vec2(1.79,1.));
@@ -453,7 +568,7 @@ export function fabric(mat,id,color,pattern=0,colors={}) {
       `:''}
       float protectedArea=0.;
       float glossy=0.;
-      ${finishing[name]||''}
+      ${finishing[name||cut.cut]||''}
       ${!top?trouserSeams(cut):''}
       vec3 beforePattern=diffuseColor.rgb;
       ${top?jacquard(!cut.sleeveless,female):''}
@@ -503,6 +618,12 @@ export function fabric(mat,id,color,pattern=0,colors={}) {
       float lint=1.+relief*((woven.r-.5)*${kind==='tweed'?'1.31':kind==='cable'||kind==='rib'?'.91':'.69'}+(spun.r-.5)*.119+lintLevel*.42);
       float shade=clamp(1.+.144*min(0.,crease)+.042*max(0.,crease),.49,1.19);
       diffuseColor.rgb*=lint*shade;
+      ${cut.closed?`
+        #ifdef USE_COLOR
+          // The seated pleats and rolled waistband carry local occlusion.
+          diffuseColor.rgb*=clamp(vColor.r/.86,.58,1.12);
+        #endif
+      `:''}
       ${kind==='wool'||kind==='velvet'?`
         // Sample the dyed fibres at two different lengths. Keep the same
         // number of repeats around the arm so the side seam stays closed.
@@ -544,7 +665,24 @@ export function fabric(mat,id,color,pattern=0,colors={}) {
       `:''}
     `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+.16*(woven.r-.5)+.12*lintLevel-glossy,.31,.96);')
     if(name==='top_suit')s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
-      outgoingLight-=totalSpecular*.48*outerLayer;
+      float rim=1.-clamp(dot(normalize(vViewPosition),normal),0.,1.);
+      vec3 woolFuzz=sqrt(max(diffuseColor.rgb,vec3(0.)))*rim*rim*(.072+.036*marl);
+      outgoingLight+=(woolFuzz-totalSpecular*.63)*outerLayer;
+      #include <opaque_fragment>
+    `)
+    if(name==='top_cami')s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+      // Warp-faced satin has a long glint across the threads. Use the
+      // real warp tangent in view space so it follows a turning shoulder.
+      vec3 along=tv*inversesqrt(max(1.e-18,dot(tv,tv)));
+      vec3 satinView=normalize(vViewPosition);
+      float grazing=1.-max(dot(normal,satinView),0.);
+      float silkBase=1.-clamp(abs(dot(satinView,along)),0.,1.);
+      float spread=pow(silkBase,3.3);
+      vec3 colour=sqrt(max(diffuseColor.rgb,vec3(0.)));
+      float tilt=clamp(.43+dot(normal,vec3(-.52,.64,.13)),0.,1.);
+      vec3 gleam=(.09+.67*grazing+.18*spread)*tilt*(.744+.256*spread)*colour;
+      vec3 satinLight=.86*totalDiffuse+totalSpecular*(.40+.32*spread)+gleam;
+      outgoingLight=mix(outgoingLight,satinLight,outerLayer*(1.-hem*.67));
       #include <opaque_fragment>
     `)
     if(kind==='velvet')s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
@@ -556,15 +694,16 @@ export function fabric(mat,id,color,pattern=0,colors={}) {
       vec3 pileAxis=tv*sign(du.x*dv.y-dv.x*du.y);
       pileAxis*=inversesqrt(max(1.e-18,dot(pileAxis,pileAxis)));
       float napTilt=dot(eyePile,pileAxis);
-      float sheen=pow(1.-pileFacing,2.1);
+      float sheen=pow(1.-pileFacing,1.63);
       float fleck=clamp(1.+.78*(woven.r-.5)+.35*lintLevel,.52,1.54);
       // With standing pile, the dark face and the short, luminous edge
       // survive a zoom-out. The bias follows the warp on the curved arm.
       vec3 velvetDye=sqrt(max(diffuseColor.rgb,vec3(0.)));
-      vec3 tips=(velvetDye*.339+.009)*sheen*fleck;
+      float direction=clamp(.85-.33*napTilt+.17*marl,.48,1.19);
+      vec3 tips=(velvetDye*.362+.006)*sheen*fleck*direction;
       float brushed=.93+.07*max(0.,dot(normal,vec3(-.23,.59,.77)));
-      float slope=clamp(.765-.24*napTilt,.47,1.035);
-      vec3 pileLight=totalDiffuse*(slope*brushed)+totalSpecular*.129+tips;
+      float slope=clamp(.736-.31*napTilt+.113*marl,.44,1.08);
+      vec3 pileLight=totalDiffuse*(slope*brushed)+totalSpecular*.081+tips;
       outgoingLight=mix(outgoingLight,pileLight,outerLayer);
       #include <opaque_fragment>
     `)

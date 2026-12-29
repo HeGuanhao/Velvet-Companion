@@ -277,14 +277,20 @@ export async function checkWardrobe(actor,i){
     if(garments[top].sleeveless){
       const g=actor.root.getObjectByName('clothes-'+top).geometry
       assert.equal(g.userData.openings.filter(o=>o.neck).length,1)
-      assert.equal(g.userData.openings.filter(o=>!o.neck).length,2)
+      const armholes=g.userData.openings.filter(o=>!o.neck&&!o.hem)
+      assert.equal(armholes.length,2,top+' needs exactly two armholes')
+      assert.equal(g.userData.openings.length,3+Number(!!garments[top].hemBand),top+' open loops')
+      for(const side of [-1,1]){
+        assert(armholes.some(o=>o.row.every(i=>side*g.attributes.position.getX(i)>0)),
+          top+' missing armhole on side '+side)
+      }
       shoulders.set(top,g.attributes.skinWeight.array.slice())
       for(const pose of ['hip','idle','sit']){
         actor.config.pose=pose
         actor.pose(.82)
         for(const row of actor.contactFit.active.topRows){
           const [,x,y,z,dx,dy,dz]=row
-          assert(Math.hypot(dx-x,dy-y,dz-z)<.008,top+' armpit pushed into arm in '+pose)
+          assert(Math.hypot(dx-x,dy-y,dz-z)<.008,top+' displaced by more than 8 mm at '+[x,y,z].join(',')+' in '+pose)
         }
       }
       actor.config.pose=c.pose

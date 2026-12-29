@@ -58,8 +58,11 @@ export const archGLSL=String.raw`
   float archCoverage=texture2D(browArch,browUV).a;
   float browBody=texture2D(browArch,browUV,2.38).a;
   float browBed=texture2D(browArch,browUV,4.14).a;
-  float archPaint=min(.97,archCoverage*.601+browBody*.648+browBed*.493)
+  // The root wash carries the silhouette at a distance. In a portrait
+  // let the actual raised hairs break it up instead of painting over gaps.
+  float baseInk=browBody*.597+browBed*.42;
+  float archPaint=min(.96,archCoverage*.67+baseInk*(1.-.39*nearLevel))
        *archRegion*(.641+.355*taper)*smoothstep(15.,31.,x);
   vec3 fibreColour=archInk.rgb*(.71+.39*natural+grain*.21);
-  col=mix(col,fibreColour,archPaint*archInk.a*(1.-.142*nearLevel));
+  col=mix(col,fibreColour,archPaint*archInk.a*(1.-.183*nearLevel));
 `

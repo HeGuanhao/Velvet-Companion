@@ -1,5 +1,6 @@
 import {Vector3,MathUtils,CatmullRomCurve3} from 'three'
 import {tailoring} from './tailoring.js'
+import {coastDetails,stormYoke} from './coastDetails.js'
 import {seoulDetails} from './seoulDetails.js'
 
 const {lerp,clamp,smoothstep}=MathUtils
@@ -191,15 +192,16 @@ function dressBow(neck,project,vertex,indices){
 // Project narrow panels, gussets and fasteners on the fitted shell. Every
 // point gets the bone weights at its supporting triangle. A separate return
 // turns back into the shell and closes the edge, even on a bent torso.
-export function notions(a,cut,project,vertex,indices){
+export function notions(a,cut,project,vertex,indices,rear=false){
+  const out=rear?-1:1
   const name=cut.finish||cut.cut,neck=a.rest.Neck.point.y*1000
   const xScale=1+.062*(a.config.build||0)
   const point=(x,y)=>project(x*.001,y*.001,true)
   const V=(x,y,z)=>vec(x*.001,y*.001,z)
   const wall=(a,b,kind,depth)=>{
     const c=vertex(a.q,a.src,.64,kind,0,0),d=vertex(b.q,b.src,.64,kind,0,0)
-    vertex(a.q.clone().add(vec(0,0,-depth)),a.src,.32,kind,0,0)
-    vertex(b.q.clone().add(vec(0,0,-depth)),b.src,.32,kind,0,0)
+    vertex(a.q.clone().add(vec(0,0,-out*depth)),a.src,.32,kind,0,0)
+    vertex(b.q.clone().add(vec(0,0,-out*depth)),b.src,.32,kind,0,0)
     indices.push(c,d,c+2,c+2,d,d+2)
   }
   function panel(kind,width,height,coords,depth=3.1,press=0){
@@ -211,7 +213,7 @@ export function notions(a,cut,project,vertex,indices){
         const [x,y,r,shade=1]=coords(s,t)
         const q=point(x,y)
         if(!q)return
-        row.push({q:V(x,y,q.z+r*.001),src:q.source,shade,s,t})
+        row.push({q:V(x,y,q.z+out*r*.001),src:q.source,shade,s,t})
       }
       grid.push(row)
     }
@@ -223,7 +225,8 @@ export function notions(a,cut,project,vertex,indices){
         const p=grid[j][k],y=z[j]
         const along=((y[k-1]??y[k])+(y[k+1]??y[k]))*.5
         const across=((z[j-1]?.[k]??y[k])+(z[j+1]?.[k]??y[k]))*.5
-        p.q.z=Math.max(y[k]-.00078,.4*along+.4*across+.2*y[k])
+        const smooth=.4*along+.4*across+.2*y[k]
+        p.q.z=rear?Math.min(y[k]+.00078,smooth):Math.max(y[k]-.00078,smooth)
       }
     }
     for(let j=0;j<=height;j++)for(let k=0;k<=width;k++){
@@ -236,6 +239,7 @@ export function notions(a,cut,project,vertex,indices){
     }
     for(let j=1;j<=height;j++)for(const k of [0,width])wall(grid[j-1][k],grid[j][k],kind,depth*.001)
     for(let k=1;k<=width;k++)for(const j of [0,height])wall(grid[j][k-1],grid[j][k],kind,depth*.001)
+    return grid
   }
   function stud(x,y,r,lift=4,kind=5,snap=false){
     const anchor=point(x,y)
@@ -252,7 +256,7 @@ export function notions(a,cut,project,vertex,indices){
       const angle=j*tau/n
       for(const [k,[scale,h,shade]] of rings.entries()){
         const dx=Math.cos(angle)*r*scale,dy=Math.sin(angle)*r*scale
-        const p=V(x+dx,y+dy,anchor.z+(lift+h+dy*slope+dx*slant)*.001)
+        const p=V(x+dx,y+dy,anchor.z+(out*(lift+h)+dy*slope+dx*slant)*.001)
         const id=vertex(p,support,shade,kind,.5+dx/(2*r),.5+dy/(2*r))
         if(!j&&!k)first=id
         if(k){
@@ -262,6 +266,7 @@ export function notions(a,cut,project,vertex,indices){
       }
     }
   }
+  if(rear)return stormYoke(neck,xScale,panel,stud)
   const roll=(u,a=1)=>a*Math.sin(u*Math.PI)
   const band=(kind,x0,x1,top,base,lift=2)=>panel(kind,6,Math.ceil((top-base)/9),
     (u,t)=>[lerp(x0,x1,u),lerp(top,base,t),lift+roll(u),.76+roll(u,.17)],lift+1.1)
@@ -289,6 +294,20 @@ export function notions(a,cut,project,vertex,indices){
   if(name==='top_tux')dressBow(a.rest.Neck.point.y,project,vertex,indices)
   tailoring(name,neck,xScale,{panel,stud})
   seoulDetails(cut,neck,xScale,{panel,stud,band,hemAt})
+  const joins=coastDetails(cut,neck,xScale,{panel,stud,band,hemAt})
+  if(cut.trench)a.coatJoins=joins
+  if(a.config.workRole==='coffee'&&cut.layer!=='lower'){
+    const top=neck-128,waist=neck-369,w=(a.male?122:107)*xScale
+    panel(40,28,29,(u,t)=>{
+      const x=(2*u-1)*(w+14*t*(1-t)+9*t)
+      return [x,lerp(top,waist,t),7+3*roll(t)+2*roll(u),.99]
+    },6,5)
+    for(const side of [-1,1]){
+      stud(side*(w-16),top-22,5.07,16.5,35,true)
+    }
+    panel(40,14,11,(u,t)=>[10+71*u,top-68-66*t+8*u**10*t,15+roll(u,2),.86],7,5)
+    panel(41,9,4,(u,t)=>[31+52*u,top-48-13*t,14.2,.87],6)
+  }
   if(name==='polo'||name==='resort'){
     const polo=name==='polo'
     const top=polo?1329:1394,hem=polo?1207:936
@@ -309,16 +328,27 @@ export function notions(a,cut,project,vertex,indices){
       panel(4,18,2,(u,t)=>[(68+86*u)*xScale,1319-2.1*t,6.9,.87],2.3,3)
     }
   }
+  if(name==='jacket'){
+    // The field coat already carries four turned flaps on the scan.
+    // Seat each closure on its own surface, following the pocket pitch.
+    for(const side of [-1,1])for(const chest of [true,false]){
+      const x=side*(chest?106:117)*xScale,h=chest?1237:1010
+      stud(x,h+6,5.85,2.8,5,true)
+    }
+  }
   if(name==='riviera'){
     band(0,-9,9,1261,1152)
     for(const y of [1243,1210,1177])stud(0,y,4.9,4.5,5)
   }
   if(name==='top_shirt'||name==='blouse'||name==='top_blazer'){
     const men=name==='top_shirt',suit=name==='top_blazer'
-    const start=men?1400:suit?1355:1250
-    const end=men?962:suit?1120:1018
+    const start=men?1400:suit?1355:1269
+    const end=men?962:suit?1120:983
     const radius=men?6:suit?4.4:5
     band(suit?3:6,men?-14:-10,men?14:10,start,end)
+    if(name==='blouse'){
+      for(const side of [-1,1])band(6,side*7.3-.72,side*7.3+.72,start-1,end,3.46)
+    }
     for(let y=men?987.5:suit?1127.5:1040;y<=start;y+=men?89:suit?41:58)
       stud(0,y,radius,4,suit?5:8)
   }
@@ -385,6 +415,14 @@ export function notions(a,cut,project,vertex,indices){
       const y=t=>neck-(high?293:crop?198:264)-length*t
       panel(0,5,21,(s,t)=>[side*(x(t)+15*(s-.5))*xScale,y(t),2.3+roll(s,1.6),.87],4.2,4)
       panel(7,3,20,(s,t)=>[side*(x(t)+2*(s-.5))*xScale,y(t),4.28+roll(s,.5),.66],3.8,4)
+      // Bind a turned pocket end to the host cloth at both corners. Its
+      // tip and short pull use the slope of this particular zip opening.
+      for(const end of [.025,.975])panel(0,5,3,(u,t)=>[
+        side*(x(end)+16*(u-.5))*xScale,y(end)+3.4*(t-.5),4.77+roll(t,.6),1.23],2.81)
+      panel(7,4,7,(u,t)=>{
+        const along=.058+13/length*t
+        return [side*(x(along)+5*(u-.5)-2.4*t)*xScale,y(along),5.36+roll(u,.7)+t*1.9,.73+roll(u,.21)]
+      },2.6,2)
     }
     if(high)panel(7,5,4,(u,t)=>[(u-.5)*9,bottom+7.4-t*7,4.8+roll(u,.6),.67+.17*t],3)
     const y=top-8

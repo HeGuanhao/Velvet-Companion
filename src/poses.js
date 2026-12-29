@@ -1,4 +1,7 @@
 import {Vector3} from 'three'
+import {workPose} from './workMotion.js'
+import {fittingPose} from './fitting.js'
+import {carryPose} from './wearables.js'
 import {plantFeet} from './standing.js'
 import {applyStance} from './choreography.js'
 import {moveArm,presentHand} from './motion.js'
@@ -125,12 +128,18 @@ export function poseBody(a,reaction,time){
   }else if(p.id==='salute'||p.id==='peace'){
     presentHand(a,p,p.id==='peace'?'peace':'wave')
   }
-  if(reaction?.id==='exhale'&&!p.seated&&p.id!=='hip'){
+  if(reaction?.id==='exhale'&&!p.seated){
     const angle=reaction.cue.shoulder*Math.PI/180
-    a.bones.LeftShoulder.rotateZ(angle)
+    // Keep the palm on the waist, allowing the free arm to relax.
+    if(p.id!=='hip')a.bones.LeftShoulder.rotateZ(angle)
     a.bones.RightShoulder.rotateZ(-angle)
   }
   fitContact(a,p)
   clearHands(a,p)
+  // A greeting blends out of the current job pose and returns to it.
+  // Starting it on the resting arm would snap the sleeve for one frame.
+  workPose(a,time)
   moveArm(a,p,reaction)
+  fittingPose(a,p,time)
+  carryPose(a,p,time)
 }

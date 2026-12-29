@@ -314,7 +314,7 @@ export function fitLayers(actor){
   if(upper.retired)removeFacings(actor,garment.geometry,upper.retired)
   for(const mesh of [base,garment,bottom])resetWeights(mesh.geometry)
   const cami=upper.sleeveless
-  const radius=male?null:torsoSection(actor,cami?1.34:1.12)
+  const radius=male&&!cami?null:torsoSection(actor,cami?1.34:1.12)
   actor.ring=male?[]:waistband(actor,bottom,radius)
   if(upper.extend){
     // Extend a cropped tee at the lower edge while retaining its yoke,
@@ -357,8 +357,16 @@ export function fitLayers(actor){
       if(y>armpit-.173){
         const side=+(x>0)
         const edge=smoothstep(Math.abs(x),.047,.162)
-        const clavicle=edge*.65*smoothstep(y,armpit-.091,armpit+.026)
-        const arm=.38*edge*smoothstep(y,armpit-.076,armpit+.036)*smoothstep(Math.abs(x),.08,.186)
+        let clavicle=edge*.65*smoothstep(y,armpit-.091,armpit+.026)
+        let arm=.38*edge*smoothstep(y,armpit-.076,armpit+.036)*smoothstep(Math.abs(x),.08,.186)
+        if(upper.fullTank){
+          // Share the shoulder drop over the whole armhole. Restrict the
+          // change to the edge so the rib panel stays on the chest.
+          const reach=smoothstep(Math.abs(x),.140,.195)*smoothstep(z,.012,.065)
+          const load=.866*smoothstep(y,armpit-.174,armpit+.036)
+          arm=lerp(arm,load*.57,reach)
+          clavicle=lerp(clavicle,load*.43,reach)
+        }
         const rib=(1-clavicle-arm)*smoothstep(y,armpit-.171,armpit-.021)
         const bones=[arms[side],clavicles[side],spine,chest]
         const values=[arm,clavicle,rib,Math.max(0,1-arm-clavicle-rib)]
@@ -382,7 +390,26 @@ export function fitLayers(actor){
       const belt=1-smoothstep(y,armpit-.17,armpit+.018)
       const fitted=clamp(r+.006/len,.977,1.019)
       const scale=lerp(1,fitted,belt)
-      p.setXYZ(i,x*scale,y,.024+(z-.024)*scale)
+      if(upper.fullTank&&y<1.23){
+        // Recut the high arched back of the camisole into a full length
+        // singlet. Ease the hem over the waistband on the pelvis bone.
+        const back=1-smoothstep(z,-.075,.05)
+        const edge=1.039+.05*back
+        const w=1-smoothstep(y,edge,1.23)
+        const lift=y-edge, drop=rest.Hips.point.y-.064+.012*back
+        const f=lerp(y,drop+lift*.37,w)
+        const flare=1-smoothstep(f,.932,1.115)
+        // Leave room for the rear trouser yoke at the hem before the
+        // contact pass. Taper the extra ease out below the waist.
+        const yoke=back*(1-smoothstep(f,drop+.012,drop+.082))
+        const spread=scale+(.20-.033*back)*flare+.075*yoke
+        p.setXYZ(i,x*spread,f,.024+(z-.024)*(spread+.053*flare))
+        if(f<1.091){
+          const joint=smoothstep(f,.972,1.091)
+          skinIndex.setXYZW(i,index('Hips'),index('Spine'),chest,0)
+          skinWeight.setXYZW(i,1-joint,joint*.76,joint*.24,0)
+        }
+      }else p.setXYZ(i,x*scale,y,.024+(z-.024)*scale)
     }
     skinIndex.needsUpdate=skinWeight.needsUpdate=true
   }
@@ -538,7 +565,15 @@ export function fitLayers(actor){
         pt.z=.043+(pt.z-.043)*(1-.29*layer)
         pt.x-=Math.sign(x)*layer*.003
       }
-      if(mesh===base&&male&&y>1.39&&y<1.57&&Math.abs(x)>.068&&Math.abs(x)<.19)pt.y-=.012
+      if(mesh===base&&male){
+        const ax=Math.abs(x)
+        if(upper.fullTank){
+          // Feather the transition under the binding. A binary 12 mm
+          // shoulder step breaks through the strap when the arm turns.
+          const roll=smoothstep(ax,.061,.099)*(1-smoothstep(ax,.176,.235))
+          pt.y-=.012*roll*smoothstep(y,1.36,1.413)*(1-smoothstep(y,1.525,1.575))
+        }else if(y>1.39&&y<1.57&&ax>.068&&ax<.19)pt.y-=.012
+      }
       if(top&&male&&Math.abs(x)<.263){
         const f=(1-smoothstep(y,1.037,1.18))*(1-smoothstep(Math.abs(x),.215,.263))
         const expand=upper.cut==='shirt'||upper.cut==='crew'?.043:.039
@@ -712,6 +747,24 @@ function tailorSkirt(a,warp){
       if(j>0)tri.push(k-1,l-1,k,k,l-1,l)
     }
   }
+  // Return the open edge of the seated waistband inwards. Share the
+  // boundary positions but keep a separate normal across the rolled seam.
+  const turn=pts.length/3
+  for(let i=0;i<n;i++){
+    const k=i*(m+2),u=pts[3*k]-origin.x,w=pts[3*k+2]-.024
+    const radius=Math.max(.001,Math.hypot(u,w))
+    for(const [inset,drop,tone] of [[0,0,.82],[.003,-.0007,.9],[.023,.008,.51]]){
+      const f=1-inset/radius
+      const x=origin.x+u*f,y=rim-drop,z=.024+w*f
+      pts.push(x,y,z)
+      frame.push(.41,Math.abs(x)-.112,z-.126,1)
+      if(pleated)originCloth.push(x,1.005-drop,z)
+      uv.push(i/n,drop)
+      col.push(tone,tone,tone)
+    }
+    const a=turn+3*i,b=turn+3*((i+1)%n)
+    for(let j=0;j<2;j++)tri.push(a+j,b+j,a+j+1,b+j,b+j+1,a+j+1)
+  }
   mesh.geometry.dispose()
   const g=mesh.geometry=new BufferGeometry()
   g.setAttribute('position',new Float32BufferAttribute(pts,3))
@@ -762,11 +815,15 @@ function lapLining(a,visible){
     const rim=shell.userData.sealed.rows-2
     const limit=shell.attributes.position.getZ(rim)-.086
     const hidden=new Uint8Array(p.count),pt=new Vector3()
-    const hip=a.rest.Hips.point.y
+    const hip=a.rest.Hips.point.y,waist=shell.attributes.position.getY(0)
+    // The skin strip exposed by crop tops follows the spine when seated.
+    // The closed skirt uses a different frame. Re-evaluate that overlap in
+    // the seated body pose, retaining all faces which cross the waistband.
     for(let i=0;i<p.count;i++){
-      if(p.getY(i)>hip-.083||p.getY(i)<hip-.50||Math.abs(p.getX(i))>.263)continue
+      const h=p.getY(i)
+      if(h>waist+.053||h<hip-.50||Math.abs(p.getX(i))>.263)continue
       body.getVertexPosition(i,pt)
-      if(pt.z<limit)hidden[i]=1
+      if(pt.z<limit&&(h<=hip-.083||pt.y<waist-.009))hidden[i]=1
     }
     for(let i=0;i<tri.length;i+=3){
       if(!hidden[tri[i]]||!hidden[tri[i+1]]||!hidden[tri[i+2]])
@@ -781,7 +838,7 @@ function lapLining(a,visible){
 export function drape(actor){
   const seated=!!poseFor(actor.config).seated
   foldCloth(actor,seated)
-  seatFacing(actor,seated)
+  seatFacing(actor,seated,garments[actor.config.clothes[0]].fullTank?torsoSection:null)
   const skirt=!!lowerCut(actor.config).closed&&seated
   if(actor.seatSkirt)actor.seatSkirt.visible=skirt
   if(actor.legCover||skirt)lapLining(actor,skirt)

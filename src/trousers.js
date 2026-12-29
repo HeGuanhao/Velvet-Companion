@@ -27,10 +27,15 @@ export function trouserSeams(cut){
     float hem=ridgeAt(frameCloth.w-.102,.005);
     float hemstitch=rowOfStitching((frameCloth.w-.115)*.42,
       atan(frameCloth.z,frameCloth.y)*16.,.00075);
-    float facing=ridgeAt(side,.008)*front*smoothstep(.07,.24,frameCloth.w)
-      *(1.-smoothstep(-.216,-.082,rise))*${plan.crease?'.83':'0.'};
-    diffuseColor.rgb*=1.-.23*hem+.14*hemstitch+.105*facing;
-    clothHeight+=.00091*hemstitch-.00134*hem+.00182*facing;
+    // The pressed ridge catches light to one side. Release at the knee
+    // under flexion, where an uninterrupted bright rule looks painted on.
+    float press=smoothstep(.07,.17,frameCloth.w)*(1.-smoothstep(-.208,-.086,rise))
+      *${plan.crease?'.93':'0.'};
+    float relaxed=1.-.62*compression.z*ridgeAt(frameCloth.x-.01,.092);
+    float facing=ridgeAt(side,.0058)*front*press*relaxed;
+    float returnFold=(ridgeAt(side-.009,.005)+ridgeAt(side+.009,.005))*front*press*relaxed;
+    diffuseColor.rgb*=1.-.23*hem+.14*hemstitch+.194*facing-.081*returnFold;
+    clothHeight+=.00091*hemstitch-.00134*hem+.00164*facing-.00061*returnFold;
   }`
 }
 
@@ -39,7 +44,7 @@ export function trouserSeams(cut){
 // 'break' controls the amount of spare length resting on the instep.
 const cuts={
   straight:{width:[68,71,75,90],depth:[70,73,76,99],break:5,fade:.85,crease:0},
-  pressed:{width:[52,57,65,86],depth:[59,63,72,94],break:2.4,fade:.88,crease:3.9},
+  pressed:{width:[51,58,65,88],depth:[59,64,73,95],break:2.1,fade:.89,crease:5.3},
   dress:{width:[56,61,68,87],depth:[61,65,74,94],break:2,fade:.85,crease:3.8},
   flare:{width:[82,66,62,81],depth:[77,60,65,93],break:4,fade:.88,crease:2.1},
   parallel:{width:[79,77,82,97],depth:[71,71,78,96],break:5.1,fade:.91,crease:4.1},

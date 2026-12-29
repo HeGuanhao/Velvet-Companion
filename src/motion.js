@@ -26,7 +26,7 @@ export const gestures=[
 // Unhurried, independent beats. Use the same clock as the pose so pausing
 // and resuming never jumps to a new phase. No arm IK runs on ordinary idles.
 function interlude(a,now){
-  if(!a.ambient||now<(a.restUntil||0))return null
+  if(!a.ambient||a.config?.workRole||now<(a.restUntil||0))return null
   const work=!!a.onDuty,cycle=work?37:54
   const t=(now+(a.male?3.9:0))%cycle
   const beats=work?[[7,'focus',3.8],[19,'listen',3.1],[31,'rest',3.35]]:
@@ -75,8 +75,12 @@ function raised(a,g,pose,side,hold){
   if(id==='wave'){
     axis.x+=s*flick
     axis.z+=.24*flick
-    palm.x+=s*.21*flick
-    pole.x+=s*.104*flick
+    // A small roll follows the main wrist motion, with less excursion
+    // at the elbow when starting from an already raised arm.
+    const held=pose.id==='peace'||pose.id==='salute'
+    palm.x+=s*.27*flick
+    palm.y+=.062*flick
+    pole.x+=s*(held?.044:.086)*flick
   }else if(id==='peace'){
     wrist.x-=s*.039
     wrist.y-=.009
@@ -94,9 +98,9 @@ function raised(a,g,pose,side,hold){
   }else if(id==='tip'){
     // Stop outside the temple, leaving room for the hairline and earrings.
     wrist.x+=s*.024
-    wrist.y+=.079
-    wrist.z-=.058
-    axis.set(-s*(.96-flick),.63,.13)
+    wrist.y+=.075
+    wrist.z-=.046
+    axis.set(-s*(.96-flick),.58+.17*flick,.19)
     palm.set(-s*.24,-.89,.64)
     pole.set(s*.83,-1.33,-.14)
   }else{
@@ -150,22 +154,24 @@ export function moveArm(a,pose,g){
   const travel=start.lerp(end,blend),arc=cue.arc
   travel.x+=s*arc*(chest?.075:.061)
   travel.z+=arc*(pose.seated?.094:chest?.141:id==='tip'?.151:.112)
-  travel.y+=arc*(id==='tip'?.026:t<.5?.005:-.018)
+  travel.y+=arc*(id==='tip'?.026:.005-.023*rise(t,.36,.64))
   const direction=travel.clone().sub(bend).normalize()
   guide.lerp(pole,rise(blend,0,.85)).addScaledVector(v(s,0,-.14),arc*.32)
-  if(Math.abs(guide.clone().normalize().dot(direction))>.99)guide.x+=s*.21
+  // Deflect the elbow gradually before the pole approaches the arm axis.
+  const parallel=Math.abs(guide.clone().normalize().dot(direction))
+  guide.x+=s*.21*rise(parallel,.955,.997)
   reach(a,side,travel,guide)
   wrist.quaternion.copy(wrist.parent.getWorldQuaternion(new Quaternion()).invert().multiply(q0.slerp(q1,handBlend)))
   // Guide the palm with the forearm through the middle of a reach. The
   // articulated fingertip pose and the final contact stay unconstrained.
-  if(arc>.001){
+  if(arc>0){
     const fore=wrist.position.clone().normalize()
     const hand=a.bones[key+'Middle1'].position.clone().normalize().applyQuaternion(wrist.quaternion)
     const angle=fore.angleTo(hand)
     const limit=id==='tip'?.37:.51
     if(angle>limit){
       const bend=new Quaternion().setFromUnitVectors(hand,fore)
-      wrist.quaternion.premultiply(new Quaternion().slerp(bend,(1-limit/angle)*Math.sqrt(arc)))
+      wrist.quaternion.premultiply(new Quaternion().slerp(bend,(1-limit/angle)*arc*(1.57-.57*arc)))
     }
   }
   for(const [b,q] of fingers)b.quaternion.slerp(q,1-handBlend)
@@ -200,7 +206,7 @@ export function expression(a,seconds,idle,g){
     roll+=c.roll
     smile+=c.smile
     brow+=c.brow
-    cheek+=c.dimple+.13*c.smile
+    cheek+=c.dimple+.16*c.smile
     wink=c.wink
     blink=id==='wink'?blink*(1-b):Math.max(blink,c.blink)
     x+=c.gazeX*.001
@@ -216,11 +222,12 @@ export function expression(a,seconds,idle,g){
   const channel=(key,value)=>a.avatar.setExpression(key,clamp(value,0,1))
   channel('mouthSmile',smile)
   channel('mouthDimple',cheek)
+  const lift=.118*smoothstep(smile,.16,.73)+.084*Math.max(0,smile-.14)
   for(const side of ['Left','Right']){
     const left=side==='Left'
     channel('browInnerUp'+side,rest+.23*brow)
     channel('browOuterUp'+side,brow*(left?.85:1))
-    channel('eyeSquint'+side,(squint+cheek*.76+.12*Math.max(0,smile-.14)+(left?.08*wink:0))*(1-(left?Math.max(wink,blink):blink)))
+    channel('eyeSquint'+side,(squint+cheek*.72+lift+(left?.08*wink:0))*(1-(left?Math.max(wink,blink):blink)))
     channel('eyeBlink'+side,left?Math.max(wink,blink):blink)
   }
   a.detailMesh?.mesh.material.userData.lids?.set(Math.max(wink,blink),blink)

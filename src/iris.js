@@ -63,7 +63,7 @@ export function iris(mat,actor,colour){
       float high=(opticPoint.y-aperture.w)*1000.;
       vec2 q=vec2(sign(opticPoint.x)*(lateral-aperture.x),aperture.y-high)/aperture.z-irisGaze*7.95;
       float r=length(q);
-      float theta=atan(q.y,q.x);
+      float theta=atan(q.y,q.x+1e-7);
       float aa=min(.13,max(.016,.55*fwidth(r)));
       float fine=1.-smoothstep(.041,.202,fwidth(r));
       float location=clamp((lateral-corners.x)/max(3.,corners.y-corners.x),.0001,.9999);
@@ -89,19 +89,27 @@ export function iris(mat,actor,colour){
       white*=.98-.2*edge;
       // Taper the radial frequencies before they collapse into one pixel.
       // The collarette, limbus and pupil still read at desktop-pet scale.
-      float detail=fine*(1.-smoothstep(.018,.069,fwidth(r)/max(.35,r)));
+      // A single cutoff erases every fibre at once. Keep broad bundles
+      // behind the fine striations as the eyes shrink in the wardrobe.
+      float angular=fwidth(r)/max(.33,r);
+      float bundles=fine*(1.-smoothstep(.051,.136,angular));
+      float detail=fine*(1.-smoothstep(.018,.065,angular));
       float phase=theta+sin(7.*theta+.79*r)*.018;
       float flecks=.48*sin(40.*phase+.85*sin(7.*r-21.*phase))+
           .28*sin(83.*phase-2.*r+sin(theta*14.))+.27*cos(theta*113.+5.*r);
       float radial=sin(12.*theta+sin(phase*21.)+.99*r);
       float veins=abs(sin(33.*theta+radial+2.2*sin(6.5*r+theta*19.)));
       float grains=sin(71.*phase-6.*r)*cos(7.*theta+17.*r);
-      float ring=.526+fine*(.038*radial+.029*sin(phase*31.))+.025*grains*detail;
-      float gold=exp(-pow(abs(r-ring)/.108,2.));
-      float outer=1.-smoothstep(.775,.964,r+.015*radial*fine);
+      float spokes=sin(phase*27.+.82*radial+2.37*r);
+      float ring=.536+bundles*(.039*radial+.031*spokes)+.019*grains*detail;
+      float gold=exp(-pow(abs(r-ring)/.126,2.));
+      float outer=1.-smoothstep(.786,.966,r+.021*radial*fine+.014*spokes*bundles);
       float holes=detail*pow(1.-veins,2.)*exp(-pow(abs(r-ring-.05)/.138,2.));
-      vec3 ir=irisTint*((.73+1.16*smoothstep(-.42,.725,q.y))+.175*radial*fine+(.616*flecks+.236*grains)*detail);
-      ir+=gold*vec3(.115,.061,.022)*(.77+.17*radial*fine);
+      vec3 ir=irisTint*((.73+1.16*smoothstep(-.42,.725,q.y))+.115*radial*fine+.187*spokes*bundles+(.501*flecks+.201*grains)*detail);
+      // A warmer, broken collarette encircles a darker pupillary zone.
+      ir=mix(ir,ir*vec3(1.07,.79,.62),.66*gold);
+      ir+=gold*vec3(.118,.063,.017)*(.75+.21*radial*fine+.28*spokes*bundles);
+      ir*=.68+.32*smoothstep(.39,.57,r);
       ir+=vec3(.035,.027,.019)*smoothstep(-.22,.85,q.y);
       // Offset the inner collarette and the darker outer crypts.
       float ray=sin(phase*138.+2.3*r+1.26*sin(42.*phase+r*6.));
@@ -112,6 +120,9 @@ export function iris(mat,actor,colour){
       ir=mix(vec3(.0017,.0013,.0026),ir,smoothstep(opening-aa,opening+.032+aa,r));
       float rim=1.-smoothstep(.907-aa,1.005+aa,r);
       vec3 eye=mix(white,ir,rim)*(1.-darkLid);
+      // Retain a soft iris centre and a darker top margin when the
+      // pupil and catchlight would otherwise merge into a single pixel.
+      eye*=1.-.105*(1.-fine)*rim*upperShade;
       diffuseColor.rgb=eye;
     `).replace('#include <opaque_fragment>',`
       // Soft rectangular window, lower bounce and a very small pin light.
@@ -119,14 +130,14 @@ export function iris(mat,actor,colour){
       vec2 refl=q+vec2(-normal.x*.213,normal.y*.17)+irisGaze*3.19;
       // The upper pane follows the cornea. Taper it under the mobile lid
       // and bend its far corner, leaving the pupil mostly unlit.
-      vec2 glass=refl+vec2(.347,.273);
+      vec2 glass=refl+vec2(.322,.286);
       glass.y-=.22*glass.x-.392*glass.x*glass.x;
       float visiblePane=smoothstep(-.16,1.94,nearLid)*(1.-smoothstep(.53,.97,closure));
-      vec2 a=abs(glass/vec2(.109,.088));
+      vec2 a=abs(glass/vec2(.118,.099));
       float dist=pow(pow(a.x,3.24)+pow(a.y,3.24),1./3.24);
       float pane=(1.-smoothstep(.61-2.*aa,1.32+2.*aa,dist))*(.7+.29*smoothstep(.07,.57,a.x))*visiblePane;
-      float pin=exp(-pow(length((refl-vec2(.449,.341))/vec2(.053+aa,.034+aa)),2.));
-      vec2 seam=glass-vec2(.174,.019);
+      float pin=exp(-pow(length((refl-vec2(.449,.341))/vec2(.053+aa,.034+aa)),2.))*(.26+.74*fine);
+      vec2 seam=glass-vec2(.165,.018);
       float accent=exp(-pow(length(seam/vec2(.028+aa,.055+aa)),2.));
       float skylight=exp(-pow(length((refl+vec2(.04,.352))/vec2(.61,.189)),2.));
       float bounce=exp(-pow(abs(r-.806)/.091,2.))*smoothstep(.28,.76,q.y);
@@ -139,7 +150,7 @@ export function iris(mat,actor,colour){
       outgoingLight=mix(outgoingLight,eye*(.861+.12*normal.z),.73);
       outgoingLight+=rim*(1.-.86*closure)*(vec3(.998,1.11,1.29)*pane+vec3(.192,.176,.181)*pin
           +vec3(.043,.033,.021)*bounce+vec3(.021,.032,.039)*flare
-          +vec3(.081,.096,.119)*accent*visiblePane+vec3(.011,.016,.02)*skylight
+          +vec3(.204,.238,.268)*accent*visiblePane+vec3(.011,.016,.02)*skylight
           +vec3(.036,.049,.061)*vault+vec3(.036,.046,.06)*halo);
       outgoingLight+=vec3(.207,.18,.166)*water*(.372+.628*abs(horizontal))+vec3(.216,.144,.126)*innerWet;
       #include <opaque_fragment>

@@ -26,19 +26,25 @@ function frame(a,side,arm){
     front:new Vector3(0,0,1),across:new Vector3(),around:new Vector3()}
 }
 
+// Grade the portion over the raised thigh with the hip, in both the
+// pattern and the final lap pass. A fixed cutoff creases wide builds.
+const hipSpan=a=>1+.095*(a.config.build||0)
+
 // Never pull a shirt tail into the hip joint. In a deep squat the left hip
 // flexes past 120 degrees. Fabric slides up that side and gathers on the
 // outside of the thigh, while the back panel stays below the belt.
-function seatHem(a,x,y,z,low,tailored){
+function seatHem(a,x,y,z,low,tailored,span){
   const hip=a.rest.Hips.point.y
   const raised=!lowerCut(a.config).paired
   const front=s(z,-.090,.114)
-  const side=tailored?s(x,-.113,.147):s(x,-.035,.134)
+  // Keep ribbed cloth tucked at the centre and side seam. Only the strip
+  // spanning the raised thigh follows the higher hip crease.
+  const side=span?.96*s(x,.011,.111)*(1-s(x/span,.125,.195)):tailored?s(x,-.113,.147):s(x,-.035,.134)
   const bend=raised?side*s(z,-.139,.091):0
   const stop=hip+(a.male?.304:.254)
   const amount=clamp((stop-y)/(stop-low),0,1)
   const hem=hip+lerp(a.male?-.052:-.002,a.male?.016:.038,front)+bend*(a.male?.119:.105)
-  const yy=y+(hem-low)*amount*(.76+.24*amount)
+  const yy=y+(hem-low)*amount*(.76+.24*amount)-(span?.034:0)*front*(1-side)*amount
   // A jacket has a supported front: stress runs from the button to the
   // lifted hip. Leave the outer quarters free to drape over the trousers.
   // Reserve the deeper, stacked compression for unstructured fabrics.
@@ -53,7 +59,13 @@ function seatHem(a,x,y,z,low,tailored){
     ease=(.006+.008*bend)*fold+.005*bend
   }
   const radius=Math.max(.07,Math.hypot(x,z-.022))
-  const waist=amount*(tailored?.02:a.male?.046:.10)
+  if(span){
+    // The free thigh pushes forward. Distribute its load across the
+    // front quarter before the contact solver tests individual vertices.
+    const wrap=.004+.005*s(z,.048,.1)+.010*s(-x,.079,.122)*s(z,.03,.117)
+    ease+=amount*wrap*s(Math.abs(x),.084,.143)*s(z,-.065,.03)
+  }
+  const waist=amount*(span?.006:tailored?.02:a.male?.046:.10)
   return [x*(1-waist+ease/radius),yy,.022+(z-.022)*(1-waist-.08*bend*amount+ease/radius)]
 }
 
@@ -281,6 +293,64 @@ function mountCuffs(actor,mesh,count){
   }
 }
 
+// Expose the wrist when the wearer puts on a watch. Measure from
+// the lowest corner of the actual cuff, with the sleeve still in its
+// bind frame. Regrade below the elbow, before the edging is attached.
+function exposeWrist(a,g,indices,f){
+  const {position:p,skinIndex:ids,skinWeight:weights}=g.attributes
+  const fore=a.avatar.bones.indexOf(a.bones.RightForeArm)
+  const wrist=a.rest.RightHand.point,dir=f.down,pt=new Vector3()
+  let edge=Infinity
+  const local=[]
+  for(const i of indices){
+    pt.fromBufferAttribute(p,i).sub(wrist)
+    const d=pt.dot(dir)
+    if(d<-.076||d>.215||pt.addScaledVector(dir,-d).lengthSq()>.012)continue
+    local.push([i,d])
+    edge=Math.min(edge,d)
+  }
+  if(edge>=.049)return
+  const slide=Math.min(.079,.049-edge)
+  for(const [i,d] of local){
+    const w=1-s(d,edge+.018,.21)
+    pt.fromBufferAttribute(p,i).sub(wrist).addScaledVector(dir,-d)
+    const radius=pt.length()
+    if(radius>.002&&radius<.037)pt.setLength(lerp(radius,.037,w))
+    pt.add(wrist).addScaledVector(dir,d+slide*w)
+    p.setXYZ(i,pt.x,pt.y,pt.z)
+    if(d+slide*w<.127){
+      ids.setXYZW(i,fore,0,0,0)
+      weights.setXYZW(i,1,0,0,0)
+    }
+  }
+  // Long-sleeve proxies omit the wrist triangles they cover. Bring
+  // only the local skin patch back from the same shaped body. Keep
+  // the exact vertex indices so the palm and forearm remain welded.
+  ids.needsUpdate=weights.needsUpdate=true
+  const body=a.root.getObjectByName('body').geometry
+  const skin=body.attributes.position,inside=new Uint8Array(skin.count)
+  for(let i=0;i<skin.count;i++){
+    pt.fromBufferAttribute(skin,i).sub(wrist)
+    const d=pt.dot(dir)
+    if(d<-.047||d>.091||pt.addScaledVector(dir,-d).lengthSq()>.008)continue
+    inside[i]=1
+    if(d>.05){
+      pt.multiplyScalar(-.405*s(d,.046,.078))
+      skin.setXYZ(i,skin.getX(i)+pt.x,skin.getY(i)+pt.y,skin.getZ(i)+pt.z)
+    }
+  }
+  const next=[]
+  for(const ix of [body.index.array,a.baseIndex]){
+    for(let j=0;j<ix.length;j+=3){
+      const a0=ix[j],b=ix[j+1],c=ix[j+2]
+      const patch=!!(inside[a0]||inside[b]||inside[c])
+      if(patch===(ix===a.baseIndex))next.push(a0,b,c)
+    }
+  }
+  skin.needsUpdate=true
+  body.setIndex(next)
+}
+
 function prepare(a,mesh,top){
   const {geometry:g,material}=mesh
   const cut=garments[mesh.name.slice(8)],[bodyEase,limbEase]=cut.ease
@@ -384,6 +454,27 @@ function prepare(a,mesh,top){
             vec.z-=s(z,.062,.11)*s(u,.074,.148)*.010*bell((h-.278)/.087)
           }
         }
+      }
+      if(cut.fullTank){
+        // Provide ease across the moving deltoid while retaining the
+        // binding's attachment to the chest on the supporting side.
+        const cap=bell((y-neck+.146)/.056)*s(u,.108,.196)*s(z,.033,.083)
+        const curve=s(u,.127,.207)*bell((y-neck+.158)/.068)*s(z,.019,.088)
+        const back=1-s(z,-.055,.046)
+        const strap=s(u,.106,.183)
+        vec.z+=.0064*cap+.0053*curve-.0017*strap*back*s(y,neck-.235,neck-.096)
+        vec.y+=.0012*strap*s(y,neck-.115,neck-.046)*(1-s(z,.018,.081))
+        const underarm=strap*bell((y-neck+.221)/.067)*bell((z-.035)/.099)
+        const build=a.config.build||0
+        const bicep=strap*bell((y-neck+.187)/.049)*s(z,.024,.093)*(.57+.43*build)
+        vec.x+=Math.sign(x)*(.0075*bicep-(.019+.012*build)*underarm-(.012+.004*build)*curve)
+        // Keep the side binding clear when the supporting shoulder drops.
+        const ease=s(build,.12,.84),drop=1-(a.config.taper??.76)
+        const armhole=(.009+.009*drop)*bell((h-.286)/.082)*s(u,.11,.179)
+        const yoke=.010*(1-s(h,-.06,.09))*s(u,.057,.143)
+        vec.x+=side*ease*(armhole+yoke)
+        vec.z+=.0115*bicep
+        vec.y-=.027*underarm
       }
       if(cut.hemInset){
         // Taper the fronts and side seams together. Ease out at the ribs
@@ -542,14 +633,16 @@ function prepare(a,mesh,top){
     origin.copyArray(p.array)
   }
   garmentSculpt(a,g,cut.id,indices,top?null:contact)
+  if(top&&a.config.watch==='classic'&&!cut.sleeveless&&!cut.shortSleeve)exposeWrist(a,g,indices,frames[0])
   if(cut.sleeveIsland)setSleeves(g,indices,frames,cut.sleeveIsland)
   if(cut.finish==='top_tux')mountCuffs(a,mesh,4)
   if(top)bindElbows(a,g,cut)
   // Snapshot both poses after shaping. Restoring a pre-press hem would
   // undo the tailored waist the first time the character stood back up.
+  const span=cut.fullTank?hipSpan(a):0
   for(let k=0;k<rows.length;k++){
     const i=rows[k],x=p.getX(i),y=p.getY(i),z=p.getZ(i)
-    rows[k]=[i,x,y,z,...seatHem(a,x,y,z,low,a.male&&cut.lapel)]
+    rows[k]=[i,x,y,z,...seatHem(a,x,y,z,low,a.male&&cut.lapel,span)]
   }
   cloth.needsUpdate=origin.needsUpdate=p.needsUpdate=true
   if(outer)skinIndex.needsUpdate=skinWeight.needsUpdate=true
@@ -741,7 +834,8 @@ function followLap(a,top,lower){
     const sample=lid.slice()
     for(let i=0;i<size;i++)lid[i]=.5*sample[i]+.25*(sample[wrap(i-1)]+sample[wrap(i+1)])
   }
-  const shaped=a.male&&garments[a.config.clothes[0]].lapel
+  const {fullTank,lapel}=garments[a.config.clothes[0]]
+  const shaped=a.male&&lapel,span=fullTank?hipSpan(a):0
   if(shaped){
     // Share the *final height* across the adjoining panels, not just
     // the raw clearance correction. An isolated high point on a knee
@@ -763,7 +857,8 @@ function followLap(a,top,lower){
   for(const row of top.rows){
     const t=arrival(row),i=Math.floor(t)
     const weight=shaped?1-s(row[2],hip.y-.092,hip.y+.201):1-s(row[5],hip.y+.02,hip.y+.281)
-    const lift=lerp(lid[wrap(i)],lid[wrap(i+1)],t-i)*weight
+    const tuck=span?s(Math.abs(row[4]),.017,.073)*(1-s(row[4]/span,.122,.192)):1
+    const lift=lerp(lid[wrap(i)],lid[wrap(i+1)],t-i)*weight*tuck
     if(lift<.0001)continue
     const r=Math.max(.081,Math.hypot(row[4],row[6]-.024))
     transform(row[0],d.set(.048*row[4]/r,1,.048*(row[6]-.024)/r).multiplyScalar(lift))

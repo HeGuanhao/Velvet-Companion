@@ -53,3 +53,27 @@ export function plantFeet(a,pose){
   for(const [bone,q] of support.joints)bone.quaternion.copy(q)
   a.floor=support.floor
 }
+
+// A moving ankle cannot use the frozen contact from the standing pose.
+// The rigid part of the sole is fully weighted to one foot. Project its
+// points on the current local vertical, without reskinning both shoes.
+export function followTread(a){
+  const {geometry}=a.footwear
+  const {position,shoeCoord}=geometry.attributes
+  const n=position.count/2
+  const q=new Quaternion(),p=new Vector3(),axis=new Vector3()
+  const world=a.root.getWorldQuaternion(new Quaternion())
+  let floor=Infinity
+  for(const [side,key] of ['RightFoot','LeftFoot'].entries()){
+    const b=a.bones[key],base=a.rest[key]
+    const height=a.root.worldToLocal(b.getWorldPosition(p)).y
+    b.getWorldQuaternion(q).invert().multiply(world)
+    axis.copy(down).applyQuaternion(q).applyQuaternion(base.w)
+    const offset=height-axis.dot(base.point)
+    for(let i=side*n;i<(side+1)*n;i++){
+      if(shoeCoord.getY(i)>32)continue
+      floor=Math.min(floor,offset+axis.dot(p.fromBufferAttribute(position,i)))
+    }
+  }
+  a.floor=floor
+}

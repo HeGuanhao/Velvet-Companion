@@ -17,8 +17,15 @@ def finishSleeve():
         stitch=Cord(letter+'    袖衩  ·  面线')
         for u in [.13,.87]:
             def edge(t):
-                p,uv,w,ao=slip(u,t);return p+.24*normal(.29+.54*u,wrist-120),w
-            stitch.add(edge,36,.27,5,3.03)
+                # Measure the direction on the curved placket itself. Give the
+                # thread radius and 1/16 mm rounding room through deep flexion.
+                p,uv,w,ao=slip(u,t)
+                du=slip(u+.001,t)[0]-slip(u-.001,t)[0]
+                dt=slip(u,t+.001)[0]-slip(u,t-.001)[0]
+                n=unit(np.cross(du,dt))
+                if np.dot(n,normal(.29+.54*u,wrist-120))<0:n=-n
+                return p+.41*n,w
+            stitch.add(edge,52,.235,6,3.03)
         for d in [wrist-45,wrist-4.2]:
             stitch.add(lambda t:on(2*pi*t-pi,d,.26,True),84,.32,5,2.84,.72)
         stitch.build()

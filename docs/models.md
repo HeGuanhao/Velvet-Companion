@@ -55,6 +55,15 @@ garment('bottom_city','都市直筒裤','#514c48',1,'trousers','cotton',{
 
 这套方法是按姿势做近似接触。面料参数是造型用的间距和权重。长披风、悬空配件、极端动作和全新拓扑仍需检查自相交、动作中间帧和边界，现有测试只覆盖已定义的样本。
 
+### 风衣、工作服和配饰
+
+- **外层衣摆**。短款与长款共用 [tails.js](../src/tails.js)。站立时，[coatRoom.js](../src/coatRoom.js) 从实际下装和凸起的口袋采样，按高度和周向插值得到净空。在需要留量的位置放开衣片，保留其余区域的垂直轮廓。坐下时，[seatCoat.js](../src/seatCoat.js) 使用腿面、裙面与口袋的深度分布铺设衣摆，长出的部分顺地面弯折。长款敞开时，[coastDetails.js](../src/coastDetails.js) 记录左右门襟底端的网格顶点。衣摆跟随这些点的实际位置，修正幅度沿衣片逐渐减小。[接缝测试](../tests/fittings.js) 会检查站立、坐下再起身时的接点距离。新增风衣时同时测试宽裤、贴身裤和裙子。
+- **独立佩戴栏**。在 [accessories.js](../src/accessories.js) 定义栏位和稳定编号，使用 [wearables.js](../src/wearables.js) 定位实物，按需在 [fitting.js](../src/fitting.js) 添加手部目标。腕表用 [wrist.js](../src/wrist.js) 测量手腕截面。换配饰要验证原款卸载、快速连点、坐姿、手持物共存，以及退出游戏重开后的状态。新栏位也要验证 Windows 存档的读取和过滤。
+- **工作服**。[work.js](../src/work.js) 根据兼职编号及角色复制装扮，临时借用衣服与道具。工作中使用 [workMotion.js](../src/workMotion.js) 的动作，到期重新显示日常造型。请同时检查切换角色、跨次启动、到期未领取、工作预览退出。不要将借用的工作服写入玩家的付费清单或已购目录。
+- **翻页**。[pages.js](../src/pages.js) 从当前角色的目录拼出上衣、下装、鞋履、商城套装及工作服，再筛选和分页。单品卡片保留未筛选目录中的原始索引，新款应在「全部」和对应分类中指向同一件衣服。
+
+按 [Blender 文档](blender.md#准备环境) 安装 Playwright 和 Chrome 后，运行 `npm.cmd run test:studio` 即可单独检查试衣间操作。脚本用内存数据模拟 Windows 消息和兼职时钟，用真实 WebGL 场景检查目录、试戴、上班时重启、换人、双人对比、退出预览、下班换回和领取报酬。测试不需要启动 Windows 客户端或打开玩家存档。
+
 ## 发型、脸部和动作
 
 - [figure.js](../src/figure.js) 在原始身体上叠加角色雕形和体型，随后计算捏脸与穿搭。默认脸见 [looks.js](../src/looks.js)，预设和定妆见 [faces.js](../src/faces.js)。变更捏脸字段时要同时检查网页存档、[Windows 规则](../desktop/ProfileRules.cs) 和预览撤销。
@@ -84,6 +93,11 @@ node -e "const f=require('node:fs'), z=require('node:zlib'); f.mkdirSync('.work'
 [男士西装](https://www.julesb.com/product/boss-virgin-wool-h-jeckson-2pcs-224-suit-844968)、[女款单排扣西装](https://www.marksandspencer.com/single-breasted-blazer-with-wool/p/clp60690151)和[戗驳领礼服](https://cadandthedandy.com/products/single-breasted-peak-lapel-dinner-suit-in-black-barthea-1)用于观察领面宽度、领尖方向和口袋位置。运动、夏日款参考了[打褶短裤](https://www.lyst.com/clothing/krost-pleated-shorts/)、[运动裤](https://www.nordstrom.com/s/loose-fit-nylon-track-pants/9041353)、[短袖翻领衫](https://www.neimanmarcus.com/p/onia-mens-linen-knit-short-sleeve-camp-shirt-prod287440171)与[罗纹背心](https://www.reddress.com/products/z-supply-white-cotton-jaidynn-whipstitch-rib-tank)的剪裁。
 
 权重与遮挡的设计也参考了 ZEPETO 的[服装绑定](https://docs.zepeto.me/studio-guide/3d-rigging-clothing)和[遮罩指南](https://docs.zepeto.me/studio-guide/3d-masking)。这些公开资料用于观察和学习，发行包内的模型与素材来源见[素材记录](../ASSETS.md)和[第三方声明](THIRD-PARTY.txt)。
+
+### 海岸衣橱参考
+
+- 祁川的叶纹衬衫、罗纹背心与蓝色运动镜片参考 [Rockstar 公布的街景与穿搭画面](https://www.rockstargames.com/VI/media/screenshots)，分别观察翻领、领圈和镜腿的轮廓。
+- 伊芙的两件风衣参考 [Vogue 的卡其短风衣搭配](https://www.vogue.com/article/kylie-jenner-trench-coat-fall-style)和 [Marie Claire 的长风衣造型](https://www.marieclaire.com/fashion/celebrity-style/kylie-jenner-hailey-bieber-khy-trench-coat-belted-bag/)。手包参考 [Vogue 的巴黎穿搭图片](https://www.vogue.com/article/kylie-jenner-minimalist-paris-wardrobe)。图像只作剪裁、材质和搭配参考，模型和纹样在项目内制作。
 
 ### 首尔衣橱参考
 

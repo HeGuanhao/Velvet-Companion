@@ -1,6 +1,7 @@
 import {createElement,ShoppingBag,Coins,Check,Flower,Shirt,Sparkles,PersonStanding,BriefcaseBusiness,CalendarDays,Eye,X} from 'lucide'
 import {tops} from './catalog.js'
 import {names} from './looks.js'
+import {uniforms} from './work.js'
 import {jobs,products,remaining,dayKey,petReward,petProgress} from './game.js'
 import {game} from './profile.js'
 
@@ -32,18 +33,22 @@ export function daily(btn,preview){
   const top='<div class="wallet"><span>'+icon(Coins)+'<strong>'+game.coins+'</strong> 金币</span>'+
     btn('checkin',icon(done?Check:CalendarDays)+(done?'今日已签':'签到 +80'),'',done?'disabled':'')+progress+'</div>'
   const work=game.shift?jobs.filter(j=>j.id===game.shift.id):jobs
-  const board='<h2>派去打工</h2><div class="listing">'+work.map(job=>
+  const board='<h2>派去打工</h2><div class="listing shop work">'+work.map(job=>
     item(BriefcaseBusiness,job.name,(game.shift?names[game.shift.gender]+' · ':timeLabel(job.seconds)+' · ')+'报酬 '+job.pay+' 金币',
-    game.shift?btn('claim','领取报酬'):btn('job:'+job.id,'出发'))).join('')+'</div>'
+    btn('uniform:'+job.id,icon(Eye)+(preview?.id===job.id?'预览中':'预览'),'预览'+job.name+'工作服与动作',
+      'aria-pressed="'+(preview?.id===job.id)+'"')+
+    (game.shift?btn('claim','领取报酬'):btn('job:'+job.id,'出发','派去'+job.name+'打工')))).join('')+'</div>'
   const shop='<h2>绮遇商城</h2><div class="listing shop">'+products.map((p,i)=>{
     const bought=game.owned.includes(p.id),selected=p===preview
     const tryOn=btn('preview:'+p.id,icon(Eye)+(selected?'预览中':'预览'),(selected?'退出预览':'预览')+p.name,'aria-pressed="'+selected+'"')
     return item([Shirt,Flower,Sparkles,PersonStanding][i],p.name,p.kind+(bought?' · 已拥有':' · 男女通用'),
       tryOn+(bought?btn('wear:'+p.id,'使用','使用'+p.name):btn('buy:'+p.id,icon(Coins)+p.price,'花 '+p.price+' 金币购买'+p.name)),p.id)
   }).join('')+'</div>'
-  return top+board+shop+'<p class="note">预览不扣金币，退出后恢复原造型。打工期间可以换装，关闭游戏也会计时。</p>'
+  return top+board+shop+'<p class="note">预览不扣金币，退出后恢复原造型。出发后桌宠会换上工作服，下班自动换回。关闭游戏也会计时。</p>'
 }
 export function previewBar(item,btn){
+  if(item.work)return '<b><small>工作预览</small>'+uniforms[item.id].name+'</b>'+btn('stopPreview','退出预览')+
+    (game.shift?'':btn('job:'+item.id,'出发'))
   const owned=game.owned.includes(item.id)
   return '<b><small>预览中</small>'+item.name+'</b>'+btn('stopPreview','退出预览')+
     (owned?btn('wear:'+item.id,'使用'):btn('buy:'+item.id,'购买 · '+item.price))

@@ -11,6 +11,7 @@ import {checkVanity} from './vanity.js'
 import {checkPortrait} from './studio-face.js'
 import {checkNecklaces} from './pendant.js'
 import {checkMotion} from './motion.js'
+import {checkFittings} from './fittings.js'
 import {checkSleeves} from './sleeves.js'
 import {bottoms,tops,shoes} from '../src/catalog.js'
 import {loadStudioPack} from '../src/library.js'
@@ -36,6 +37,7 @@ if(rank===0){
   await checkVisibility(new Actor(pkg))
   await checkMotion(new Actor(pkg))
   await checkSleeves(new Actor(pkg))
+  await checkFittings(new Actor(pkg))
 }
 let row=0
 const morphs=[...shapes,...[-1,1].flatMap(build=>[-1,1].map(waist=>({build,waist})))]

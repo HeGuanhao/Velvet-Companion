@@ -1,3 +1,4 @@
+import {workTurn} from './workMotion.js'
 import * as T from 'three'
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
 import {poseFor,gestureAt} from './poses.js'
@@ -134,10 +135,13 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
    const action=seated&&gestureAt(actors[active],time)
    const spinRoom=action?.id==='spin'?T.MathUtils.smoothstep(Math.min(action.t,1-action.t),0,.115):0
    // Keep the framing steady at the widest point of the seated gesture.
-   const feetSpace=Math.max(1.59*spinRoom,.93+.51*Math.abs(Math.sin(sittingAngle)))
+   // A resting bag sits beyond the left hip. Reserve its full sweep in
+   // narrow windows. Following the live hand would pump the camera on taps.
+   const bag=seated&&actors[active].worn?.handbag
+   const feetSpace=Math.max(1.59*spinRoom,bag?1.22:0,.93+(bag?.54:.51)*Math.abs(Math.sin(sittingAngle)))
    const frame=style?style.height:eyeView?Math.max(.143,.207/ar):portrait?Math.max(pair ? .51:.505,(pair ? .87:.34)/ar):half?Math.max(.946,(pair ? 1.34:.64)/ar):Math.max(seated?(M?1.57:1.42):pet?1.98:!pair&&!M?1.87:2.04,(pair?(widePair?2.16:1.56):seated?feetSpace:1.12)/ar)
    camera.fov=portrait?15:19
-   const mid=style?style.centre:eyeView?1.55:portrait?(pair?1.459:1.479):half?1.285:seated?(pet?frame/2-.216-.125*spinRoom:.467):pet?frame/2-.12:!pair&&!M ? .82:.895
+   const mid=style?style.centre:eyeView?1.55:portrait?(pair?1.459:1.479):half?1.285:seated?(pet?frame/2-(bag?.238:.216)-.125*spinRoom:.467):pet?frame/2-.12:!pair&&!M ? .82:.895
    const distance=frame/(2*Math.tan(T.MathUtils.degToRad(camera.fov*.5)))
    const covered=actors.some((a,i)=>(pair||i===active)&&a.hemFacing&&poseFor(a.config).seated)
    const tilt=style?style.tilt:portrait||half?0:covered?.397:seated?.242:0
@@ -151,7 +155,7 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
      a.root.position.set(pair?(i?1:-1)*offset:0,portrait?1.55-a.eyeY:half?1.585-a.eyeY:0,0)
      const pose=poseFor(a.config),g=gestureAt(a,time)
      const spin=g?.id==='spin'?2*Math.PI*g.cue.turn:0
-     a.root.rotation.y=(i?-.19:.205)+rotate+pose.turn+spin
+     a.root.rotation.y=(i?-.19:.205)+rotate+pose.turn+spin+workTurn(a,time)
      if(pose.seated&&lowerCut(a.config).paired)a.root.rotation.y-=.515
      if(pose.seated&&pair&&!portrait&&!half)a.root.rotation.y+=i?.58:-.31
      if(pose.seated&&!portrait&&!half){

@@ -1,6 +1,7 @@
 import {SkinnedMesh,BufferGeometry,Uint16BufferAttribute,Float32BufferAttribute,DoubleSide,MathUtils} from 'three'
 import {fabric} from './textiles.js'
 import {currentColors} from './dyes.js'
+import {garments} from './garments.js'
 
 const {lerp,smoothstep}=MathUtils,tau=Math.PI*2
 export const pleatCount=24
@@ -70,6 +71,8 @@ export function fitPleats(a,mesh,cut){
   const pos=[],uv=[],shade=[],weights=[],indices=[],ids=[],frames=[]
   const rows=24,n=pleatSides
   const profile=cut.pleat,hem=skirtHem(profile),top=profile===true?.906:.925
+  const outer=garments[a.config.clothes[0]].trench
+  const cuff=a.rest.Neck.point.y-.364-.307
   const spread=profile==='gore'?.132:profile==='box'?.056:.051
   const amplitude=profile==='gore'?.046:profile==='box'?.028:.019
   for(let j=0;j<=rows+2;j++){
@@ -78,14 +81,18 @@ export function fitPleats(a,mesh,cut){
     if(!ring)return
     let k=1
     const flare=smoothstep(t,0,.28)*.31+t*.69
-    const strength=smoothstep(t,0,.31)*.60+t*.40
+    // The weight of a coat presses down the pleats underneath. Let
+    // them spring open gradually only below its hem. A long open coat
+    // retains the shallow vertical folds visible between the facings.
+    const free=!outer?1:outer==='long'?0:smoothstep(cuff-y,-.016,.207)
+    const strength=(smoothstep(t,0,.31)*.60+t*.40)*lerp(.22,1,free)
     for(let i=0;i<n;i++){
       const angle=foldAngle(i,profile)
       while(k<ring.length-1&&ring[k].angle<angle)k++
       const l=ring[k-1],r=ring[k]
       const blend=(angle-l.angle)/Math.max(r.angle-l.angle,.000001)
       const fold=foldHeight(i,profile)
-      const depth=.002+spread*flare*t+amplitude*fold*strength-(j>rows?(j-rows)*.0023:0)
+      const depth=.002+spread*flare*t*free+amplitude*fold*strength-(j>rows?(j-rows)*.0023:0)
       const xx=lerp(l.x,r.x,blend)+Math.sin(angle)*depth
       const zz=lerp(l.z,r.z,blend)+Math.cos(angle)*depth
       const yy=y+t*.002*(1-fold)+(j===rows+2?.015:0)

@@ -111,6 +111,9 @@ internal sealed class GameSession : InputFields {
         if(action=="job"){
             var job=rules.jobs.FirstOrDefault(q=>q.id==id as string);
             if(job==null||g.shift!=null){message="同一时间只能接一份工作";return false;}
+            // Start the borrowed shift look on the correct desktop actor.
+            // Keep the user's saved outfit and unlocks untouched.
+            p.companion=i;
             g.shift=new JobTimer {id=job.id,gender=i,until=now+job.seconds*1000L};
             message="已接下「"+job.name+"」，离线也会计时";
             return true;

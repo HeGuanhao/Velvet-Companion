@@ -148,13 +148,23 @@ def bake(name,spec,routes,slot):
     z=(4*z+sum(np.roll(z,t,axis=a) for a in range(2) for t in (-1,1)))/8.
     z=(z-z.mean())/max(.04,z.std())
     z=np.clip(z,-2.3,2.3)
+    if pattern=='basket':
+        # Bouclé has short loops over a thicker group of warp yarns.
+        # Keep their distribution periodic so that arm seams stay closed.
+        curls=heather(rng,size,False)
+        knots=np.clip(curls-.7,0,1.25)
+        z=.79*z+.64*knots
+        tint+=.107*curls.ravel()
     if pattern=='pile':
         # Downsample the short tips as clusters. No isolated black holes
         # between yarns and no hard grid when the actor shrinks.
         clusters=rng.standard_normal(z.shape)
         for _ in range(6):
             clusters=(clusters*2+sum(np.roll(clusters,d,a) for a in (0,1) for d in (-1,1)))/6
-        z=.52*z+.56*clusters/clusters.std()
+        # Lay the ends in the warp direction. Preserve a finer secondary
+        # tuft so the highlight is broken up at a dressing-room distance.
+        nap=.65*clusters+.175*(np.roll(clusters,3,0)+np.roll(clusters,-3,0))
+        z=.29*z+.61*nap/nap.std()+.18*heather(rng,size,True)
         tint*=.37
     fiber=rng.normal(0,.065,z.shape)
     z+=fiber

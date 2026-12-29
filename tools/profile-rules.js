@@ -1,4 +1,5 @@
 import {mkdir,writeFile} from 'node:fs/promises'
+import {accessorySlots} from '../src/accessories.js'
 import {presets} from '../src/looks.js'
 import {poses} from '../src/poses.js'
 import {wardrobe} from '../src/wardrobe.js'
@@ -25,6 +26,7 @@ const rules={
       return item.price?item.code:null
     })).filter(Boolean)})),
   poses:Object.fromEntries(poses.map(({id,product})=>[id,product||''])),
+  accessories:Object.fromEntries(accessorySlots.map(({id,items})=>[id,items.map(([key])=>key)])),
   beards:beards.map(([k])=>k),complexions:complexions.map(([k])=>k),
   eyes:eyePalette.map(([k])=>k),brows:brows.map(([k])=>k)
 }

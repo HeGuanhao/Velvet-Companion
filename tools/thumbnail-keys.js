@@ -1,10 +1,16 @@
 import {hair,tops,bottoms,shoes} from '../src/catalog.js'
+import {accessorySlots} from '../src/accessories.js'
+import {products} from '../src/game.js'
+import {uniforms} from '../src/work.js'
 import {faces} from '../src/faces.js'
 import {brows,beards} from '../src/vanity.js'
 
 // The preview, WebView client and thumbnail exporter must use the same keys.
 // Missing an image throws synchronously while opening its tab in an offline build.
+export const sets=[...products.filter(p=>p.outfits).map(p=>p.id),...Object.keys(uniforms)]
 export const thumbnailKeys=[
+  ...accessorySlots.flatMap(slot=>slot.items.map(([key])=>key)),
+  ...sets.flatMap(key=>[0,1].map(i=>'set-'+i+'-'+key)),
   ...hair.flatMap((list,i)=>list.map(([id])=>'hair-'+i+'-'+id)),
   ...beards.map(([id])=>'beard-'+id),
   ...faces.flat().map(({id})=>id),

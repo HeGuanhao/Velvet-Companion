@@ -76,7 +76,9 @@ function turnHem(g,vertex,indices){
 }
 
 export function pockets(a,mesh,cut,vertex,indices,rim){
-  turnHem(mesh.geometry,vertex,indices)
+  // Skirts carry a continuous, lined hem. The cut on a box skirt is
+  // the hidden lining, with no separate rolled trouser cuffs.
+  if(!cut.closed)turnHem(mesh.geometry,vertex,indices)
   if(cut.cut==='stretch'||(cut.closed&&!rim))return
   const sample=surface(a,mesh.geometry)
   bindWaistband(a,mesh,cut,rim,sample,vertex,indices)

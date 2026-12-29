@@ -185,6 +185,9 @@ def export():
                         q=left @ local @ right
                         out[t,j]=(q.x,q.y,q.z,q.w)
                 assert np.max(abs(out[0]-out[-1]))<.0001
+                # The periodic player expects sign-continuous samples.
+                assert np.all(np.sum(out[1:]*out[:-1],axis=2)>0)
+                out[-1]=out[0]
                 actor['poses'][key]=[len(raw),LAST+1]
                 raw.extend(np.rint(out*32767.).astype('<i2').tobytes())
             elif act['type']=='gesture':

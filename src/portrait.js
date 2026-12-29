@@ -99,12 +99,15 @@ function shapeSmile(geometry,channel){
     if(y<1730||y>1910||x>147)continue
     const cheek=bell((x-80)/34)*bell((y-1789-.36*(67-x))/32)
     const corner=bell((x-38)/19)*bell((y-1857)/23)
+    // The cheek lifts below the eye as the mouth spreads. Fade before
+    // the lid itself to leave its blink and lash attachments untouched.
+    const malar=bell((x-77)/34)*bell((y-1760+.24*(x-70))/17)*T.MathUtils.smoothstep(y,1730,1749)
     const centre=bell(x/26)
     const close=centre*(1.49*bell((y-1873)/8.3)-.91*bell((y-1848)/7.3))
     smile.setXYZ(i,
-      smile.getX(i)+.001*Math.sign(u)*(.61*cheek-.46*corner),
-      smile.getY(i)+.001*(2.81*cheek+1.14*corner+close),
-      smile.getZ(i)+.001*(1.96*cheek-.66*corner))
+      smile.getX(i)+.001*Math.sign(u)*(.67*cheek-1.43*corner+.24*malar),
+      smile.getY(i)+.001*(3.21*cheek+1.06*corner+1.35*malar+close),
+      smile.getZ(i)+.001*(2.12*cheek-.77*corner+.86*malar))
   }
 }
 
@@ -230,9 +233,13 @@ export function portraitLOD(actor,camera,pixels){
   const width=.154*camera.projectionMatrix.elements[5]*pixels/(2*Math.max(.06,-headPoint.z))
   const close=!actor.scrubbing&&width>(patch.near?108:138)
   if(close!==!!patch.near)showPortrait(actor,close)
-  const transition=T.MathUtils.smoothstep(width,110,258)
+  // Let the brow strands and their mipmapped root wash cross-fade well
+  // before the head mesh changes. Geometry-only relief has its own fade
+  // so a small head and a live slider preview retain the normal map.
+  const transition=T.MathUtils.smoothstep(width,86,238)
   const data=patch.mesh.material.userData
   if(data.nearLevel)data.nearLevel.value=transition
+  if(data.meshRelief)data.meshRelief.value=patch.near?T.MathUtils.smoothstep(width,138,245):0
   patch.projectedWidth=width
   if(actor.archStrands){
     actor.archStrands.visible=patch.mesh.visible&&transition>.001

@@ -4,7 +4,7 @@
 
 ## 准备环境
 
-0.4.1 在 Windows x64、Blender 5.3.1、Node.js 24.13 和 Chrome 上验证。Blender 使用自带 Python 和 NumPy。扫描工具用 Playwright 启动临时浏览器，只读取本机开发服务，和玩家存档分开。
+0.4.4 在 Windows x64、Blender 5.3.1、Node.js 24.13 和 Chrome 上验证。Blender 使用自带 Python 和 NumPy。扫描工具用 Playwright 启动临时浏览器，只读取本机开发服务，和玩家存档分开。
 
 ```powershell
 npm.cmd ci --legacy-peer-deps
@@ -22,7 +22,9 @@ npm.cmd run models -- --room
 | `.work/blender/edit/` | 17 个可编辑文件，加场景共 18 个 |
 | `.work/blender/scenes.json` | 逐个重开工程后记录的对象、形态键与动作统计 |
 | `.work/blender/base/`、`.work/blender/bake/` | 提取的版型和按资源拆分的临时数据 |
-| `public/studio/wardrobe.vlt` | 游戏读取的 115 项运行数据 |
+| `public/studio/wardrobe.vlt` | 游戏读取的 119 项运行数据 |
+
+本版使用 Blender 5.3.1 将 17 份未修改的模型工程一起回导。两次生成的 `wardrobe.vlt` 通过 119 项检查，文件的 SHA-256 一致。这次回导保留了原背景。
 | `public/atelier.png` | 按需生成的 2880 × 1800 试衣间背景 |
 
 ## 修改一款眉毛
@@ -35,7 +37,7 @@ npm.cmd run models -- --room
 npm.cmd run models -- --edits .\my-edits
 ```
 
-确认控制台出现 `115 verified records` 后，复制生成的 `public/studio/wardrobe.vlt` 到仓库同名位置，再启动试衣间。也可在干净的工作区让构建工具在验证后直接安装候选资源。
+确认控制台出现 `119 verified records` 后，复制生成的 `public/studio/wardrobe.vlt` 到仓库同名位置，再启动试衣间。也可在干净的工作区让构建工具在验证后直接安装候选资源。
 
 ```powershell
 npm.cmd run models -- --edits .\my-edits --install
@@ -60,7 +62,7 @@ npm.cmd run dev
 | Loom | 编辑棉布、罗纹、丹宁、花呢、羊毛、绞花、针织、丝缎和丝绒的经纬线路径及粗细 | 保持各条线的顺序、点数和连续性。旧工程没有丝绒样布时，回导会补建。颜色由衣柜染色分区提供 |
 | Hardware | 调整腰头及口袋零件的局部顶点 | 保留原网格行列数、顺序和附着数据 |
 | Lasts、Hosiery | 调整鞋楦、鞋面、鞋底或袜口 | 维持每双鞋左右对应、鞋口和小腿的连接。游戏按体型再贴合 |
-| Jewels | 编辑耳饰、项链和发带的构件 | 保留材质槽、对象名和局部原点。耳垂与衣领位置由游戏取样 |
+| Jewels | 编辑耳饰、项链、发带、眼镜、手提包、腕表和咖啡杯 | 保留材质槽、对象名、局部原点及 `part` 标记。眼镜、表带、提手与杯身的定位在游戏中计算 |
 | Stage | 为两副骨架编辑循环姿势与互动控制曲线 | 24 帧/秒，姿势循环的第 0 帧与第 288 帧需相同。保留角色、动作属性和通道。手、脚与衣物接触在游戏中求解 |
 | Atelier | 编辑房间、道具、材质、光线和相机，重新渲染 | 按 16∶10 构图，左中部留给人物。游戏使用渲染好的静态背景 |
 
@@ -99,6 +101,14 @@ npm.cmd test
 0.4.1 重新生成了 17 个人物、衣物和动作工程，再用 `--edits` 整体回导。两次生成的 114 份记录和压缩模型包逐字节一致，试衣间沿用原来的 `Atelier.blend`。
 
 0.4.0 验收时，18 个未修改的工程整体回导，模型包逐字节一致。单独上移英气眉的一根毛尖后，只有该眉形的记录变化。房间是独立渲染，重复出图会有细微的采样差异。
+
+## 0.4.4 的衣片和配饰
+
+四件新上衣各有独立的版型记录。短风衣和长风衣的衣身在 `Wardrobe-F-top.blend`，腰部以下的活动衣摆由[游戏代码](../src/tails.js)沿玩家实际体型和内搭生成。编辑时先检查腰部接缝，再检查站立和坐下的侧面。
+
+[配饰部件](../tools/blender/carry.py)由 [goldsmith.py](../tools/blender/goldsmith.py) 创建，保存在 `Jewels.blend` 的 `Accessories + café` 集合中。新增部件 `surf`、`ivory`、`classic` 和 `latte` 与原有饰品合成一份 `jewels` 记录。修改旧版工程时，先从当前模板保留新增的四个对象，再替换原来编辑过的部件。不要直接用旧版整份饰品工程覆盖新版。
+
+换装手势由 [fitting.js](../src/fitting.js) 计算，工作动作由 [workMotion.js](../src/workMotion.js) 驱动。改模型后请同时检查抬腕、伸手提包、递杯和迈步，在不同体型下观察手掌与道具、表带与袖口、鞋底与地面的接触。
 
 ## 0.4.3 的发丝和袖肘检查
 
