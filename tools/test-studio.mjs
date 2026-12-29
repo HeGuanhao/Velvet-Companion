@@ -15,9 +15,9 @@ const vite=await createServer({
   plugins:[{name:'studio-test',enforce:'pre',transform(code,id){
     if(id.endsWith('/src/main.js'))return code+`
       window.inspectStudio=()=>({
-        active,pet,busy,trial:preview?.item.id??null,
+        active,pet,busy,part,trial:preview?.item.id??null,
         actors:engine.actors.map(({config:c})=>({
-          role:c.workRole??null,clothes:c.clothes,pose:c.pose,
+          brow:c.eyebrows,density:c.eyebrowDensity,role:c.workRole??null,clothes:c.clothes,pose:c.pose,
           props:[c.eyewear,c.watch,c.handbag].map(x=>x??null)
         }))
       })
@@ -119,6 +119,37 @@ try{
   await check(1,true)
   await tray('edit')
   await check(1,false)
+  await hit('tab:0')
+  // A real wheel event must leave the open subpanel, focus and scroll intact.
+  for(const part of [0,1,3,6]){
+    await hit('part:'+part)
+    await hit('view:face')
+    await page.evaluate(()=>{
+      const box=document.querySelector('#options')
+      box.querySelector('input[type=range]')?.focus({preventScroll:true})
+      box.scrollTop=box.scrollHeight
+      window.scrollAnchor=[box.firstElementChild,document.activeElement,box.scrollTop]
+    })
+    await page.mouse.move(420,480)
+    for(const [delta,target] of [[-120,'eyes'],[120,'face']]){
+      await page.mouse.wheel(0,delta)
+      await page.waitForSelector('#camera [data-do="view:'+target+'"][aria-pressed=true]')
+      assert.ok(await page.evaluate(p=>{
+        const [child,focus,top]=window.scrollAnchor,box=document.querySelector('#options')
+        return box.firstElementChild===child&&document.activeElement===focus&&
+          box.scrollTop===top&&window.inspectStudio().part===p
+      },part))
+    }
+  }
+  await hit('part:0')
+  await hit('view:eyes')
+  assert.equal(await page.evaluate(()=>window.inspectStudio().part),1)
+  await hit('part:5')
+  await hit('set:eyebrows:eyebrow013')
+  await check(1,false)
+  await page.locator('[data-tint="eyebrowDensity"]').fill('150')
+  await page.waitForFunction(()=>window.inspectStudio().actors[1].density===1.5)
+  console.log('Passed wheel isolation, explicit eye close-up and brow selection')
   await catalogue(1)
   await hit('filter:套装')
   await hit('preview:stars')
@@ -135,10 +166,17 @@ try{
   await hit('pet')
   await check(1,true)
   await tray('daily')
+  await hit('uniform:photo')
+  await check(1,false,'photo','photo')
   await hit('job:photo')
+  await page.waitForSelector('[data-do="claim"]')
+  assert.deepEqual(await check(1,false),original)
+  await hit('pet')
   await check(1,true,'photo')
   const saved=structuredClone(account.looks[1])
   assert.equal(saved.watch,'classic')
+  assert.equal(saved.eyebrows,'eyebrow013')
+  assert.equal(saved.eyebrowDensity,1.5)
 
   // Reopening while working should borrow the same look without a save.
   await page.reload()

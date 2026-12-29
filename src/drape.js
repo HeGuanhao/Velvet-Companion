@@ -309,36 +309,52 @@ function exposeWrist(a,g,indices,f){
     local.push([i,d])
     edge=Math.min(edge,d)
   }
-  if(edge>=.049)return
-  const slide=Math.min(.079,.049-edge)
+  // Allow 6 mm between the rolled edge and the upper side of the strap.
+  // Measure the actual shaped forearm: fixed 37 mm cylinders can leave a
+  // wide black ring, especially when a fitted shirt slides up the arm.
+  const edgeTarget=.041
+  if(edge>=edgeTarget)return
+  const slide=Math.min(.084,edgeTarget-edge)
+  const body=a.root.getObjectByName('body').geometry
+  const skin=body.attributes.position,inside=new Uint8Array(skin.count)
+  let radius=0
+  for(let i=0;i<skin.count;i++){
+    pt.fromBufferAttribute(skin,i).sub(wrist)
+    const d=pt.dot(dir)
+    if(d<-.047||d>.112||pt.addScaledVector(dir,-d).lengthSq()>.008)continue
+    inside[i]=1
+    if(d>.031&&d<.066)radius=Math.max(radius,pt.length())
+    // Preserve the full visible forearm, including the vertices of long
+    // triangles that cross the rim. Hide the taper under the sleeve.
+    if(d>.064){
+      pt.multiplyScalar(-.21*s(d,.064,.105))
+      skin.setXYZ(i,skin.getX(i)+pt.x,skin.getY(i)+pt.y,skin.getZ(i)+pt.z)
+    }
+  }
+  const cut=garments[a.config.clothes[0]]
+  const rim=clamp(radius+(cut.layer==='outer'?.006:.0038),.029,.047)
   for(const [i,d] of local){
     const w=1-s(d,edge+.018,.21)
     pt.fromBufferAttribute(p,i).sub(wrist).addScaledVector(dir,-d)
-    const radius=pt.length()
-    if(radius>.002&&radius<.037)pt.setLength(lerp(radius,.037,w))
-    pt.add(wrist).addScaledVector(dir,d+slide*w)
+    // Preserve a shallow rake without exposing the inset at the far edge.
+    const trim=.48*Math.min(.025,d-edge)*(1-s(d,edge+.025,edge+.094))
+    const distance=d+slide*w-trim
+    const r=pt.length()
+    if(r>.002){
+      const ease=s(distance,edgeTarget+.009,edgeTarget+.082)
+      const fitted=rim+.15*(r-rim)+.058*(distance-edgeTarget)
+      pt.setLength(lerp(fitted,Math.max(r,rim+.002*w),ease))
+    }
+    pt.add(wrist).addScaledVector(dir,distance)
     p.setXYZ(i,pt.x,pt.y,pt.z)
-    if(d+slide*w<.127){
+    if(distance<.127){
       ids.setXYZW(i,fore,0,0,0)
       weights.setXYZW(i,1,0,0,0)
     }
   }
-  // Long-sleeve proxies omit the wrist triangles they cover. Bring
-  // only the local skin patch back from the same shaped body. Keep
-  // the exact vertex indices so the palm and forearm remain welded.
+  // Restore just the exposed faces from the shaped body, retaining
+  // the original welded palm and wrist indices.
   ids.needsUpdate=weights.needsUpdate=true
-  const body=a.root.getObjectByName('body').geometry
-  const skin=body.attributes.position,inside=new Uint8Array(skin.count)
-  for(let i=0;i<skin.count;i++){
-    pt.fromBufferAttribute(skin,i).sub(wrist)
-    const d=pt.dot(dir)
-    if(d<-.047||d>.091||pt.addScaledVector(dir,-d).lengthSq()>.008)continue
-    inside[i]=1
-    if(d>.05){
-      pt.multiplyScalar(-.405*s(d,.046,.078))
-      skin.setXYZ(i,skin.getX(i)+pt.x,skin.getY(i)+pt.y,skin.getZ(i)+pt.z)
-    }
-  }
   const next=[]
   for(const ix of [body.index.array,a.baseIndex]){
     for(let j=0;j<ix.length;j+=3){

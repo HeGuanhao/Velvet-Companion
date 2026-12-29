@@ -2,6 +2,7 @@ import * as T from 'three'
 import {reliefSurface} from './relief.js'
 import {eyelids,transferLid} from './eyelids.js'
 import {shapeJaw} from './jaw.js'
+import {browDensity} from './vanity.js'
 
 // Subdivide only the facial patch. Reuse its connectivity across face edits,
 // preserve UV splits, and never split the shared edge at the neck. Animation
@@ -244,7 +245,7 @@ export function portraitLOD(actor,camera,pixels){
   if(actor.archStrands){
     actor.archStrands.visible=patch.mesh.visible&&transition>.001
     actor.archStrands.userData.fade=transition
-    actor.archStrands.material.opacity=(actor.config.eyebrowDensity??.82)*transition
+    actor.archStrands.material.opacity=Math.min(1,browDensity(actor.config))*transition
   }
   if(actor.lashes){
     actor.lashes.visible=patch.mesh.visible&&width>48

@@ -34,7 +34,7 @@ for(const [i,a] of actors.entries()){
   actors.forEach(b=>{b.root.visible=b===a;b.shadow.forEach(s=>s.visible=false)})
   if(!i){
     // Render the actual right eyebrow on a transparent background. Skin and
-    // framing hair are excluded so the 12 silhouettes stay easy to compare.
+    // framing hair are excluded so the silhouettes stay easy to compare.
     renderer.setSize(264,96,false)
     for(const [id] of brows){
       await a.dress({...presets[i],eyebrows:id,eyebrowColor:'#422a2c',eyebrowDensity:1})
@@ -48,7 +48,7 @@ for(const [i,a] of actors.entries()){
       const box=new T.Box3(),pt=new T.Vector3()
       for(let j=0;j<mesh.geometry.attributes.position.count;j++){
         mesh.getVertexPosition(j,pt).applyMatrix4(mesh.matrixWorld)
-        if(pt.x>0)box.expandByPoint(pt)
+        if(pt.x<0)box.expandByPoint(pt)
       }
       const center=box.getCenter(pt),w=Math.max(.058,box.max.x-box.min.x+.008),h=w*96/264
       const close=new T.OrthographicCamera(-w/2,w/2,h/2,-h/2,.01,4)

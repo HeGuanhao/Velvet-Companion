@@ -59,20 +59,24 @@ export function poseHand(a,side,axis,palm,form='wave',flex=0){
   const {rotation,across}=handFrame(a,key,axis,n)
   rotate(a,key,rotation)
   const fingers=['Index','Middle','Ring','Pinky']
-  const set=(finger,j,dir)=>{
+  const set=(finger,j,dir,bend)=>{
     const digit=key+finger,joint=digit+j
     const original=j===3?direction(a,digit+2,joint):direction(a,joint,digit+(j+1))
-    rotate(a,joint,new Quaternion().setFromUnitVectors(original.applyQuaternion(rotation),dir.normalize()).multiply(rotation))
+    const q=new Quaternion().setFromUnitVectors(original.applyQuaternion(rotation),dir.normalize()).multiply(rotation)
+    if(bend)q.premultiply(bend)
+    rotate(a,joint,q)
   }
   const adjust=form==='adjust'
   const tip=form==='tip'||adjust,offer=form==='offer'
   const wave=form==='wave'||tip||offer,peace=form==='peace'
+  const hinge=peace?v().crossVectors(n,axis).normalize():null
   for(const [i,finger] of fingers.entries()){
     const closed=form==='grip'||(!wave&&(i>=2||(!peace&&i===1)))
     // Touch the hinge with the index pad. Curl the other three fingers
     // behind it so they clear the lens and the cheek.
     const bend=adjust?[[.055,.231,.405],[.24,.79,1.18],[.33,1.01,1.48],[.4,1.15,1.61]][i]:
-      form==='grip'?[.412+.025*i,1.645+.022*i,2.76+.024*i]:closed?[1.16+i*.049,2.41+i*.038,2.94+i*.04]:
+      form==='grip'?[.412+.025*i,1.645+.022*i,2.76+.024*i]:
+      closed&&peace?(i===2?[1.52,2.91,3.74]:[1.57,2.98,3.81]):closed?[1.16+i*.049,2.41+i*.038,2.94+i*.04]:
       offer?[.018+.022*i,.071+.049*i,.156+.061*i]:
       wave?[.045+.018*i,.133+.028*i,.225+.042*i]:
       peace?[.018+.012*i,.067+.027*i,.126+.057*i]:[.094,.22,.31]
@@ -85,6 +89,13 @@ export function poseHand(a,side,axis,palm,form='wave',flex=0){
         continue
       }
       const t=bend[k]+flex*(.48+k*.29)
+      if(peace&&closed){
+        // Follow the same hinge through 180 degrees. Directly aiming
+        // each tip at its opposite axis can flip the distal phalanx.
+        const dir=axis.clone().addScaledVector(across,spread*(k===0?1:.86))
+        set(finger,k+1,dir,new Quaternion().setFromAxisAngle(hinge,t))
+        continue
+      }
       const dir=axis.clone().multiplyScalar(Math.cos(t)).addScaledVector(n,-Math.sin(t))
         .addScaledVector(across,spread*(k===0?1:.86))
       set(finger,k+1,dir)
@@ -92,7 +103,9 @@ export function poseHand(a,side,axis,palm,form='wave',flex=0){
   }
   const thumb=form==='grip'?[[.85,.26,.40],[.87,-.09,.61],[.85,-.25,.46]]:tip?[[.87,.39,.23],[.91,.29,.28],[.92,.27,.34]]:
     offer?[[.71,.65,.14],[.81,.46,.18],[.86,.43,.23]]:wave?[[.62,.78,.07],[.74,.64,.09],[.8,.56,.15]]:
-    peace?[[.51,-.05,.86],[.37,-.8,.39],[.19,-.98,-.06]]:
+    // The thumb pad crosses the curled ring finger. Keep its saddle
+    // open so the web follows the index base instead of collapsing.
+    peace?[[.64,.25,.76],[.405,-.754,.59],[.166,-.961,.157]]:
     [[.91,.23,.22],[.96,-.03,.09],[.96,-.29,.07]]
   thumb.forEach(([up,out,front],k)=>set('Thumb',k+1,
     axis.clone().multiplyScalar(up).addScaledVector(across,out).addScaledVector(n,-front)))

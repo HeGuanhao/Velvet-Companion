@@ -210,7 +210,10 @@ export function longSleeves(actor,g,loops,style){
       delta.addScaledVector(dir,-axial)
       if(delta.length()>.078)continue
       if(axial<last-.022)covered[i]=1
-      const w=.27*(1-s(axial,last-.028,last+.004))
+      // The watch fitting restores an exposed strip of this forearm.
+      // Leave its original section intact for the shared cuff pass.
+      const watch=actor.config.watch==='classic'&&side==='Right'
+      const w=watch?.27*(1-s(axial,last-.11,last-.071)):.27*(1-s(axial,last-.028,last+.004))
       skin.setXYZ(i,skin.getX(i)-delta.x*w,skin.getY(i)-delta.y*w,skin.getZ(i)-delta.z*w)
     }
   }

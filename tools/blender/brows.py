@@ -1,4 +1,5 @@
-"""Twelve editable brow grooms. UV clumps conform to the blink and facial shape keys."""
+"""Editable brow grooms. UV clumps conform to the blink and facial shape keys."""
+
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent))
@@ -12,91 +13,134 @@ from paths import record, read, EDIT
 
 # Inner height, apex, tail height, arch, breadth, start, span, fibre count.
 STYLES=[
-    (1688,1683,1692,.62,13.9,25,88,365),   # soft and low
+    (1688,1682,1692,.62,13.9,25,88,365),   # soft and low
     (1690,1676,1687,.68,11.9,24,91,384),
     (1692,1674,1684,.72,13.3,26,89,383),
     (1688,1680,1692,.63, 8.2,24,96,301),
     (1690.1,1676.9,1688.5,.657,13.8,22.5,95,539),
     (1692,1681,1695,.59,10.2,26,93,314),
-    (1688,1683,1690,.63, 6.9,27,82,235),
-    (1688,1680,1687,.58,13.6,23,90,294),
-    (1691,1681,1692,.71,17.1,20,94,455),
+    (1688,1682,1690,.63, 7.4,27,84,264),
+    (1688,1680,1687,.58,13.2,23,90,363),
+    (1691,1681,1692,.71,16.6,20,94,449),
     (1689,1678,1694,.64, 8.7,24,91,275),
     (1691,1679,1689,.72,13.2,27,79,313),
-    (1691.4,1680.4,1694.3,.68,16.9,20.1,95.7,641)
+    (1691.4,1680.4,1694.3,.68,16.5,20.1,95.7,610),
+    (1691,1678.6,1692.7,.695,15.4,21,96,525)  # single angled slit
 ]
+
+# Lift at the head, sweep through the body, fibre length, and calibre.
+# Wispy / misted arches have shorter fibres. Bold arches and the cut have
+# a lower, longer upper row. Each retains its original shape id.
+COMB=[
+    (.84,.15,.96,1.01),  # soft straight
+    (.92,.24,1.07,.99),  # crescent
+    (.97,.33,1.05,1.04), # high arch
+    (.67,.12,.89,.94),   # long fine
+    (.96,.24,1.03,.99),  # gentle arch
+    (.84,.20,.95,.96),   # willow
+    (.71,.11,.82,.87),   # thin
+    (.88,.23,.89,.94),   # mist
+    (1.06,.35,.89,1.03), # untamed
+    (.79,.18,.91,.93),   # curved
+    (.92,.32,.84,1.05),  # cropped
+    (1.03,.25,1.12,1.06), # bold
+    (1.01,.23,1.08,1.05) # cut
+]
+
+def cut(line,centre,half):
+    """Keep one physical strand on its side of the diagonal shave."""
+    d=line[:,0]-centre+.74*(line[:,1]-1682.)
+    if d.max()<=-half or d.min()>=half:return line
+    sign=1 if d.max()>-d.min() else -1
+    # Trim the start OR the tip. Resampling in the local fibre direction
+    # keeps the remaining hairs combable without a painted skin-colour bar.
+    keep=d*sign-half
+    valid=np.flatnonzero(keep>=0)
+    if not len(valid):return None
+    i=valid[0] if sign==1 else valid[-1]
+    j=i-sign
+    if j<0 or j>=len(line):return None
+    edge=i+(j-i)*keep[i]/(keep[i]-keep[j])
+    start,end=(edge,len(line)-1) if sign==1 else (0,edge)
+    if end-start<.91:return None
+    u=np.linspace(start,end,len(line))
+    return np.column_stack([np.interp(u,np.arange(len(line)),p) for p in line.T])
+
 def flow(index,side):
     rng=np.random.default_rng(1700+index*23+side)
     start,peak,tail,arch,thick,left,width,n=STYLES[index]
-    def outline(u):
-        u=max(0.,u)
+    rise,lift,reach,weight=COMB[index]
+    def outline(f):
+        u=np.clip(f,0.,1.)
         t=np.minimum(u/arch,1.)
         k=np.maximum((u-arch)/(1.-arch),0.)
-        spine=start+(peak-start)*(.72*t+.28*(3.-2.*t)*t*t)+(tail-peak)*k**1.5
-        breadth=thick*(.52+.48*np.minimum(1,u*5.9)**.77)*np.maximum(.015,1-u**2.72)**.7
+        spine=start+(peak-start)*(.76*t+.24*(3.-2.*t)*t*t)+(tail-peak)*k**1.56
+        # UV compensation across the brow ridge, in texels.
+        spine-=4.12*np.exp(-((u-.36)/.26)**2)
+        spine+=.82*np.exp(-((u-.68)/.146)**2)+1.24*k*k
+        breadth=thick*(.51+.49*np.minimum(1,u*4.65)**.83)*np.maximum(.015,1-u**2.72)**.71
         return spine,breadth
     paths=[]
     sizes=[]
-    for i in range(n):
-        # The head is made of distinct rising hairs. The upper row turns
-        # over onto the laterally combed foot; tips meet near the outer arch.
-        # Stratify the main grooms. Even coverage at the apex prevents
-        # the stray, disconnected tufts left by pure random sampling.
-        combed=index in (4,11)
-        u=((-0.034+(i+rng.random())/n) if combed else rng.uniform(-.043,.961))
-        if u<.03 and rng.random()<.46:u+=rng.uniform(.01,.055) if combed else rng.uniform(.04,.31)
-        v=rng.uniform(-.515,.551)
-        tuft=np.clip((.197-u)/.215,0.,1.)
-        v=v*(1.-.401*tuft)+.21*tuft
-        length=rng.uniform(.072,.174)
-        forward=min(1.004+.027*np.sin(17.*i),u+length*(1.-.587*tuft))
-        s0,w0=outline(max(0.,u))
-        s1,w1=outline(forward)
-        flick=.76*tuft+.167*max(.0,1.-u*2.5)
-        # Overlapping rows meet softly through the arch. Blend
-        # direction with the root position to avoid clipped chevrons.
-        row=-.254+.441*np.clip((v+.37)/.49,0.,1.)
-        end=np.clip(.65*v-row-flick+rng.normal(0,.149),-.84,.68)
-        if combed:
-            # Draw a softer tail on the strong arch. Keep the majority
-            # of hairs aligned, with only the occasional short crossing.
-            comb=np.clip((u-.036)/.28,0,1)
-            end=(1.-.65*comb)*end+(.71*v-.029)*.65*comb
-            v*=1.-.09*np.clip((u-.53)/.26,0,1)
-        x0=left+width*u
-        x1=left+width*forward
-        y0=s0+v*w0+rng.normal(0,.625)
-        y1=s1+end*w1+rng.normal(0,.862)*(1.-.76*np.clip((u-.71)/.21,0,1))
-        t=np.linspace(0,1,6)
-        x=x0+(x1-x0)*t-np.sin(t*np.pi)*(.241+tuft*1.27)
-        y=y0+(y1-y0)*t-np.sin(t*np.pi)*rng.uniform(.26,1.76)
-        if combed:
-            # Compensate for the dip in the UVs over the frontal bone.
-            # Steer the middle hairs upwards before combing the tail out.
-            f=(x-left)/width
-            y-=(4.15 if index==11 else 4.04)*np.exp(-((f-.36)/.260)**2)
-            y+=.35*np.sin(np.pi*t)*(1.-tuft)+1.38*np.clip((f-.76)/.24,0,1)**2
-            # A soft envelope preserves individual tips without a bright
-            # gap before the arch or a hook on the inner edge.
-            root=np.clip((.22-f)/.25,0.,1.)
-            y+=root*(1.58*t**1.26-.34)
-            y+=.84*np.exp(-((f-.68)/.146)**2)
-            # Keep individual roots upright. A handful of slightly higher
-            # fibres at the leading edge break up the solid outline.
-            feather=root*(.5+.5*np.sin(1.65*i+side))
-            x+=root*(1.49*t+.47*np.sin(np.pi*t))-feather*t*1.88
-            y-=feather*(.72+1.52*t)
-            y-=np.sin(2.61*i)*np.sin(t*np.pi/2)*.61*(1.-f)
-            if index==11:
-                # Keep the arch hairs within a gently narrowing envelope.
-                # This retains gaps at the roots but avoids a double tail.
-                envelope=np.array([outline(s)[0] for s in f])
-                envelope-=4.15*np.exp(-((f-.36)/.260)**2)
-                mix=.24*np.clip((f-.18)/.29,0,1)
-                y=y*(1.-mix)+envelope*mix
-        paths.append(np.column_stack([x,y]))
-        radius=rng.uniform(.193,.424) if combed else rng.uniform(.251,.544)
-        sizes.append(radius*(1.-.26*tuft)*(1.-.42*np.clip((u-.74)/.22,0,1)))
+    t=np.linspace(0.,1.,6)
+    arc=np.sin(t*np.pi)
+    # A reserve of finer filaments shares the same comb and cut. A
+    # low-discrepancy order lets a live slider fill the whole length
+    # uniformly, with no second scalp mesh or repeated texture bakes.
+    reserve=n//2
+    for i in range(n+reserve):
+        # Stratification gives a steady density through the arch. A few
+        # roots emerge closer to the nose, where the fibres stand upright.
+        extra=i>=n
+        u=-.029+.971*(((i-n+.5)*.61803398875)%1. if extra else (i+rng.random())/n)
+        if u<.037 and rng.random()<.57:u+=rng.uniform(.018,.081)
+        for attempt in range(12):
+            if attempt:u=rng.uniform(.12,.92)
+            head=np.clip((.27-u)/.26,0.,1.)
+            tail_mix=np.clip((u-.58)/.32,0.,1.)
+            # A soft lower fan under the crest. Stagger the three layers
+            # instead of drawing a hard line around the eyebrow.
+            tuft=i%11==0
+            row=rng.uniform(-.54,.61) if extra else rng.uniform(-.51,.55)
+            if tuft:row=rng.uniform(.04,.51)
+            root=row*(1.-.53*head)+.23*head
+            length=rng.uniform(.098,.171)*reach*(.88 if extra else 1.)
+            if tuft:length*=.91+.19*(1.-head)
+            forward=min(1.004+.016*np.sin(17.*i),u+length*(1.-.83*head))
+            # Upper hairs lie over the lower upsweep. They do not cross
+            # all the way through it, so the contour stays soft.
+            # A short run of adjacent roots shares a common lean. Offset
+            # the runs on either brow so the hairs never mirror exactly.
+            group=np.sin(49.*u+side*.32+.67*row)
+            sweep=lift*(1.14+.27*group)
+            tip=.53*row-sweep*(.63+.64*row)-(.67*rise)*head+rng.normal(0,.082)
+            # Longer, finer strands emerge just above the upper contour.
+            # Keep them close to the descending tail and the slit.
+            if tuft:tip-=(.126+.212*head)*(1.-tail_mix)
+            # Soften the brow peak into a descending fan. In an oblique
+            # view long flat hairs at the crest otherwise read as a shelf.
+            turn=np.clip((u-arch+.14)/.325,0.,1.)
+            tip+=.116*turn*(1.-tail_mix)
+            tip=tip*(1.-.51*tail_mix)+.51*tail_mix*row
+            f=u+(forward-u)*t-(.0028+.0073*head)*arc
+            f+=(.0047*group+.002*rng.normal())*t
+            x=left+width*f
+            spine,breadth=outline(f)
+            y=spine+breadth*(root+(tip-root)*t)
+            y-=arc*(rng.uniform(.29,1.04)+.77*head+.36*row)*(1.-.62*tail_mix)
+            y-=(.64*t+.22)*group*max(0,1.-u)
+            # Separate the lifted heads and narrow the descending tip.
+            y+=.51*t*head+tail_mix*tail_mix*1.12
+            y+=(rng.normal(0,.41)+rng.normal(0,.64)*t)*(1.-.68*tail_mix)
+            line=np.column_stack([x,y])
+            if index==12 and side==1:
+                line=cut(line,88.+rng.normal(0,.148),2.62)
+                if line is None:continue
+            paths.append(line)
+            radius=rng.uniform(.239,.494)*weight*(.94 if extra else 1.)*(.81 if tuft else 1.)
+            sizes.append(radius*(1.-.22*head)*(1.-.43*tail_mix))
+            break
+    assert len(paths)==n+reserve
     return np.array(paths),np.array(sizes)
 
 def skin(person):
@@ -140,7 +184,7 @@ def bake():
             # once, so even a distant, animated eyelid retains the full arch.
             path=np.column_stack((radii,paths.reshape(n,-1)))
             raw.append(path.astype('<f4').tobytes())
-        record('arch_'+key,{'count':n,'steps':length},b''.join(raw))
+        record('arch_'+key,{'count':n,'base':STYLES[i][-1],'steps':length},b''.join(raw))
     view_at((0,0,0),.33)
     bpy.ops.wm.save_as_mainfile(filepath=str(EDIT/'Brows.blend'),compress=True)
 
@@ -195,7 +239,7 @@ def export():
             if not np.isfinite(data).all() or data[:,0].max()>2:
                 raise ValueError(key+': invalid brow geometry')
             strands.append(data.astype('<f4').tobytes())
-        record('arch_'+key,{'count':n,'steps':steps},b''.join(strands))
+        record('arch_'+key,{'count':n,'base':STYLES[i][-1],'steps':steps},b''.join(strands))
 
 if __name__=='__main__':
     if 'export' in sys.argv:export()

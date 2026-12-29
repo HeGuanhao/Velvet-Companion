@@ -5,7 +5,7 @@ import {poses} from './poses.js'
 import {createGame,transact,restoreGame,canPattern} from './game.js'
 import {findPiece,pending} from './wardrobe.js'
 import {paint,cleanDyes} from './dyes.js'
-import {brows,beards,complexions} from './vanity.js'
+import {brows,browMax,beards,complexions} from './vanity.js'
 
 const range=(n,lo,hi)=>Math.min(hi,Math.max(lo,n))
 const bounds=new Map(sliders.flatMap(([,entries])=>entries.map(([key,,percent=80])=>[key,percent/100])))
@@ -22,7 +22,7 @@ export function normalizeLook(data,i){
   if(data.detail?.jawLine==null)c.detail.jawLine=0
   for(const [key,value] of Object.entries(c)){
     if(typeof value==='number'&&Number.isFinite(data[key])&&key!=='gender')
-      c[key]=key==='hairMode'?range(Math.round(data[key]),0,2):range(data[key],bodyMinimum[key]??0,1)
+      c[key]=key==='hairMode'?range(Math.round(data[key]),0,2):range(data[key],bodyMinimum[key]??0,key==='eyebrowDensity'?browMax:1)
     if(typeof value==='string'&&value.startsWith('#')&&typeof data[key]==='string')
       c[key]=paint(data[key],value)
   }

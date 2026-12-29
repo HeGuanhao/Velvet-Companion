@@ -104,6 +104,7 @@ internal sealed class GameRules : InputFields {
     public string[] beards {get;set;}
     public string[] complexions {get;set;}
     public string[] brows {get;set;}
+    public double browMax {get;set;}
     public string[] eyes {get;set;}
     public double rotationLimit {get;set;}
     public Dictionary<string,double> detail {get;set;}
@@ -183,7 +184,7 @@ internal sealed class GameRules : InputFields {
                 else {
                     double min;
                     bodyMinimum.TryGetValue(k,out min);
-                    result[k]=Number(Field(data,k),k=="hairMix"||k=="lowerShadowAmount"?0:Convert.ToDouble(pair.Value),min,1);
+                    result[k]=Number(Field(data,k),k=="hairMix"||k=="lowerShadowAmount"?0:Convert.ToDouble(pair.Value),min,k=="eyebrowDensity"?browMax:1);
                 }
             }
         }

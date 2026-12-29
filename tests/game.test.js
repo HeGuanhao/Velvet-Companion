@@ -7,6 +7,14 @@ import {presets} from '../src/looks.js'
 import {poses} from '../src/poses.js'
 import {shapes} from '../src/fit.js'
 import {tops,bottoms,shoes} from '../src/catalog.js'
+test('时装秀十分钟后发放 480 金币，已接的旧任务保留结束时间',()=>{
+  const now=Date.now(),game=transact(createGame(),'job','show',1,now).state
+  assert.equal(game.shift.until,now+600000)
+  assert.equal(transact(game,'claim',null,1,now+599999).ok,false)
+  assert.equal(transact(game,'claim',null,1,now+600000).state.coins,game.coins+480)
+  game.shift.until=now+3600000
+  assert.equal(restoreGame(game).shift.until,game.shift.until)
+})
 test('显示刷新率不改变动作速度，桌宠待机限帧，暂停后不追帧',()=>{
   for(const hz of [60,90,120,144,165])for(const fps of [15,30,60]){
     const step=frameClock()

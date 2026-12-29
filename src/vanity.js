@@ -2,8 +2,12 @@ import {Color,MathUtils,Vector4} from 'three'
 
 // Keep asset IDs stable. The ordinal is also the thumbnail's stable ID.
 const labels=['柔平眉','挑月眉','高挑眉','细长眉','轻弧眉','柳叶眉',
-  '纤细眉','雾感眉','原生眉','细弯眉','短挑眉','英气眉']
+  '纤细眉','雾感眉','原生眉','细弯眉','短挑眉','英气眉','斜切断眉']
 export const brows=labels.map((title,i)=>['eyebrow'+String(i+1).padStart(3,'0'),title])
+export const browMax=1.5
+export function browDensity(look){
+  return Number.isFinite(look.eyebrowDensity)?MathUtils.clamp(look.eyebrowDensity,0,browMax):.82
+}
 export const browTints=['#1c1719','#382723','#53372c','#68493e','#795b46','#a1775f','#9a8b83','#8e635e']
 
 export const complexions=[['satin','白嫩'],['natural','自然'],['weathered','沧桑']]
@@ -46,7 +50,7 @@ export function hairTint(look){
 
 export function paintBrow(mat,look){
   mat.color.set(look.eyebrowColor)
-  mat.opacity=clampRatio(look.eyebrowDensity??.82)
+  mat.opacity=Math.min(1,browDensity(look))
   mat.transparent=true
   mat.depthWrite=false
   mat.roughness=.93
@@ -61,7 +65,7 @@ export function paintFace(material,look){
   }
   const brow=new Color(look.eyebrowColor||'#382723')
   data.ink??=new Vector4()
-  data.ink.set(brow.r,brow.g,brow.b,clampRatio(look.eyebrowDensity??.82))
+  data.ink.set(brow.r,brow.g,brow.b,browDensity(look))
   data.stubble??={value:0}
   const kind=look.gender?Math.max(0,beards.findIndex(([id])=>id===look.beard)):0
   data.stubble.value=kind?clampRatio(look.stubble??.58):0

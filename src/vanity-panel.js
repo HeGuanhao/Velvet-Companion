@@ -1,12 +1,12 @@
-import {brows,browTints,beards,complexions,cosmetics,makeupPresets,hairModes,hairTint} from './vanity.js'
+import {brows,browMax,browTints,beards,complexions,cosmetics,makeupPresets,hairModes,hairTint} from './vanity.js'
 import {sliders,shades,tones} from './catalog.js'
 import {faces,faceChoice} from './faces.js'
 import {file} from './assets.js'
 
-function ratio(field,name,value){
+function ratio(field,name,value,max=1){
   const pct=Math.round(100*(value||0))
   return '<div class="sliders pigment"><label><span>'+name+'</span>'+
-    '<input type="range" data-tint="'+field+'" aria-label="'+name+'" min="0" max="100" value="'+pct+'">'+
+    '<input type="range" data-tint="'+field+'" aria-label="'+name+'" min="0" max="'+Math.round(100*max)+'" value="'+pct+'">'+
     '<output>'+pct+'%</output></label></div>'
 }
 
@@ -34,7 +34,7 @@ export function facePanel(c,part,{btn,chosen,colors,irisOptions,title,browView=f
     const tiles=brows.map(([key,name])=>btn('set:eyebrows:'+key,
       '<img src="'+file('thumbs/'+key+'.webp')+'" alt=""><span>'+name+'</span>','',chosen(c.eyebrows===key))).join('')
     html+=title('眉毛样式')+'<div class="items brows">'+tiles+'</div>'+title('眉色')+
-      colors('eyebrowColor',browTints,c.eyebrowColor)+ratio('eyebrowDensity','浓度',c.eyebrowDensity)
+      colors('eyebrowColor',browTints,c.eyebrowColor)+ratio('eyebrowDensity','浓度',c.eyebrowDensity,browMax)
   }
   if(part===6){
     const kits=makeupPresets.map(([name],i)=>btn('makeup:'+i,name,'套用'+name)).join('')

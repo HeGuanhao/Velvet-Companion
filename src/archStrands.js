@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {browDensity,browMax} from './vanity.js'
 
 // Project the editable Blender curves, point by point, onto the personalised
 // brow bone. UV triangles are stable between facial edits and between sexes.
@@ -49,8 +50,10 @@ function bind(g,asset){
       const anchor=cache.surface(1058.4+side*x,1686+(y-1686)/1.205+2.5*t)
       if(anchor)line.push(anchor)
     }
-    if(line.length===steps)lines.push({size,line})
+    if(line.length===steps)lines.push({size,line,index:i})
   }
+  // Pair corresponding hairs on both sides before appending extra layers.
+  lines.sort((a,b)=>a.index-b.index)
   cache.byStyle.set(asset,lines)
   return lines
 }
@@ -72,7 +75,10 @@ export function tintBrows(actor,c=actor.config){
   const b=actor.archStrands
   if(!b)return
   b.material.color.set(c.eyebrowColor||'#382723')
-  b.material.opacity=(c.eyebrowDensity??.82)*(b.userData.fade??1)
+  const density=browDensity(c),{base,strands,stride}=b.userData
+  b.material.opacity=Math.min(1,density)*(b.userData.fade??1)
+  const extra=Math.max(0,density-1)/(browMax-1)
+  b.geometry.setDrawRange(0,(base+Math.round((strands-base)*extra))*stride)
 }
 
 export function detailBrows(actor){
@@ -103,8 +109,11 @@ export function detailBrows(actor){
   // Re-evaluate the curve frame while dragging without rebuilding morphs.
   function align(setup){
     let n=0
-    for(const {line,size} of paths){
-      const variation=.98+.179*Math.sin(n*13.413)+.091*Math.cos(n*1.33)
+    for(const {line,size,index} of paths){
+      // A spread of heights and a staggered highlight let individual
+      // hairs catch the light without turning the brow into a flat bar.
+      const variation=1+.241*Math.sin(n*13.413)+.133*Math.cos(n*1.33)
+      const sheen=.41+.13*Math.sin(index*4.24)
       for(let j=0;j<steps;j++){
         const {ids,w}=line[j],p=pt[j].set(0,0,0),norm=normals[j].set(0,0,0)
         for(let l=0;l<3;l++){
@@ -113,21 +122,21 @@ export function detailBrows(actor){
         }
         norm.normalize()
         const f=j/(steps-1)
-        p.addScaledVector(norm,.000082+.00028*f+.00042*variation*Math.sin(f*Math.PI))
+        p.addScaledVector(norm,.000071+.00036*f+.00047*variation*Math.sin(f*Math.PI))
       }
       for(let j=0;j<steps;j++){
         const {ids,w}=line[j],p=pt[j],f=j/(steps-1)
         spine.subVectors(pt[Math.min(steps-1,j+1)],pt[Math.max(0,j-1)]).normalize()
-        const radius=size*.000524*(.717+.319*Math.sin(f*Math.PI)-.602*f)
+        const radius=size*.000654*(.736+.35*Math.sin(f*Math.PI)-.596*f)
         transverse.crossVectors(spine,normals[j]).normalize().multiplyScalar(radius)
-        const hue=(.71+.89*Math.sin(f*Math.PI))*variation**2
+        const hue=(.64+.98*Math.exp(-(((f-sheen)*3.55)**2))+.52*f)*variation**2
         if(setup&&j)indices.push(n-2,n-1,n,n,n-1,n+1)
         for(const sign of [-1,1]){
           const a=n*3,b=n*4
           verts[a]=p.x+transverse.x*sign;verts[a+1]=p.y+transverse.y*sign;verts[a+2]=p.z+transverse.z*sign
           if(!setup){n++;continue}
           wing[n]=sign
-          colors[b]=hue;colors[b+1]=hue;colors[b+2]=hue;colors[b+3]=.77*(1-f**2.12)*(.626+.374*Math.sin(f*Math.PI))
+          colors[b]=hue;colors[b+1]=hue;colors[b+2]=hue;colors[b+3]=.88*(1-f**3.21)*(.636+.364*Math.sin(f*Math.PI))
           joints.copyAt(n,skinIndex,ids[0])
           weights.copyAt(n,skinWeight,ids[0])
           for(let k=0;k<morph.length;k++){
@@ -161,6 +170,8 @@ export function detailBrows(actor){
   mesh.renderOrder=1
   mesh.bind(body.skeleton,body.bindMatrix)
   mesh.userData.strands=paths.length
+  mesh.userData.base=paths.filter(p=>p.index<(asset.header.base??asset.header.count)).length
+  mesh.userData.stride=(steps-1)*6
   mesh.userData.refit=()=>{
     align(false)
     g.attributes.position.needsUpdate=true

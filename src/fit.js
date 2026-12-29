@@ -464,7 +464,26 @@ export function fitLayers(actor){
       p.setXYZ(i,x*f,y+h,lerp(.024+(z-.024)*f,smoothBack-.004,seam))
     }
   }
+  // Body width moves the arm away from the torso. That translation
+  // must fade before the wrist: translating the fingers in bind space
+  // without their joints would separate them when they curl. Use the
+  // same frame for sleeve and skin, including watch and cuff openings.
+  const forearms=['Right','Left'].map(side=>{
+    const wrist=rest[side+'Hand'].point
+    const axis=rest[side+'ForeArm'].point.clone().sub(wrist)
+    return {wrist,axis:axis.divideScalar(axis.lengthSq())}
+  })
+  const armPoint=new Vector3()
   const warp=p=>reshapePoint(p,yHip,yNeck,gain,waist)
+  const gradeArm=p=>{
+    let weight=1
+    if(Math.abs(p.x)>.267&&p.y>yHip-.215){
+      const {wrist,axis}=forearms[p.x<0?0:1]
+      const h=armPoint.subVectors(p,wrist).dot(axis)
+      weight=1-(1-smoothstep(h,.16,.76))*smoothstep(Math.abs(p.x),.267,.334)
+    }
+    if(weight>0)reshapePoint(p,yHip,yNeck,gain*weight,waist*weight)
+  }
   actor.fitLeg=legProfile(actor,gain)
   actor.ring.forEach(s=>{s.body=warp(new Vector3(...s.body))})
   const visibleCalf=bareCalf(lower)
@@ -596,7 +615,10 @@ export function fitLayers(actor){
         }
       }
       if(male&&(mesh===base||top||mesh===bottom))contour(pt,yHip,yNeck,t,cut)
-      if(y<yNeck+.03)warp(pt)
+      if(y<yNeck+.03){
+        if(mesh===base||top)gradeArm(pt)
+        else warp(pt)
+      }
       if(mesh===base||shoes)actor.fitLeg?.(pt)
       p.setXYZ(i,pt.x,pt.y,pt.z)
     }

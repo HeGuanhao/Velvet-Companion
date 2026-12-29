@@ -44,7 +44,7 @@ export function daily(btn,preview){
     return item([Shirt,Flower,Sparkles,PersonStanding][i],p.name,p.kind+(bought?' · 已拥有':' · 男女通用'),
       tryOn+(bought?btn('wear:'+p.id,'使用','使用'+p.name):btn('buy:'+p.id,icon(Coins)+p.price,'花 '+p.price+' 金币购买'+p.name)),p.id)
   }).join('')+'</div>'
-  return top+board+shop+'<p class="note">预览不扣金币，退出后恢复原造型。出发后桌宠会换上工作服，下班自动换回。关闭游戏也会计时。</p>'
+  return top+board+shop+'<p class="note">预览免费，退出后恢复原造型。出发后可继续试衣，关闭游戏也会计时。'+(window.chrome?.webview?'点「放到桌面」可看搭档穿工作服上班。':'')+'</p>'
 }
 export function previewBar(item,btn){
   if(item.work)return '<b><small>工作预览</small>'+uniforms[item.id].name+'</b>'+btn('stopPreview','退出预览')+

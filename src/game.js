@@ -3,7 +3,7 @@ import {findPiece,owns,worn,basket,wardrobe,totalPrice} from './wardrobe.js'
 export const jobs=[
   {id:'coffee',name:'咖啡店帮手',seconds:30,pay:60},
   {id:'photo',name:'杂志拍摄',seconds:300,pay:180},
-  {id:'show',name:'时装秀走台',seconds:3600,pay:480}
+  {id:'show',name:'时装秀走台',seconds:600,pay:480}
 ]
 export const products=[
   {id:'stars',name:'夜幕星光',kind:'套装',price:120,pattern:4,top:'#202038',bottom:'#393a50',

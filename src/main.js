@@ -137,6 +137,14 @@ function animate(now){
   time+=smallCheck?.61:step
   draw()
 }
+// Zoom only changes the lens. Keep the editor's DOM, focus and scroll intact.
+function cameraControls(){
+  document.body.classList.toggle('photo',view!=='full')
+  document.body.classList.toggle('shoe-view',view==='feet')
+  document.body.classList.toggle('half-view',view==='half')
+  document.body.classList.toggle('hair-view',view==='hair'||view==='crown')
+  $('#camera').innerHTML=cameraViews().map(id=>btn('view:'+id,icon(cameras[id][0])+cameras[id][1],'',chosen(view===id||view==='crown'&&id==='hair'))).join('')
+}
 function controls(){
   const pair=active<0
   for(const [i,actor] of engine.actors.entries()){
@@ -144,13 +152,9 @@ function controls(){
   }
   document.body.classList.toggle('pet',pet)
   document.body.classList.toggle('pair',pair)
-  document.body.classList.toggle('photo',view!=='full')
-  document.body.classList.toggle('shoe-view',view==='feet')
-  document.body.classList.toggle('half-view',view==='half')
-  document.body.classList.toggle('hair-view',view==='hair'||view==='crown')
   document.body.classList.toggle('plain',!room)
   $('aside').hidden=pair
-  $('#camera').innerHTML=cameraViews().map(id=>btn('view:'+id,icon(cameras[id][0])+cameras[id][1],'',chosen(view===id||view==='crown'&&id==='hair'))).join('')
+  cameraControls()
   $('#studioTools').innerHTML=btn('room',icon(room?Image:Sun),room?'切换纯色背景':'切换到试衣间')+btn('motion',icon(running?Pause:Play),running?'暂停动作':'继续动作')+btn('photo',icon(Camera),'保存角色照片')
   const strip=$('#turn')
   strip.classList.toggle('cuts',!pair&&tab===1)
@@ -348,11 +352,7 @@ function edit(field,value){
   options()
 }
 function selectView(id){
-  if(id==='eyes'&&view!=='eyes'){
-    angle=0
-    if(part!==5&&part!==6)part=1
-    options()
-  }
+  if(id==='eyes'&&view!=='eyes')angle=0
   if(id==='feet'&&view!=='feet')angle=.67
   if(view==='feet'&&id!=='feet')angle=0
   view=id
@@ -472,12 +472,10 @@ document.addEventListener('click',async e=>{
     }
     const index=active
     const ok=await commit(action,action==='collect'?c:action==='forget'?i:s,index,notice)
-    if(ok&&action==='job'&&active===index){
-      if(!host)return previewUniform(s,true)
-      preview=null
-      return desktop(true)
-    }
-    if(ok&&action==='claim'&&preview?.item.work)return stopPreview()
+    // Taking a job only starts the timer. Leave normal trials and unsaved
+    // edits alone. A borrowed uniform belongs to the preview or desktop.
+    if(ok&&(action==='job'||action==='claim')&&active===index&&preview?.item.work)
+      return stopPreview()
     return options()
   }
   if(action==='wear')return wear(s)
@@ -526,7 +524,15 @@ document.addEventListener('click',async e=>{
     return
   }
   if(action==='photo')return snapshot()
-  if(action==='view')selectView(s)
+  if(action==='view'){
+    selectView(s)
+    // Only an explicit click on the eyes shortcut opens that editor.
+    if(s==='eyes'&&![1,5,6].includes(part)){
+      part=1
+      $('#options').scrollTop=0
+      options()
+    }
+  }
   if(action==='left')angle-=Math.PI/6
   if(action==='right')angle+=Math.PI/6
   if(action==='resetView')angle=0
@@ -733,11 +739,11 @@ document.addEventListener('change',e=>{
   changed=false
   if(e.target.type==='color')options()
 })
-function previewUniform(id,force=false){
+function previewUniform(id){
   const job=jobs.find(q=>q.id===id)
   if(!job||active<0||pet||!(tab===8||tab===allTab))return
-  if(preview?.item.id===id&&!force)return stopPreview()
-  preview={item:{...job,work:true},look:uniform(looks[active],id),live:force,origin:preview?.origin??{view,angle}}
+  if(preview?.item.id===id)return stopPreview()
+  preview={item:{...job,work:true},look:uniform(looks[active],id),origin:preview?.origin??{view,angle}}
   view='full'
   angle=0
   update(active)
@@ -899,13 +905,17 @@ canvas.onpointermove=e=>{
 }
 canvas.onpointerup=e=>{if(dragging&&Math.abs(e.clientX-dragging.x)<3)react();dragging=null}
 canvas.onpointercancel=()=>{dragging=null}
-canvas.onwheel=e=>{
+canvas.addEventListener('wheel',e=>{
   if(pet)return
   e.preventDefault()
+  if(!engine||!e.deltaY)return
   const views=cameraViews()
   const n=views.indexOf(view==='crown'?'hair':view)-Math.sign(e.deltaY)
-  if(views[n]){selectView(views[n]);controls()}
-}
+  if(!views[n])return
+  selectView(views[n])
+  cameraControls()
+  draw()
+},{passive:false})
 canvas.onkeydown=e=>{
   if(e.key==='ArrowLeft')angle-=Math.PI/10
   if(e.key==='ArrowRight')angle+=Math.PI/10
@@ -924,7 +934,6 @@ setInterval(()=>{
   if(!engine||active<0||busy)return
   const actor=engine.actors[active]
   if(pet&&(actor.config.workRole||null)!==jobFor(game.shift,active))update(active)
-  if(!host&&preview?.item.work&&preview.live&&!jobFor(game.shift,active))stopPreview()
 },500)
 new ResizeObserver(draw).observe(canvas)
 async function boot(){

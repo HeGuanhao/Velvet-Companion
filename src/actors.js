@@ -2,7 +2,8 @@ import * as T from 'three'
 import { loadHumanPackage, HumanAvatar, DEFAULT_HUMAN } from 'humanforge/human'
 import {fitAccessories,clearAccessories,settleAccessories} from './wearables.js'
 import {prepareStage} from './choreography.js'
-import {poseBody} from './poses.js'
+import {poseBody,poseFor} from './poses.js'
+import {prepareRoll,fitRoll,turnWrists} from './wristRoll.js'
 import {gestureAt,idleAt,expression} from './motion.js'
 import {fitLayers, drape, physique, restoreLining} from './fit.js'
 import {binary,loadTexture} from './assets.js'
@@ -33,6 +34,10 @@ function renderPackage(pkg){
     .filter(([,name])=>usedExpressions.has(name)))
   const proxies=pkg.manifest.proxies.map(p=>shoes.some(([id])=>id===p.id)
     ? {...p,texture:null,normalTexture:null}:p)
+  // The custom cut is rendered by Blender curves. Reuse the closest proxy
+  // only when the atelier is absent (offline base-mesh authoring).
+  const bold=proxies.find(p=>p.id==='eyebrow012')
+  if(bold)proxies.push({...bold,id:'eyebrow013'})
   for(const spec of Object.values(garments)){
     if(!spec.source||proxies.some(p=>p.id===spec.id))continue
     const block=proxies.find(p=>p.id===spec.source)
@@ -97,6 +102,9 @@ export class Actor {
     root.rotation.set(0,0,0)
     root.updateMatrixWorld(true)
     const body=root.getObjectByName('body')
+    // The authoring pass needs the source rig and its original skin weights.
+    // Roll helpers only belong to playback of the baked actions.
+    if(this.atelier?.get('stage'))prepareRoll(this,body.skeleton)
     body.bind(body.skeleton)
     for(const m of root.children)if(m!==body&&m.isSkinnedMesh)m.bind(body.skeleton,body.bindMatrix)
     this.config=config
@@ -126,6 +134,7 @@ export class Actor {
     facialHair(this)
     this.groom()
     fitAccessories(this)
+    if(this.roll)fitRoll(this,body)
     this.pose()
   }
   // The vanity mirror can pin the fringe out of the way. Do not write a
@@ -170,6 +179,7 @@ export class Actor {
     }
     const idle=idleAt(this,time),reaction=gestureAt(this,time)
     poseBody(this,reaction,time)
+    turnWrists(this,poseFor(this.config),reaction)
     expression(this,time,idle,reaction)
     drape(this)
     this.hair.setTime(time)
