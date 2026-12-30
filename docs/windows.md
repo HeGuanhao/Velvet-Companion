@@ -55,6 +55,8 @@ Windows 版沿用 `%LOCALAPPDATA%\VelvetCompanion\WebView` 和 `https://velvet.l
 
 迁移测试两次启动都使用 `--check --check-small`。离屏试衣间最大为 880 × 650 逻辑像素，WebGL 画布最多 14.5 万像素，阴影贴图为 512 × 512。测试窗口始终留在屏幕外，转身、姿势、试穿、镜头和尺寸变化时按需重绘，互动时采样挥手动作。普通启动和单独的 `--check` 保留原画质与连续动画。
 
+测试中的写入旧存档、首次启动、修改旧档、二次启动使用同一临时 WebView2 配置目录。每一步都会关闭自己的控件，等待该浏览器的 [BrowserProcessExited](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2environment.browserprocessexited) 事件。每个阶段的日志应有一行 `done release profile`。若浏览器异常退出或超时，停在该阶段报错。正常游戏不执行这段等待逻辑。
+
 要在本机复现云端的软件渲染测试，先构建 Windows 程序，再运行以下命令。
 
 ```powershell

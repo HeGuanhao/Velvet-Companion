@@ -53,6 +53,9 @@ function Invoke-ProfileFixture([string]$program,[string]$operation,[string]$name
             if(Test-Path -LiteralPath $failure){Get-Content -LiteralPath $failure -Encoding UTF8}
             throw "Migration test failed on $name with exit code $($p.ExitCode)"
         }
+        if($web -and !(Select-String -LiteralPath $trace -Quiet -Pattern 'ms done release profile ')){
+            throw "Missing WebView profile release on $name"
+        }
         if($name -in 'first','second'){
             $lines=Get-Content -LiteralPath $trace -Encoding UTF8
             if(!($lines -match ' OK desktop checks$') -or ($lines -match 'ms verified ').Count -ne 10){

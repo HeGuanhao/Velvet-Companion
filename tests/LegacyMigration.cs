@@ -85,7 +85,7 @@ internal static class LegacyMigration {
                         Require(e.IsSuccess,"fixture origin");
                         var ok=await check.Script(core,args[0],args[0]=="seed"?Seed:Change);
                         Require(ok=="true","WebView localStorage");
-                        view.Dispose();
+                        await check.ReleaseProfile(core,view.Dispose);
                         app.Shutdown(0);
                     }catch(Exception ex){Console.Error.WriteLine(ex);app.Shutdown(1);}
                 };

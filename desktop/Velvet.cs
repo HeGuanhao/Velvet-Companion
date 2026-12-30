@@ -582,6 +582,7 @@ class Velvet : Window {
             throw new Exception("WebGL context lost");
         await Evaluate("return to desktop","document.querySelector('[data-do=pet]').click()");
         await AwaitPet("Return from wardrobe");
+        await probe.ReleaseProfile(view.CoreWebView2,view.Dispose);
         probe.Log("OK desktop checks");
         Application.Current.Shutdown(0);
     }

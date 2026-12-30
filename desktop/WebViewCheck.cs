@@ -52,6 +52,30 @@ internal sealed class WebViewCheck {
         await Step("controller",()=>attach(env));
     }
 
+    // A controller can be disposed before its browser releases the user data
+    // folder. The next fixture uses the same folder from a different host.
+    // Wait for that specific browser, with the WPF dispatcher still running.
+    internal async Task ReleaseProfile(CoreWebView2 core,Action dispose) {
+        var environment=core.Environment;
+        var pid=core.BrowserProcessId;
+        var released=new TaskCompletionSource<CoreWebView2BrowserProcessExitKind>();
+        EventHandler<CoreWebView2BrowserProcessExitedEventArgs> exited=(sender,e)=>{
+            if(e.BrowserProcessId==pid)released.TrySetResult(e.BrowserProcessExitKind);
+        };
+        environment.BrowserProcessExited+=exited;
+        try {
+            await Step("release profile",async delegate {
+                // Leave the WebView callback before closing its controller.
+                await Task.Yield();
+                dispose();
+                if(await released.Task!=CoreWebView2BrowserProcessExitKind.Normal)
+                    throw new InvalidOperationException("Test browser exited unexpectedly");
+            });
+        } finally {
+            environment.BrowserProcessExited-=exited;
+        }
+    }
+
     internal async Task<string> Script(CoreWebView2 core,string name,string code) {
         string result=null;
         await Step(name,async delegate {result=await core.ExecuteScriptAsync(code);});
