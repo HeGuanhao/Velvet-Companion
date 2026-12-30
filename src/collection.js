@@ -1,3 +1,4 @@
+import {editFinish} from './editFinish.js'
 import {coastFinish} from './coastFinish.js'
 import {seoulFinish} from './seoulFinish.js'
 
@@ -241,6 +242,7 @@ const runner=`
 `
 export const panelFinish=Object.fromEntries(Object.entries({
   ...seoulFinish,
+  ...editFinish,
   ...coastFinish,
   varsity:baseball,apex:racing(true),circuit:racing(false),cardigan:cardi,
   boucle,marina:sailor,cargo,runner,

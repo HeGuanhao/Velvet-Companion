@@ -1,5 +1,7 @@
+import {clutch,crossbody} from '../src/accessories.js'
 import assert from 'node:assert/strict'
 import {Vector3} from 'three'
+import {handSamples} from '../src/contacts.js'
 import {Surface} from '../src/surface.js'
 import {presets} from '../src/looks.js'
 import {selectGarment,matchGarment} from '../src/dyes.js'
@@ -87,19 +89,116 @@ async function checkProps(a,gender,build){
       }
     }
   }
-  c.handbag='ivory'
+  for(const [handbag,eyewear,base] of [
+    ['ivory','obsidian',.241],['baguette','browline',.218],['folio','glint',.126],['courier','vesper',null],
+    ['crescent','noir',null],['onyxbag','feline',.244],['lockbox','alloy',.123],['crescent','sliver',null]
+  ]){
+    Object.assign(c,{handbag,eyewear})
+    Object.assign(c.detail,{noseBridge:build*.7,noseDepth:-build*.76})
+    await a.dress(c)
+    const specs=a.worn.eyewear.children[0]
+    assert.equal(specs.name,eyewear)
+    assert(specs.material.every(Boolean))
+    assert(specs.geometry.attributes.position.array.every(Number.isFinite))
+    for(const pose of ['idle','sit']){
+      a.config.pose=pose
+      startFitting(a,'handbag',0)
+      posed(a,fittingTimes.handbag*.51)
+      const bag=a.worn.handbag,handle=bag.position
+      assert.equal(bag.children[0].name,handbag)
+      assert(bag.children[0].material.every(Boolean))
+      if(crossbody(handbag)){
+        checkSling(bag)
+        posed(a,fittingTimes.handbag*1.13)
+        checkSling(bag)
+        if(pose==='idle')checkArmClearance(a)
+      }else if(pose==='sit'){
+        const height=handle.y-jointAt(a,'Hips').y+a.seat.height
+        assert(Math.abs(height-base)<.002,'Handbag not on the floor')
+        const finger=jointAt(a,'LeftHandMiddle3')
+        assert(finger.distanceTo(handle)<.046,'Fingers missed '+handbag)
+      }else{
+        assert(jointAt(a,'LeftHandMiddle1').distanceTo(handle)<.047,'Loose grip')
+        if(clutch(handbag)){
+          checkClutch(a)
+          posed(a,fittingTimes.handbag*1.13)
+          checkClutch(a)
+        }
+      }
+    }
+  }
+}
+
+// Test both faces of the rigid bag in its own millimetre coordinates.
+// A handle-only wrist check cannot detect curled fingers inside a flap.
+function checkClutch(a){
+  const bag=a.worn.handbag,inv=bag.matrix.clone().invert()
+  const body=a.root.getObjectByName('body'),q=v()
+  const {skinIndex,skinWeight}=body.geometry.attributes
+  const patch=sign=>new Surface(new Vector3(0,-51,0),new Vector3(0,0,sign),165,331)
+    .add(bag.children[0],()=>true,false)
+  const front=patch(1),back=patch(-1),gaps=new Map()
+  for(const [i] of handSamples(a,'LeftHand')){
+    let k=i*4
+    for(let j=k+1;j<i*4+4;j++)if(skinWeight.array[j]>skinWeight.array[k])k=j
+    const name=a.avatar.bones[skinIndex.array[k]].name
+    const digit=/LeftHand(Thumb|Index|Middle|Ring|Pinky)/.exec(name)?.[1]
+    body.getVertexPosition(i,q).applyMatrix4(inv)
+    const d=(digit==='Thumb'?back:front).gap(q)
+    assert(d>=0,'Hand crossed clutch surface '+name)
+    if(digit)gaps.set(digit,Math.min(gaps.get(digit)??Infinity,d))
+  }
+  assert.equal(gaps.size,5)
+  for(const [name,gap] of gaps)assert(gap<2,'Clutch grip lost '+name)
+}
+
+// A crop top exposes the entire returning strap. Test it without the
+// overcoat that previously hid an intersection with the left forearm.
+function checkArmClearance(a){
+  const bag=a.worn.handbag
+  const p=bag.getObjectByName('shoulder-strap').geometry.attributes.position
+  const elbow=jointAt(a,'LeftForeArm')
+  for(let i=p.count-20;i<p.count;i+=2){
+    const centre=v().fromBufferAttribute(p,i).lerp(v().fromBufferAttribute(p,i+1),.5)
+    assert(centre.applyMatrix4(bag.matrix).distanceTo(elbow)>(a.male?.055:.047),'Strap crossed elbow')
+  }
+}
+async function checkSlingFit(a,gender,build,handbag){
+  const c={...structuredClone(presets[gender]),handbag,build,waistFit:-build}
+  selectGarment(c,0,gender?'top_shirt':'top_crop')
+  matchGarment(c)
   await a.dress(c)
-  for(const pose of ['idle','sit']){
-    a.config.pose=pose
-    startFitting(a,'handbag',0)
-    posed(a,fittingTimes.handbag*.51)
-    const handle=a.worn.handbag.position
-    if(pose==='sit'){
-      const height=handle.y-jointAt(a,'Hips').y+a.seat.height
-      assert(Math.abs(height-.241)<.002,'Handbag not on the floor')
-      const finger=jointAt(a,'LeftHandMiddle3')
-      assert(finger.distanceTo(handle)<.046,'Fingers missed the handle')
-    }else assert(jointAt(a,'LeftHandMiddle1').distanceTo(handle)<.047,'Loose grip')
+  c.pose='idle'
+  posed(a,.52)
+  checkArmClearance(a)
+  c.pose='hip'
+  posed(a,.52)
+  const bag=a.worn.handbag,body=a.root.getObjectByName('body')
+  const inv=bag.matrix.clone().invert(),point=v()
+  let overlap=0
+  for(const [i] of handSamples(a,'LeftHand')){
+    body.getVertexPosition(i,point).applyMatrix4(inv)
+    if(Math.abs(point.x)>99||Math.abs(point.y)>65)continue
+    assert(point.z< -26,'Hand passed through bag')
+    overlap++
+  }
+  assert(overlap>0,'Expected a hand supporting the rear of the case')
+}
+
+function checkSling(bag){
+  const strap=bag.getObjectByName('shoulder-strap')
+  const p=strap.geometry.attributes.position
+  for(const [i,x] of [[0,-86],[p.count-2,86]]){
+    const ring=v().fromBufferAttribute(p,i).lerp(v().fromBufferAttribute(p,i+1),.5)
+    assert(ring.distanceTo(new Vector3(x,78,-7))<.02,'Detached buckle')
+  }
+  let previous
+  for(let i=0;i<p.count;i+=2){
+    const right=v().fromBufferAttribute(p,i).sub(v().fromBufferAttribute(p,i+1))
+    if(bag.children[0].name==='crescent')assert(Math.abs(right.length()-10.6)<.04,'Crescent leather strap width')
+    else assert(right.length()>13.9&&right.length()<22.1,'Bad strap width')
+    if(previous)assert(right.dot(previous)>0,'Strap twisted')
+    previous=right
   }
 }
 
@@ -141,7 +240,10 @@ async function checkWaist(a){
 export async function checkFittings(a){
   await checkWaist(a)
   for(const gender of [0,1]){
-    for(const build of [-1,0,1])await checkProps(a,gender,build)
+    for(const build of [-1,0,1]){
+      await checkProps(a,gender,build)
+      for(const bag of ['courier','crescent'])await checkSlingFit(a,gender,build,bag)
+    }
     for(const [role,cycle] of [['coffee',8.2],['photo',12.4],['show',10.4]]){
       await a.dress(uniform(presets[gender],role))
       assert.equal(a.fitting,null)
@@ -166,6 +268,15 @@ export async function checkFittings(a){
             floor=Math.min(floor,shoe.getVertexPosition(i,p).y)
           assert(Math.abs(floor-a.floor)<.008,'Runway lost support')
         }
+      }
+      const c={...presets[gender],handbag:'courier',eyewear:'glint',watch:'classic'}
+      await a.dress(uniform(c,role,'own'))
+      assert.equal(!!a.worn.cup,role==='coffee')
+      assert.equal(a.worn.eyewear.children[0].name,'glint')
+      assert.deepEqual(a.config.clothes,c.clothes)
+      for(let j=0;j<=6;j++){
+        posed(a,cycle*j/6)
+        checkSling(a.worn.handbag)
       }
       a.onDuty=false
     }

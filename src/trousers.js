@@ -43,6 +43,13 @@ export function trouserSeams(cut){
 // Choose one pattern per silhouette, independent of colour and material.
 // 'break' controls the amount of spare length resting on the instep.
 const cuts={
+  deepPleat:{width:[93,89,92,105],depth:[84,84,88,107],break:7.5,fade:.95,crease:3.7},
+  skater:{width:[82,83,87,103],depth:[76,78,84,102],break:8,fade:.9,crease:0},
+  ranger:{width:[75,82,90,101],depth:[73,77,86,101],break:8.9,fade:.93,crease:0},
+  pencil:{width:[57,63,71,91],depth:[63,68,77,97],break:3,fade:.91,crease:4.8},
+  highblue:{width:[70,69,74,87],depth:[68,70,75,96],break:4,fade:.85,crease:0},
+  puddle:{width:[93,86,85,97],depth:[84,81,81,99],break:8.2,fade:.95,crease:0},
+  iceblue:{width:[78,72,72,87],depth:[73,71,73,94],break:4.8,fade:.92,crease:0},
   straight:{width:[68,71,75,90],depth:[70,73,76,99],break:5,fade:.85,crease:0},
   pressed:{width:[51,58,65,88],depth:[59,64,73,95],break:2.1,fade:.89,crease:5.3},
   dress:{width:[56,61,68,87],depth:[61,65,74,94],break:2,fade:.85,crease:3.8},
@@ -149,7 +156,10 @@ export function cutLeg(a,leg,vec,off,f,h,along,cut,frame,i){
   // Slightly lengthen loose cuts over the shoe, retaining a clear sole.
   const foot=1-s(ankle,.026,.153)
   const slack=Math.min(.014,Math.max(0,loose-.066)*.62)
-  vec.y+=foot*(.010*instep-slack)+.0026*Math.sin(5.4*lateral+.55*side)*foot
+  // Break over the tongue on relaxed and long cuts. Keep the raised
+  // toe clear as the heel lifts, so the rear carries most of the length.
+  const extra=cut.edition?lerp(.004,.018,s(loose,.068,.084))*(1-.43*instep):0
+  vec.y+=foot*(.010*instep-slack-extra)+.0026*Math.sin(5.4*lateral+.55*side)*foot
   // Store coordinates relative to the neutral leg, so a side stripe
   // follows a curved outseam all the way through a seated pose.
   frame.setXYZW(i,along,x,z+zShift*blend,clamp((along+f.length)/f.length,0,1))

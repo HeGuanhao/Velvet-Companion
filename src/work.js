@@ -1,3 +1,5 @@
+import {carriedByHand} from './accessories.js'
+
 // A shift only borrows its uniform. Never grant the underlying SKUs,
 // write it to the player's wardrobe, or charge the player for wearing it.
 export const uniforms={
@@ -17,10 +19,17 @@ export const uniforms={
 export function jobFor(shift,gender,now=Date.now()){
   return shift?.gender===gender&&shift.until>now&&Object.hasOwn(uniforms,shift.id)?shift.id:null
 }
-export function uniform(original,role){
+export function uniform(original,role,workwear='uniform'){
   const spec=Object.hasOwn(uniforms,role)&&uniforms[role]
   if(!spec)return original
   const c=structuredClone(original)
+  // Keep work animation and props separate from the borrowed outfit.
+  // A carried bag needs the same hand as the work poses. Stow it on the
+  // transient copy only. Never write work-only fields into a saved look.
+  if(workwear==='own'){
+    if(carriedByHand(c.handbag))delete c.handbag
+    return Object.assign(c,{workRole:role,workwear:'own',pose:'idle'})
+  }
   const [top,bottom,shoe,topColor,bottomColor,dyes]=spec.looks[c.gender]
   c.clothes=[top,bottom,shoe]
   c.dyes={[top]:{main:topColor,...dyes},[bottom]:{main:bottomColor}}

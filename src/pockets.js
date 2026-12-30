@@ -148,7 +148,7 @@ export function pockets(a,mesh,cut,vertex,indices,rim){
       sew(11,13,2,(u,v)=>[2.37+1.05*u,base+10*u+v*4-1,2.4,.44])
       if(a.male)button(a.atelier?.get('waist'),'Horn',sample(side,2.85,(base+27)*xScale,1.5),.67,vertex,indices)
     }
-    if(cut.leg==='utility'){
+    if(cut.leg==='utility'||cut.leg==='ranger'){
       // Box pocket, bellow gussets, hanging webbing and a separate flap.
       const box=(u,v)=>[.73+1.59*u,209+157*v,
         4+10*roll(u)*(.73+.47*roll(v))+3.3*Math.sin(3*Math.PI*u),.81+.119*roll(u)]

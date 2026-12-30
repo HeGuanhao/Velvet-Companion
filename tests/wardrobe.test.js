@@ -1,16 +1,17 @@
 import {test} from 'node:test'
+import {boutique,shopEntry,shopKinds,newShop,shopPage,priceOf,duePieces,isFree,inUse,shopLook} from '../src/boutique.js'
 import {Bone,BufferGeometry,Float32BufferAttribute,MeshStandardMaterial,Skeleton,SkinnedMesh,Uint16BufferAttribute} from 'three'
 import {clothLOD,releaseCloth} from '../src/clothLOD.js'
 import assert from 'node:assert/strict'
 import {allTab,stockPage,changeFilter} from '../src/pages.js'
-import {accessorySlots} from '../src/accessories.js'
+import {accessorySlots,accessoryGroups,carriedByHand} from '../src/accessories.js'
 import {uniform,jobFor} from '../src/work.js'
 import {createGame,transact,products,restoreGame,jobs} from '../src/game.js'
 import {wardrobe,findPiece,owns,pending,filterItems,garmentTags,totalPrice} from '../src/wardrobe.js'
 import {presets} from '../src/looks.js'
 import {faces,faceChoice,sculptFace,studioPortrait} from '../src/faces.js'
 import {restoreProfile,normalizeLook} from '../src/profile.js'
-import {beards,complexions} from '../src/vanity.js'
+import {beards,complexions,makeupStyles,makeupPresets,applyMakeup,normalSpread} from '../src/vanity.js'
 import {garments} from '../src/garments.js'
 import {selectGarment,matchGarment,dye,hexDye,currentColors,palettes,paletteColors,resetDye,outfitSamples} from '../src/dyes.js'
 import {readdir} from 'node:fs/promises'
@@ -39,7 +40,9 @@ test('首尔穿搭按图试穿可以拆开解锁，已有下装和配色不重�
   for(const gender of [0,1]){
     const state=createGame(),initial=structuredClone(state)
     const items=filterItems(state,gender,2,'首尔').matches
-    assert.equal(items.length,4)
+    assert.equal(items.length,8)
+    assert.equal(filterItems(state,gender,2,'新品').matches.length,4)
+    assert.equal(filterItems(state,gender,3,'新品').matches.length,4)
     assert.equal(matchGarment(structuredClone(presets[gender])),false)
     for(const {key,price} of items){
       const [id,color]=garments[key].match
@@ -397,10 +400,17 @@ test('全部穿搭分页完整、不重复，筛选或切换已拥有后页码�
     }
     assert.equal(new Set(all.map(item=>item.key)).size,first.total)
     const allPieces=wardrobe[gender].slice(2,5).flat()
-    const want=[...allPieces.map(item=>item.key),...products.filter(q=>q.outfits).map(q=>q.id),...jobs.map(q=>q.id)]
+    const want=[...seoulCodes[gender],...allPieces.map(item=>item.key),...products.filter(q=>q.outfits).map(q=>q.id),...jobs.map(q=>q.id)]
     assert.deepEqual(all.map(q=>q.key).sort(),want.sort())
     const seen=[]
-    for(const tag of first.tags){
+    const arrivals=[...seoulCodes[gender],...allPieces.filter(q=>q.tags.includes('新品')).map(q=>q.key)]
+    const filterNew=changeFilter({page:3},'新品')
+    assert(first.tags.includes('新品'))
+    const rack=stockPage(g,gender,allTab,filterNew)
+    const sets=Array.from({length:rack.pages},(_,page)=>stockPage(g,gender,allTab,{...filterNew,page}).shown).flat()
+    assert.deepEqual(sets.map(q=>q.key).sort(),arrivals.sort())
+    assert.equal(rack.total,12)
+    for(const tag of first.tags.filter(key=>key!=='新品')){
       const filter=changeFilter({page:4},tag)
       assert.equal(filter.page,0)
       const last=stockPage(g,gender,allTab,{...filter,page:1e5})
@@ -421,6 +431,60 @@ test('全部穿搭分页完整、不重复，筛选或切换已拥有后页码�
       const q=stockPage(g,gender,tab)
       assert.equal(q.total,wardrobe[gender][tab].length)
       assert(q.shown.length<=(tab===1?8:9))
+    }
+  }
+})
+
+test('妆容区域独立存档，未设置范围的旧妆容不改变，定妆和清妆能还原区域',()=>{
+  for(const gender of [0,1]){
+    const legacy=structuredClone(presets[gender])
+    delete legacy.lowerShadowSpread
+    const fresh=normalizeLook(legacy,gender)
+    assert.equal(fresh.lowerShadowSpread,normalSpread)
+    for(const field of Object.keys(makeupStyles)){
+      assert.equal(fresh[field],undefined)
+      for(const invalid of ['__proto__','constructor',false,{},['wide']])
+        assert(!Object.hasOwn(normalizeLook({...legacy,[field]:invalid},gender),field))
+      for(const [id] of makeupStyles[field]){
+        const next=normalizeLook({...legacy,[field]:id,lowerShadowSpread:1.5},gender)
+        assert.equal(next[field]??'classic',id)
+        assert.equal(next.lowerShadowSpread,1)
+        assert.equal(next.lowerShadowAmount,legacy.lowerShadowAmount)
+        assert.equal(next.shadowAmount,legacy.shadowAmount)
+        assert.equal(next.blushColor,legacy.blushColor)
+      }
+    }
+    for(let i=0;i<makeupPresets.length;i++){
+      const c=structuredClone(fresh)
+      applyMakeup(c,i)
+      assert.deepEqual(normalizeLook(c,gender),c)
+      const after=structuredClone(c)
+      studioPortrait(after)
+      assert.equal(after.lowerShadowSpread,normalSpread)
+      applyMakeup(c,0)
+      for(const field of Object.keys(makeupStyles)){
+        assert.equal(c[field],undefined)
+        assert.equal(after[field],undefined)
+      }
+      assert.equal(c.blushAmount+c.shadowAmount+c.lowerShadowAmount+c.lipAmount,0)
+    }
+  }
+})
+
+test('配饰总类的五个独立栏位在换装和个人打工造型之间互不覆盖',()=>{
+  assert.deepEqual(accessoryGroups.map(g=>g.id),['eyewear','handbag','watch','necklace','earrings'])
+  for(const gender of [0,1])for(const {id,items} of accessorySlots)for(const [key] of items){
+    const worn={...presets[gender],eyewear:'glint',watch:'classic',handbag:'courier',
+      earStyle:'stud',chainStyle:'coin',earrings:true,necklace:true,[id]:key}
+    const c=normalizeLook(worn,gender)
+    for(const slot of accessoryGroups)assert.equal(c[slot.id],worn[slot.id])
+    for(const job of jobs){
+      const own=uniform(c,job.id,'own')
+      assert.equal(own.handbag,carriedByHand(c.handbag)?undefined:c.handbag)
+      assert.equal(own.eyewear,worn.eyewear)
+      assert.equal(own.earStyle,'stud')
+      assert.equal(own.chainStyle,'coin')
+      assert.equal(c.handbag,worn.handbag)
     }
   }
 })
@@ -459,6 +523,21 @@ test('工作造型可以预览并按期限借用，换装和领取报酬不转�
     assert.equal(jobFor(shift.state.shift,gender,end),null)
     assert.equal(work.pose,'idle')
     assert.equal(work.workRole,job.id)
+    const swapped=transact(shift.state,'workwear','own',gender,now+1000)
+    assert(swapped.ok)
+    assert.deepEqual(swapped.state.shift,shift.state.shift)
+    assert.equal(swapped.state.coins,shift.state.coins)
+    assert.equal(swapped.state.workwear,'own')
+    assert.equal(shift.state.workwear,'uniform')
+    const personal=uniform(initial,job.id,swapped.state.workwear)
+    assert.equal(personal.workRole,job.id)
+    assert.deepEqual(personal.clothes,saved.clothes)
+    assert.equal(personal.pose,'idle')
+    assert.equal(personal.handbag,undefined)
+    assert.equal(personal.eyewear,'surf')
+    assert.equal(personal.watch,'classic')
+    assert.equal(transact(swapped.state,'workwear','invalid',gender,now).ok,false)
+    assert.deepEqual(transact(swapped.state,'workwear','uniform',gender,now).state,shift.state)
     assert.equal(work.handbag,undefined)
     assert.equal(work.watch,job.id==='photo'?'classic':undefined)
     assert.equal(work.eyewear,job.id==='show'?'surf':undefined)
@@ -473,5 +552,104 @@ test('工作造型可以预览并按期限借用，换装和领取报酬不转�
     assert.equal(result.state.shift,null)
     assert.equal(jobFor({gender,id:'toString',until:end},gender,now),null)
     assert.equal(uniform(initial,null),initial)
+  }
+})
+
+const seoulCodes=[['F01','F04','F05','F12'],['M01','M04','M05','M07']]
+const sharedCodes=['G01','G03','G05','G08','P01','P05','P08','E01','E06','B02','B03']
+test('商城编号覆盖选款，按角色、种类、持有状态搜索翻页不漏款',()=>{
+  for(const gender of [0,1]){
+    const game=createGame(),items=boutique[gender],ids=[...seoulCodes[gender],...sharedCodes]
+    const first=shopPage(game,gender,newShop())
+    assert.equal(first.count,ids.length+8)
+    assert.equal(new Set(items.map(q=>q.id)).size,items.length)
+    assert.deepEqual(new Set(items.flatMap(q=>q.edition?[q.edition]:[])),new Set(ids))
+    for(const q of items)assert(!q.art||thumbnailKeys.includes(q.art),q.art)
+    const all=filter=>{
+      const {pages,count}=shopPage(game,gender,filter)
+      const batch=Array.from({length:pages},(_,page)=>shopPage(game,gender,{...filter,page}).shown).flat()
+      assert.equal(batch.length,count)
+      assert.equal(new Set(batch).size,count)
+      return batch
+    }
+    assert.deepEqual(all({range:'全店'}),items)
+    assert.deepEqual(all({range:'已拥有'}),items.filter(q=>priceOf(game,q)===0))
+    assert.deepEqual(all({range:'待解锁'}),items.filter(q=>priceOf(game,q)>0))
+    for(const category of shopKinds)
+      assert.deepEqual(all({range:'全店',category}),items.filter(q=>q.kind===category))
+    for(const id of ids){
+      const results=all({query:id.toLowerCase()})
+      assert.equal(results.length,id.startsWith('F')||id.startsWith('M')?3:1)
+      assert(results.every(q=>q.edition===id))
+      assert.equal(results[0],shopEntry(gender,id))
+    }
+    assert.deepEqual(all({query:' ｇ　０ ３ '}),[shopEntry(gender,'G03')])
+    assert.equal(all({query:'下眼影'}).length,2)
+    assert.equal(all({query:'配饰'}).length,7)
+    assert.equal(all({query:seoulCodes[1-gender][0]}).length,0)
+    assert.equal(shopPage(game,gender,{query:'<script>',page:999}).page,0)
+    assert.equal(shopPage(game,gender,{page:999}).page,first.pages-1)
+    assert.equal(shopPage(game,gender,{page:-1}).page,0)
+    assert.equal(shopPage(game,gender,{range:'不存在',category:'不存在'}).count,first.count)
+  }
+})
+
+test('商城套装沿用衣柜收据，试穿不改原造型，已购单件与免费鞋履自动抵扣',()=>{
+  for(const gender of [0,1])for(const code of seoulCodes[gender]){
+    const game={...createGame(),coins:500},look=structuredClone(presets[gender])
+    const item=shopEntry(gender,code)
+    const [top,bottom,shoe]=item.items
+    const tried=shopLook(look,item)
+    assert.deepEqual(tried.clothes,[top.key,bottom.key,shoe.key])
+    assert.deepEqual(look,presets[gender])
+    assert.equal(tried.bottomColor,garments[top.key].match[1])
+    assert.equal(tried.pattern,0)
+    assert.equal(shopLook(presets[1-gender],item),null)
+    assert.equal(shopLook(look,{...item}),null)
+    assert(inUse(tried,item))
+    assert.deepEqual(duePieces(game,item),[top,bottom])
+    assert.deepEqual(pending(game,tried),[top,bottom])
+    assert.equal(priceOf(game,item),top.price+bottom.price)
+    assert.equal(game.coins,500)
+    const part=transact(game,'unlock',[bottom.code],gender)
+    assert(part.ok)
+    assert.equal(priceOf(part.state,item),top.price)
+    assert.equal(priceOf(part.state,shopEntry(gender,bottom.code)),0)
+    assert.equal(priceOf(part.state,shopEntry(gender,top.code)),top.price)
+    const paid=transact(part.state,'unlock',duePieces(part.state,item).map(q=>q.code),gender)
+    assert(paid.ok)
+    assert.equal(paid.state.coins,500-top.price-bottom.price)
+    assert.equal(priceOf(paid.state,item),0)
+    const rack=stockPage(paid.state,gender,allTab,{tag:'套装',owned:true})
+    assert.equal(rack.shown.length,1)
+    assert.equal(rack.shown[0].ensemble,item)
+    assert.equal(rack.shown[0].price,0)
+    assert.deepEqual(pending(paid.state,tried),[])
+    assert.deepEqual(normalizeLook(tried,gender).clothes,tried.clothes)
+    assert(!transact(paid.state,'unlock',[top.code],gender).ok)
+    dye(tried,top.key,'main','#331122')
+    assert.equal(shopLook(tried,item).topColor,'#331122')
+    assert.equal(shopLook(look,shopEntry(gender,'stars')),null)
+  }
+})
+
+test('新配饰与妆容可独立叠加、保存和撤回，不清空唇色或另一处妆容',()=>{
+  for(const gender of [0,1]){
+    const original=structuredClone(presets[gender]),game=createGame()
+    let look={...original,lipColor:'#bc6778',watch:'classic'}
+    for(const id of sharedCodes){
+      const item=shopEntry(gender,id),before=structuredClone(look)
+      const next=shopLook(look,item)
+      assert.deepEqual(look,before)
+      assert(isFree(item)&&inUse(next,item)&&priceOf(game,item)===0)
+      look=normalizeLook(next,gender)
+      assert(inUse(look,item),id+' normalized')
+      assert.equal(look.lipColor,'#bc6778')
+      assert.equal(look.watch,'classic')
+      assert.deepEqual(look.clothes,original.clothes)
+      if(id[0]==='B')assert(inUse(look,shopEntry(gender,'E06')))
+      if(id[0]==='P')assert(inUse(look,shopEntry(gender,'G08')))
+    }
+    assert.deepEqual(pending(game,look),[])
   }
 })

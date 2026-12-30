@@ -1,3 +1,4 @@
+import {normalSpread} from './vanity.js'
 export const names = ['伊芙', '祁川']
 export const presets = [
   {
@@ -6,7 +7,7 @@ export const presets = [
     complexion:'satin', skinTexture:.54, skin:'young_caucasian_female2', skinTint:'#f3d4c5', eyes:'#6d4026',
     eyebrows:'eyebrow005', eyebrowColor:'#302022', eyebrowDensity:1, eyelashes:'eyelashes04',
     lipColor:'#9b514b', lipAmount:.76, blushColor:'#c06652', blushAmount:.30,
-    shadowColor:'#663633', shadowAmount:.51, lowerShadowColor:'#875449', lowerShadowAmount:.27,
+    shadowColor:'#663633', shadowAmount:.51, lowerShadowSpread:normalSpread, lowerShadowColor:'#875449', lowerShadowAmount:.27,
     hair:'long01', hairColor:'#412522', accentColor:'#784338', hairMix:.072, hairMode:1,
     clothes:['top_crop','bottom_jeans','shoes05'],topColor:'#e8d9cc',bottomColor:'#6583a3',
     detail:{sculpt:0,orbitDepth:0,earSize:0,earAngle:0,earLobe:0,
@@ -27,7 +28,7 @@ export const presets = [
     complexion:'natural', skinTexture:.7, skin:'young_caucasian_male2', skinTint:'#ead5c7', eyes:'#465d5b',
     eyebrows:'eyebrow012', eyebrowColor:'#201a1a', eyebrowDensity:1, eyelashes:'eyelashes01',
     beard:'shadow', beardColor:'#352823', stubble:.82, lipColor:'#874f46', lipAmount:.33, blushColor:'#b77567', blushAmount:.1,
-    shadowColor:'#673d49', shadowAmount:.177, lowerShadowColor:'#996854', lowerShadowAmount:.085,
+    shadowColor:'#673d49', shadowAmount:.177, lowerShadowSpread:normalSpread, lowerShadowColor:'#996854', lowerShadowAmount:.085,
     hair:'short04', hairColor:'#211d21', accentColor:'#4f4153', hairMix:.054, hairMode:1,
     clothes:['top_shirt','bottom_wash','shoes03'],topColor:'#1e1d25',bottomColor:'#414253',
     detail:{sculpt:0,orbitDepth:0,earSize:0,earAngle:0,earLobe:0,

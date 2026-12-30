@@ -1,8 +1,10 @@
+import {fitSling} from './sling.js'
+import {Surface} from './surface.js'
 import {fitBand} from './wrist.js'
 import {Group,Vector3,MathUtils} from 'three'
 import {jewel} from './goldsmith.js'
-import {reach,poseHand} from './contacts.js'
-import {accessorySlots,validAccessory} from './accessories.js'
+import {aim,reach,poseHand} from './contacts.js'
+import {accessorySlots,validAccessory,crossbody,clutch} from './accessories.js'
 import {garments} from './garments.js'
 
 const v=(...p)=>new Vector3(...p)
@@ -30,33 +32,58 @@ export function fitAccessories(a){
     return obj
   }
   for(const {id} of accessorySlots)if(validAccessory(id,c[id]))mount(id,c[id])
-  const glasses=a.worn.eyewear
-  if(glasses){
-    const head=a.rest.Head,inv=head.w.clone().invert()
-    const origin=a.eyes.geometry.boundingBox.max.z
-    const p=a.root.getObjectByName('body').geometry.attributes.position
-    const [r,l]=a.earVertices
-    const width=clamp((p.getX(l)-p.getX(r))/.149,.93,1.13)
-    const reach=clamp((origin-(p.getZ(l)+p.getZ(r))*.5)/.085,.94,1.15)
-    // Set the hinge width and temple length after fitting ears. Do not
-    // change the bridge curve as the arms extend behind the head.
-    const geo=glasses.children[0].geometry
-    const positions=geo.attributes.position
-    for(let i=0;i<positions.count;i++){
-      const z=positions.getZ(i)
-      if(z< -17)positions.setZ(i,-17+(z+17)*reach)
-    }
-    glasses.position.set(0,a.eyeY+.0005,origin+.006).sub(head.point).applyQuaternion(inv)
-    glasses.scale.x*=width
-    glasses.quaternion.copy(inv)
-    a.bones.Head.add(glasses)
-  }
+  if(a.worn.eyewear)fitFrames(a,a.worn.eyewear)
   if(a.worn.watch)fitBand(a,a.worn.watch)
-  if(a.worn.handbag)a.worn.handbag.children[0].position.y=-110
+  if(a.worn.handbag&&c.handbag==='ivory')a.worn.handbag.children[0].position.y=-110
+  if(a.worn.handbag&&crossbody(c.handbag))a.worn.handbag.sling=fitSling(a,a.worn.handbag)
   if(c.workRole==='coffee'){
     const cup=mount('cup','latte')
     if(cup)cup.userData.pad=palmSamples(a)
   }
+}
+
+// The nose bridge changes independently of the eye sockets and ear width.
+// Move the optical plane just beyond the closest part of the fitted face,
+// then bend the little pad arms into contact without distorting the lenses.
+function fitFrames(a,glasses){
+  const head=a.rest.Head,inv=head.w.clone().invert(),origin=a.eyes.geometry.boundingBox.max.z
+  const p=a.root.getObjectByName('body').geometry.attributes.position
+  const [r,l]=a.earVertices
+  const width=clamp((p.getX(l)-p.getX(r))/.149,.93,1.13)
+  const reach=clamp((origin-(p.getZ(l)+p.getZ(r))*.5)/.085,.94,1.15)
+  const geo=glasses.children[0].geometry,pos=geo.attributes.position
+  const sport=a.config.eyewear==='surf'
+  const height=a.eyeY+(sport?.0005:-.0021)
+  let offset=.006
+  if(!sport&&a.detailMesh){
+    const surface=new Surface(v(0,height,origin),v(0,0,1),.15,151)
+      .add(a.detailMesh,q=>Math.abs(q.y-height)<.05&&q.z>origin-.055,false)
+    const pad=new Float32Array(pos.count),q=v()
+    let front=-.001,stop=-.006
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
+      if(z< -9)continue
+      const gap=surface.gap(q.set(x*.001*width,height+y*.001,origin+z*.001))
+      if(!Number.isFinite(gap))continue
+      if(Math.abs(x)<12&&Math.abs(y)<10&&z<13.9){
+        pad[i]=1-MathUtils.smoothstep(z,10,13.9)
+        if(pad[i]>.96)stop=Math.max(stop,-gap)
+      }else front=Math.max(front,.00087-gap)
+    }
+    offset=clamp(Math.max(front,stop-.0025),-.001,.011)
+    const contact=clamp((stop-offset)*1000-.19,-7,3)
+    for(let i=0;i<pos.count;i++)if(pad[i])pos.setZ(i,pos.getZ(i)+pad[i]*contact)
+  }
+  // Leave the bridge intact as the temple ends extend behind the ears.
+  for(let i=0;i<pos.count;i++){
+    const z=pos.getZ(i)
+    if(z< -17)pos.setZ(i,-17+(z+17)*(reach+(offset-.006)/.1))
+  }
+  geo.computeVertexNormals()
+  glasses.position.set(0,height,origin+offset).sub(head.point).applyQuaternion(inv)
+  glasses.scale.x*=width
+  glasses.quaternion.copy(inv)
+  a.bones.Head.add(glasses)
 }
 
 // Keep the palm beside the layered hip. The handle has its own gravity
@@ -64,6 +91,20 @@ export function fitAccessories(a){
 // to the seat and leaves the lap and the supporting hand free.
 export function carryPose(a,p,time){
   if(!a.worn?.handbag||p.seated)return
+  if(a.worn.handbag.sling){
+    // Keep a dropped sleeve outside the strap. Skip contact poses, and
+    // let the correction fade out as the wrist reaches for a prop.
+    if(p.id==='hip')return
+    const arm=point(a,'LeftArm'),elbow=point(a,'LeftForeArm'),hand=point(a,'LeftHand')
+    const weight=MathUtils.smoothstep(elbow.y-hand.y,.065,.17)
+    const clearance=a.worn.handbag.userData.flank+(a.male?.092:.083)
+    const turn=weight*clamp(Math.max(
+      (clearance-elbow.x)/Math.max(.15,arm.y-elbow.y),
+      (clearance+.01-hand.x)/Math.max(.27,arm.y-hand.y)
+    ),0,.174)
+    if(turn)aim(a,'LeftArm','LeftForeArm',elbow.sub(arm).applyAxisAngle(v(0,0,1),turn))
+    return
+  }
   const size=a.male?1:0,hip=point(a,'Hips')
   const trench=!!garments[a.config.clothes[0]].trench
   const width=.299+.019*size+.015*(a.config.build||0)+(trench?.033:0)
@@ -73,7 +114,8 @@ export function carryPose(a,p,time){
   const bag=a.worn.handbag
   bag.rotation.set(.017*Math.sin(1.72*time)-.067*lift,1.426-.294*lift,-.069-.099*lift,'YXZ')
   const local=(x,y,z)=>v(x,y,z).applyQuaternion(bag.quaternion)
-  poseHand(a,'Left',local(-.339,-1,.04),local(0,-.07,-1),'grip')
+  if(clutch(a.config.handbag))poseHand(a,'Left',local(-.339,-1,.44),local(a.male?0:.10,-.07,-1),'clutch')
+  else poseHand(a,'Left',local(-.339,-1,.04),local(0,-.07,-1),'grip')
 }
 // Fit the flat base against the real palm, after finger curls, IK and
 // body shaping. Restrict the search to the handful of supporting bones.
@@ -105,21 +147,26 @@ function supportCup(a,cup){
 // The origin of the bag is the centre of its upper handle. Share the
 // seated position with the hand target, even on the first frame.
 export function restHandle(a,hip){
-  return v(hip.x+.418,hip.y-(a.seat?.height||.115)+.241,.193)
+  const lift={ivory:.241,baguette:.218,folio:.126,onyxbag:.244,lockbox:.123}[a.config.handbag]??.241
+  return v(hip.x+.418,hip.y-(a.seat?.height||.115)+lift,.193)
 }
 
 export function settleAccessories(a){
   if(!a.worn)return
   const {watch,handbag,cup}=a.worn
   if(watch)watch.fit()
-  if(handbag){
+  if(handbag?.sling)handbag.sling()
+  else if(handbag){
     if(a.gathered){
       handbag.position.copy(restHandle(a,point(a,'Hips')))
       handbag.rotation.set(0,.55,0)
     }else{
       const middle=point(a,'LeftHandMiddle1'),ring=point(a,'LeftHandRing1')
       handbag.position.lerpVectors(middle,ring,.5)
-      handbag.position.add(v(-.003,.00443,-.02441).multiplyScalar(a.male?1.22:1).applyQuaternion(handbag.quaternion))
+      const grip=clutch(a.config.handbag)
+        ?v(-.003,a.male?.004:.008,a.male?-.0415:-.0405)
+        :v(-.003,.00443,-.02441).multiplyScalar(a.male?1.22:1)
+      handbag.position.add(grip.applyQuaternion(handbag.quaternion))
     }
   }
   if(cup)supportCup(a,cup)

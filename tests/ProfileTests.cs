@@ -86,6 +86,35 @@ internal sealed class ProfileTests {
         CheckOutfit(0,"top_champagne","bottom_satin","sleeves",90+70,ref coins);
         Console.WriteLine("Seoul catalogue passed: "+checks+" assertions, "+seq+" WebView requests.");
     }
+    void TestSelection(){
+        int coins=1600;
+        Ask("open",new {game=new {coins}});
+        CheckOutfit(1,"top_chestnut","bottom_inkfold","tie",115+80,ref coins);
+        CheckOutfit(1,"top_relay","bottom_checktie","panel",105+95,ref coins);
+        CheckOutfit(1,"top_shadow","bottom_ranger","lining",115+90,ref coins);
+        CheckOutfit(1,"top_campus","bottom_prefect","shirt",95+75,ref coins);
+        CheckOutfit(0,"top_marine","bottom_midnight","trim",105+70,ref coins);
+        CheckOutfit(0,"top_cloud","bottom_highblue","trim",95+80,ref coins);
+        CheckOutfit(0,"top_cocoa","bottom_deepwash","trim",95+85,ref coins);
+        CheckOutfit(0,"top_petal","bottom_iceblue","stitch",100+75,ref coins);
+        var glasses=new[]{"noir","feline","alloy","sliver"};
+        var bags=new[]{"crescent","onyxbag","lockbox"};
+        for(int i=0;i<glasses.Length;i++){
+            var gender=i%2;
+            var look=new Row(Ask("open").profile.looks[gender]);
+            look["eyewear"]=glasses[i];
+            look["handbag"]=bags[i%bags.Length];
+            look["blushStyle"]=i%2==0?"ember":"dew";
+            look["lowerShadowStyle"]=i%2==0?"latte":"almond";
+            Ask("save",new {look},gender);
+            Restart();
+            var p=Ask("open").profile;
+            foreach(var field in new[]{"eyewear","handbag","blushStyle","lowerShadowStyle"})
+                Assert((string)p.looks[gender][field]==(string)look[field],"restoring "+field);
+            Assert(p.game.coins==coins,"accessories and makeup are free");
+        }
+        Console.WriteLine("Seoul edit passed: "+checks+" assertions, "+seq+" WebView requests.");
+    }
     void CheckOutfit(int gender,string top,string bottom,string zone,int price,ref int coins){
         var current=Ask("open").profile;
         var both=new[]{top,bottom};
@@ -135,11 +164,17 @@ internal sealed class ProfileTests {
             Assert(p.looks[1].ContainsKey(k)&&Convert.ToDouble(p.looks[1][k])==0,"neutral legacy size "+k);
         Ask("checkin");
         Ask("checkin",null,1,false);
-        Ask("job","coffee",1);
+        Assert(p.game.workwear=="uniform","legacy workwear default");
+        var due=Ask("job","coffee",1).profile.game.shift.until;
+        Ask("workwear","trial",1,false);
+        var changed=Ask("workwear","own",1).profile;
+        Assert(changed.game.shift.until==due&&changed.game.workwear=="own","switch without restarting");
         Ask("job","show",1,false);
         Ask("claim",null,1,false);
         Restart();
         var reopened=Ask("open",new {game=new {coins=1000000}}).profile;
+        Assert(reopened.game.workwear=="own"&&reopened.game.shift.until==due,"workwear after reload");
+        Assert(Ask("workwear","uniform",1).profile.game.workwear=="uniform","switch back");
         Assert(reopened.game.coins==354&&reopened.game.shift.gender==1,"legacy imported twice");
         now=now.AddSeconds(31);
         var before=rev;
@@ -148,7 +183,9 @@ internal sealed class ProfileTests {
         Ask("claim",null,1,false);
         var trial=new {gender=1,hair="flow_37",clothes=new[]{"top_suit","bottom_tailored","shoes03"},
             chestFit=-.42,thighFit=1.23,calfFit=-.64,muscleTone=-.52,
-            eyewear="surf",handbag="ivory",watch="classic",workRole="show",
+            eyewear="glint",handbag="courier",watch="classic",workRole="show",
+            earrings=false,earStyle="drop",necklace=true,chainStyle="coin",
+            blushStyle="sun",shadowStyle="halo",lowerShadowStyle="wide",lowerShadowSpread=.86,
             complexion="weathered",skinTexture=.63,beard="moustache",beardColor="#603522",stubble=.73,
             eyebrows="eyebrow011",eyebrowColor="#453633",eyebrowDensity=.74,eyes="#536642",
             shadowColor="#885e71",shadowAmount=.42,lowerShadowColor="#bf8395",lowerShadowAmount=.18,
@@ -197,7 +234,11 @@ internal sealed class ProfileTests {
         var face=(Row)look["detail"];
         Assert(Convert.ToDouble(face["sculpt"])==.57&&Convert.ToDouble(face["orbitDepth"])==-.54,"facial sculpt");
         Assert((string)look["complexion"]=="weathered"&&Convert.ToDouble(look["skinTexture"])==.63,"complexion");
-        Assert((string)look["eyewear"]=="surf"&&(string)look["handbag"]=="ivory"&&(string)look["watch"]=="classic","accessories");
+        Assert((string)look["eyewear"]=="glint"&&(string)look["handbag"]=="courier"&&(string)look["watch"]=="classic","accessories");
+        Assert(!(bool)look["earrings"]&&(string)look["earStyle"]=="drop"&&
+            (bool)look["necklace"]&&(string)look["chainStyle"]=="coin","independent remembered ornament styles");
+        Assert((string)look["blushStyle"]=="sun"&&(string)look["shadowStyle"]=="halo"&&
+            (string)look["lowerShadowStyle"]=="wide"&&Convert.ToDouble(look["lowerShadowSpread"])==.86,"saved placements");
         Assert(!look.ContainsKey("workRole"),"temporary shift leaked into outfit");
         Assert((string)look["beard"]=="moustache"&&(string)look["beardColor"]=="#603522"&&Convert.ToDouble(look["stubble"])==.73,"beard");
         Assert((string)look["eyebrows"]=="eyebrow011"&&(string)look["eyebrowColor"]=="#453633"&&Convert.ToDouble(look["eyebrowDensity"])==.74,"brows");
@@ -220,6 +261,7 @@ internal sealed class ProfileTests {
         try{
             new ProfileTests(dir).Run();
             new ProfileTests(Path.Combine(dir,"seoul")).TestSeoul();
+            new ProfileTests(Path.Combine(dir,"selection")).TestSelection();
             new ProfileTests(Path.Combine(dir,"pet-coins")).TestPetCoins();
             var fresh=new ProfileTests(Path.Combine(dir,"fresh"));
             var p=fresh.Ask("open").profile;
@@ -227,6 +269,16 @@ internal sealed class ProfileTests {
             fresh.Ask("save",new {look=p.looks[0],desktop=true});
             fresh.Restart();
             fresh.Assert(fresh.Ask("open").profile.companion==0,"first run save");
+            var mixed=new Row(p.looks[0]);
+            mixed["handbag"]="obsidian"; mixed["eyewear"]="folio";
+            mixed["earStyle"]="coin"; mixed["chainStyle"]="drop";
+            mixed["blushStyle"]="wide"; mixed["shadowStyle"]="sun";
+            mixed["lowerShadowStyle"]="cat"; mixed["lowerShadowSpread"]=3.1;
+            var invalid=fresh.Ask("save",new {look=mixed}).profile.looks[0];
+            fresh.Assert(!invalid.ContainsKey("eyewear")&&!invalid.ContainsKey("handbag"),"foreign accessory id");
+            fresh.Assert(!invalid.ContainsKey("earStyle")&&!invalid.ContainsKey("chainStyle"),"foreign ornament style");
+            fresh.Assert(!invalid.ContainsKey("blushStyle")&&!invalid.ContainsKey("shadowStyle")&&
+                !invalid.ContainsKey("lowerShadowStyle")&&Convert.ToDouble(invalid["lowerShadowSpread"])==1,"invalid placements");
             Console.WriteLine("Fresh launch and reload passed.");
             return 0;
         }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}

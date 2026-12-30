@@ -80,6 +80,15 @@ export function bindElbows(actor,g,cut={}){
 // fabric. Use the same curve to unmask just the newly exposed shoulder.
 export function neckAllowance(shape,neck,x,y,z){
   const front=s(z,-.021,.064)
+  if(shape==='cloud'||shape==='cocoa'){
+    // A soft lowered neckline across the shoulder. Fade out at the
+    // sleeve to retain a closed garment when raising either arm.
+    // The diagonal fold sits over a complete sleeve. Ease the cut back
+    // before it reaches the shortest side of the cap, even on slim builds.
+    const fall=shape==='cloud'?.085+.016*front:.083+.017*front+x*(.045+.05*front)
+    const drop=lerp(fall,.088,s(Math.abs(x),.139,.206))
+    return neck-y-drop*(1-s(Math.abs(x),.228,.265))
+  }
   const width=shape==='slant'?.14:.092
   const fromCentre=Math.abs(x-(shape==='slant'?.049:0))
   const side=1-s(fromCentre,width-.049,width+.049)
@@ -94,7 +103,7 @@ export function restoreShoulder(actor,body,cut){
   const inside=new Uint8Array(p.count)
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
-    if(y<neck-.205||y>neck+.092||Math.abs(x)>.231)continue
+    if(y<neck-.205||y>neck+.092||Math.abs(x)>(cut.edition?.278:.231))continue
     const d=neckAllowance(cut.neckShape,neck,x,y,z)
     if(d>.025)continue
     inside[i]=1

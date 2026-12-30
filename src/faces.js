@@ -1,6 +1,6 @@
 import {sliders} from './catalog.js'
 import {presets} from './looks.js'
-import {cosmetics} from './vanity.js'
+import {cosmetics,styleFields} from './vanity.js'
 
 // Morph values live in the same units as the individual controls. Keep
 // only the resulting detail values in the profile, never a preset index.
@@ -61,11 +61,12 @@ export function sculptFace(look,n){
 const portraitFields=[
   'eyes','eyebrows','eyebrowColor','eyebrowDensity',
   'skinTint','complexion','skinTexture','beard','beardColor','stubble',
-  ...cosmetics.flatMap(([part])=>[part+'Color',part+'Amount'])
+  'lowerShadowSpread',...cosmetics.flatMap(([part])=>[part+'Color',part+'Amount'])
 ]
 export function studioPortrait(look){
   const base=presets[look.gender]
   sculptFace(look,0)
+  for(const key of styleFields)delete look[key]
   for(const field of portraitFields){
     if(Object.hasOwn(base,field))look[field]=base[field]
   }

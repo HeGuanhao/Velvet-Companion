@@ -1,3 +1,4 @@
+import {powderMasks} from './powder.js'
 import {eyelidShader} from './eyelids.js'
 import {iris} from './iris.js'
 import {bindSurface,skinShader,microSurface,dermalNormal,dermalRoughness} from './complexion.js'
@@ -44,6 +45,7 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
     s.uniforms.blushTint={value:material.userData.blush}
     s.uniforms.shadowTint={value:material.userData.shadow}
     s.uniforms.lowerShadowTint={value:material.userData.lowerShadow}
+    s.uniforms.placement={value:material.userData.placement}
     s.vertexShader='uniform vec3 scalp; varying vec3 scalpPoint;\n'+s.vertexShader
       .replace('#include <begin_vertex>','#include <begin_vertex>\n scalpPoint=(position-scalp)*1000.;')
     const common=densityShader+`
@@ -53,6 +55,7 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
         vec2 v=(p-c)/width;
         return exp(-dot(v,v));
       }
+      ${powderMasks}
       float noiseAt(vec2 p) {
         vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
         p3+=dot(p3,p3.yzx+33.33);
@@ -113,7 +116,8 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
       float under=patchAt(p,vec2(69.,1747.),vec2(36.,16.));
       float plane=patchAt(p,vec2(106.,1755.),vec2(35.,12.));
       vec3 rouge=blushTint.rgb*(.64+1.23*natural);
-      col=mix(col,rouge,flush*blushTint.a*.91);
+      col=mix(col,rouge,min(1.,blushAt(p,flush))*blushTint.a*.91);
+      col+=vec3(.18,.146,.126)*blushLight(p)*blushTint.a;
       float contour=patchAt(p,vec2(124.,1799.-.42*(x-115.)),vec2(46.,17.));
       col*=1.-cheek*${male?'.13':'.064'}-contour*${male?'.089':'(.052+.17*blushTint.a)'};
       col+=plane*vec3(.032,.025,.027)+under*vec3(.029,.024,.022);
@@ -148,16 +152,16 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
       float above=1.-smoothstep(margin-3.8,margin+.18,y);
       float eyePowder=clamp(.74*lid+.36*wing+.46*crease,0.,1.)*above;
       vec3 powder=shadowTint.rgb*(.58+1.08*natural);
-      col=mix(col,powder,eyePowder*shadowTint.a);
+      vec2 upperVeil=upperAt(p,eyePowder,above,crease,wing);
+      col=mix(col,powder,upperVeil.x*shadowTint.a);
+      col+=vec3(.16,.128,.105)*upperVeil.y*shadowTint.a*above;
       float lowerArc=1727.7-8.9*eyeU*eyeU-2.35*eyeU;
       float below=smoothstep(margin+.18,margin+3.6,y)*smoothstep(43.,59.,x)
                  *(1.-smoothstep(98.,113.,x));
-      float tail=patchAt(p,vec2(94.,lowerArc),vec2(16.,6.1));
-      float wash=patchAt(p,vec2(78.,lowerArc+2.),vec2(28.,6.2));
-      float rim=patchAt(p,vec2(75.,lowerArc-.65),vec2(27.,2.25));
-      float kohl=clamp(.49*tail+.48*wash+.28*rim,0.,.92)*below;
+      vec2 lowerVeil=lowerAt(p,lowerArc,below,margin);
       vec3 lowerPowder=lowerShadowTint.rgb*(.67+1.24*natural);
-      col=mix(col,lowerPowder,kohl*lowerShadowTint.a);
+      col=mix(col,lowerPowder,min(1.,lowerVeil.x)*lowerShadowTint.a);
+      col+=vec3(.16,.123,.108)*lowerVeil.y*lowerShadowTint.a*below;
       // The inset line ends at the canthus. Only pigment continues onto
       // the movable outer eyelid. Follow UVs during squints and blinks.
       float corner=patchAt(p,vec2(99.,1712.-.28*(x-93.)),vec2(12.,2.9));

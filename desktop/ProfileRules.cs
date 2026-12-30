@@ -23,6 +23,7 @@ internal sealed class Wallet {
     public int coins = 100;
     public List<string> owned = new List<string>();
     public JobTimer shift = null;
+    public string workwear = "uniform";
     public string day = "";
     // Optional additions to v2. Existing protected saves start at zero.
     public int petDay = 0;
@@ -101,6 +102,7 @@ internal sealed class GameRules : InputFields {
     public Job[] jobs {get;set;}
     public Row[] presets {get;set;}
     public Dictionary<string,string[]> accessories {get;set;}
+    public Dictionary<string,string[]> makeupStyles {get;set;}
     public string[] beards {get;set;}
     public string[] complexions {get;set;}
     public string[] brows {get;set;}
@@ -192,13 +194,15 @@ internal sealed class GameRules : InputFields {
         if(complexions.Contains(Text(data,"complexion")))result["complexion"]=Text(data,"complexion");
         if(i==1)result["beard"]=beards.Contains(Text(data,"beard"))?Text(data,"beard"):"none";
         if(brows.Contains(Text(data,"eyebrows")))result["eyebrows"]=Text(data,"eyebrows");
+        if(makeupStyles!=null)foreach(var style in makeupStyles) {
+            var choice=Text(data,style.Key);
+            if(choice!="classic"&&style.Value.Contains(choice))result[style.Key]=choice;
+        }
         if(accessories!=null)foreach(var slot in accessories) {
             var choice=Text(data,slot.Key);
             if(slot.Value.Contains(choice))result[slot.Key]=choice;
         }
         foreach(var k in new[]{"earrings","necklace"})if(Field(data,k) is bool)result[k]=Field(data,k);
-        if(new[]{"signature","stud","drop"}.Contains(Text(data,"earStyle")))result["earStyle"]=Text(data,"earStyle");
-        if(new[]{"signature","plain","coin"}.Contains(Text(data,"chainStyle")))result["chainStyle"]=Text(data,"chainStyle");
         var face=new Row((Row)basis["detail"]);
         if(Field(Field(data,"detail"),"jawLine")==null)face["jawLine"]=0.0;
         foreach(var entry in detail) {
@@ -228,6 +232,7 @@ internal sealed class GameRules : InputFields {
         if(Regex.IsMatch(day,@"\A\d{4}-\d{1,2}-\d{1,2}\z"))g.day=day;
         var owned=Items(Field(old,"owned"));
         foreach(var q in products)if(owned.Contains(q.id))q.Grant(g);
+        if(Text(old,"workwear")=="own")g.workwear="own";
         var work=Field(old,"shift");
         var order=jobs.FirstOrDefault(q=>q.id==Text(work,"id"));
         int who=Int(Field(work,"gender"),-1);

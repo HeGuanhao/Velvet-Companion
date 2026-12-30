@@ -10,12 +10,13 @@ import {finishEdges} from '/src/edging.js'
 import {faces} from '/src/faces.js'
 import {showPortrait} from '/src/portrait.js'
 import {brows,beards} from '/src/vanity.js'
-import {accessorySlots} from '/src/accessories.js'
+import {accessorySlots,ornaments,jewelryThumb} from '/src/accessories.js'
 import {products} from '/src/game.js'
 import {productLook} from '/src/product-look.js'
 import {uniform} from '/src/work.js'
 import {jewel} from '/src/goldsmith.js'
-import {verifyThumbnails,sets} from '/tools/thumbnail-keys.js'
+import {boutique,shopLook} from '/src/boutique.js'
+import {verifyThumbnails,sets,editionArt} from '/tools/thumbnail-keys.js'
 const canvas=document.querySelector('canvas')
 const {actors,renderer,scene,camera}=await studio(canvas)
 renderer.setPixelRatio(1)
@@ -165,6 +166,31 @@ for(const [i,a] of actors.entries()){
       camera.rotation.set(0,0,0)
     }
   }
+  for(const item of boutique[i].filter(editionArt)){
+    const c=shopLook(structuredClone(presets[i]),item)
+    c.hair=i?'flow_back':'rehmanpolanski_hair_bun_brown'
+    c.necklace=c.earrings=false
+    await a.dress(c)
+    a.root.rotation.y=item.accent?0:-.14
+    a.pose(.31)
+    const center=new T.Vector3(0,a.rest.Hips.point.y+.075,.084)
+    let span=1.32
+    if(item.accent){
+      showPortrait(a,true)
+      a.detailMesh.mesh.material.userData.nearLevel.value=1
+      const eye=item.view==='eyes'
+      center.set(0,a.eyeY-(eye?.002:.021),.12)
+      span=eye?.168:.205
+    }
+    camera.fov=18
+    camera.position.copy(center)
+    camera.position.z+=span/(2*Math.tan(Math.PI/20))
+    camera.lookAt(center)
+    camera.updateProjectionMatrix()
+    renderer.render(scene,camera)
+    results[item.art]=canvas.toDataURL('image/webp',.95).split(',')[1]
+    camera.rotation.set(0,0,0)
+  }
   for(const key of sets){
     const product=products.find(p=>p.id===key)
     const c=product?productLook(presets[i],product):uniform(presets[i],key)
@@ -183,25 +209,57 @@ for(const [i,a] of actors.entries()){
   }
 }
 actors.forEach(a=>{a.root.visible=false})
-for(const {items} of accessorySlots)for(const [key] of items){
-  const obj=jewel(actors[0].atelier.get('jewels'),key)
+// Photograph the actual materials on a transparent background. Use each
+// gender's own earring pair and fitted chain, including the plain style.
+function productShot(obj,key,angles,span=1){
   obj.scale.setScalar(.001)
-  obj.rotation.set(...(key==='classic'?[.44,-.53,-.29]:key==='surf'?[.21,.44,.06]:[.134,-.55,0]))
-  obj.position.y=1.
+  obj.rotation.set(...angles)
+  obj.position.set(0,1,0)
   scene.add(obj)
-  obj.updateMatrixWorld()
+  obj.updateMatrixWorld(true)
   const box=new T.Box3().setFromObject(obj,true)
   const size=box.getSize(new T.Vector3())
   const center=box.getCenter(new T.Vector3())
   camera.fov=13
   camera.position.copy(center)
-  camera.position.z+=Math.max(size.x,size.y*1.21)*5.37
+  camera.position.z+=Math.max(size.x,size.y*1.14)*5.13*span
   camera.lookAt(center)
   camera.updateProjectionMatrix()
   renderer.render(scene,camera)
   results[key]=canvas.toDataURL('image/webp',.971).split(',')[1]
   obj.removeFromParent()
+}
+for(const {id,items} of accessorySlots)for(const [key] of items){
+  const obj=jewel(actors[0].atelier.get('jewels'),key)
+  productShot(obj,key,id==='watch'?[.44,-.53,-.29]:id==='eyewear'?[.13,.36,.05]:[.138,-.4,0])
   obj.geometry.dispose()
+}
+for(const [i,a] of actors.entries()){
+  for(const {id,field,items} of ornaments)for(const [key] of items){
+    await a.dress({...structuredClone(presets[i]),[field]:key,[id]:true})
+    a.pose(0)
+    const chain=id==='necklace',obj=new T.Group()
+    if(chain){
+      // Use the existing chain temporarily. Instanced links keep their
+      // materials and per-link transforms when reparented as a group.
+      const chainGroup=a.jewelry.pendant
+      const parent=chainGroup.parent,pos=chainGroup.position.clone(),rot=chainGroup.quaternion.clone()
+      productShot(chainGroup,jewelryThumb(i,id,key),[.32,-.18,0])
+      chainGroup.position.copy(pos)
+      chainGroup.quaternion.copy(rot)
+      parent.add(chainGroup)
+    }else{
+      const dx=key==='stud'?7.8:!i&&key==='signature'?18:12
+      for(const {setting,sign,upper} of a.jewelry.mounts){
+        if(upper)continue
+        const hoop=setting.children[0].clone()
+        hoop.rotation.y=sign*.28
+        hoop.position.x=sign*dx
+        obj.add(hoop)
+      }
+      productShot(obj,jewelryThumb(i,id,key),[.08,0,0])
+    }
+  }
 }
 verifyThumbnails(results)
 window.done=Object.keys(results).length

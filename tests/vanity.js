@@ -118,6 +118,11 @@ export async function checkVanity(actor,gender){
     applyMakeup(look,0)
     retouch(actor,look)
     assert.equal(skin.shadow.w+skin.lowerShadow.w+skin.blush.w+skin.lip.w,0)
+    const placement=skin.placement
+    retouch(actor,{...look,blushStyle:'sun',shadowStyle:'halo',lowerShadowStyle:'wide',lowerShadowSpread:.84})
+    assert.equal(skin.placement,placement)
+    assert.deepEqual(placement.toArray(),[1,3,1,.84])
+    retouch(actor,look)
   }
   for(const mode of [0,1,2]){
     const plain=hairTint({...c,hairMode:mode,hairMix:0})

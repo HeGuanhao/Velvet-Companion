@@ -5,7 +5,7 @@ const arch=(t,k=1)=>Math.sin(t*Math.PI)*k
 
 // Front pieces in mm, projected onto the fitted shell. Layer order is
 // shirt, facing, turned leaf, teeth and finally the slider or snap.
-function zipper(panel,along,length,height=6,scale=1){
+export function zipper(panel,along,length,height=6,scale=1){
   const n=Math.max(8,Math.ceil(length/2.7))
   for(const half of [-1,1]){
     panel(23,3,n,(u,t)=>{
@@ -16,7 +16,7 @@ function zipper(panel,along,length,height=6,scale=1){
   }
 }
 
-function slider(panel,x,y,z){
+export function slider(panel,x,y,z){
   panel(23,6,6,(u,t)=>[x+(u-.5)*13,y-14*t,z+arch(u,1.9),.84],6)
   for(const side of [-1,1])
     panel(23,3,6,(u,t)=>[x-3*t+side*(1.84+u*2.78),y-7-t*22,z+3+t*3,.92],2.4)

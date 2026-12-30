@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {shoulderFold,tiedCheck,hoodRoll} from './foldedLayers.js'
+import {editTrim} from './editTrim.js'
 import {garments} from './garments.js'
 import {currentColors} from './dyes.js'
 import {pockets} from './pockets.js'
@@ -229,7 +231,8 @@ export function finishEdges(a,mesh){
     const g=a.bottom.geometry
     const rim=openings(g,cut).find(q=>q.waist)
     pockets(a,a.bottom,cut,vertex,indices,rim)
-    if(cut.finish==='nuit'||cut.finish==='satin')
+    if(cut.sash)tiedCheck(a,g,vertex,indices)
+    if(cut.finish==='nuit'||cut.finish==='satin'||cut.sash)
       notions(a,cut,frontPattern(a.bottom.geometry,1.02),vertex,indices)
     const elastic=cut.finish==='runner'||cut.cut==='stretch'
     if(!elastic&&garments[a.config.clothes[0]].layer!=='short')return
@@ -286,6 +289,8 @@ function finishTop(a,mesh,cut,vertex,indices,pos){
       }
     }
   }
+  if(cut.hood)hoodRoll(a,g,openings(g,cut).find(q=>q.neck)?.row,vertex,indices)
+  if(cut.neckShape==='cloud'||cut.neckShape==='cocoa')shoulderFold(a,g,cut,vertex,indices)
   const project=frontPattern(g,a.rest.Neck.point.y)
   const join=cut.lapel?{}:null
   if(cut.lapel)buildLapels(a,project,cut,vertex,indices,join)
@@ -293,12 +298,12 @@ function finishTop(a,mesh,cut,vertex,indices,pos){
     const shoulder=frontPattern(g,a.rest.Neck.point.y,true)
     foldedCollar(a,cut,project,shoulder,join,vertex,indices)
   }
-  if(a.config.workRole==='coffee'){
+  if(a.config.workRole==='coffee'&&a.config.workwear!=='own'){
     const neck=a.rest.Neck.point.y
     apronHarness(a,project,frontPattern(g,neck,true),frontPattern(g,neck,false,true),vertex,indices)
   }
   notions(a,cut,project,vertex,indices)
-  if(cut.trench)notions(a,cut,frontPattern(g,a.rest.Neck.point.y,false,true),vertex,indices,true)
+  if(cut.trench||cut.hood)notions(a,cut,frontPattern(g,a.rest.Neck.point.y,false,true),vertex,indices,true)
 }
 function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
   if(a[key]){
@@ -317,7 +322,7 @@ function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
   geo.computeVertexNormals()
   const dye=currentColors(a.config,cut.id)
   const mat=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:cut.satin?.54:.79})
-  mat.customProgramCacheKey=()=>cut.satin?'bound-satin':'bound-woven'
+  mat.customProgramCacheKey=()=>cut.edition?'bound-seoul-edit':cut.satin?'bound-satin':'bound-woven'
   tintEdges(mat,dye)
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,mat.userData.facing)
@@ -514,6 +519,7 @@ function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
         vec3 canvas=strap?vec3(.18,.082,.034):vec3(.0168,.0802,.0648);
         diffuseColor.rgb=canvas*(.96+.18*(facingWeave.a-.5)-.18*(1.-smoothstep(.0,.027,rim)))+.061*stitch;
       }
+      ${cut.edition?editTrim:''}
       diffuseColor.rgb*=edge.x;
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       if(abs(edge.y-5.)<.5||(edge.y>6.5&&edge.y<8.5))roughnessFactor=.30;

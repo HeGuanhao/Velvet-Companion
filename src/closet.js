@@ -1,11 +1,12 @@
 import {Coins,createElement,LockKeyhole,Check,ShoppingBag} from 'lucide'
 import {file} from './assets.js'
 import {stockPage,allTab,sectionTitles as titles,changeFilter} from './pages.js'
-import {accessorySlots} from './accessories.js'
+import {accessoryGroups,jewelryThumb} from './accessories.js'
 import {owns,findPiece,pending,totalPrice} from './wardrobe.js'
 import {selectGarment} from './dyes.js'
 import {game} from './profile.js'
 import {garments} from './garments.js'
+import {inUse} from './boutique.js'
 
 const icon=g=>createElement(g).outerHTML
 const coins=icon(Coins)
@@ -25,15 +26,25 @@ function pager(page,pages,btn,chosen){
     btn('page:'+(page-1),'上一页','上一页',!page?'disabled':'')+middle+
     btn('page:'+(page+1),'下一页','下一页',page+1===pages?'disabled':'')+'</div>'
 }
-export function wearPanel(c,btn,chosen){
-  return accessorySlots.map(({id,name,items})=>{
-    const worn=c[id]
-    return '<section class="adornments"><h2>'+name+
-      (worn?btn('accessory:'+id+':none','摘下','摘下'+name):'<small>未佩戴</small>')+'</h2>'+
-      items.map(([key,title,material])=>btn('accessory:'+id+':'+key,
-        '<img src="'+file('thumbs/'+key+'.webp')+'" alt=""><span><b>'+title+'</b><small>'+material+'</small></span>'+
-        '<em>'+(worn===key?icon(Check)+'已佩戴':'试戴')+'</em>',title,chosen(worn===key))).join('')+'</section>'
-  }).join('')
+export function wearPanel(c,group,{btn,chosen,tick}){
+  const tabs=[{id:'all',name:'全部'},...accessoryGroups].map(({id,name})=>
+    btn('adorn:'+id,name,'',chosen(group===id))).join('')
+  const sections=accessoryGroups.filter(({id})=>group==='all'||group===id).map(({id,field,name,items})=>{
+    const worn=field?c[id]!==false&&(c[field]||'signature'):c[id]
+    const remove=field?'jewel:'+id:'accessory:'+id+':none'
+    const cards=items.map(([key,first,second,edition])=>{
+      const title=field&&c.gender?second:first
+      const fileKey=field?jewelryThumb(c.gender,id,key):key
+      const action=field?'ornament:'+field+':'+key:'accessory:'+id+':'+key
+      return btn(action,'<img src="'+file('thumbs/'+fileKey+'.webp')+'" alt="">'+
+        (edition?'<b class="card-tag">'+edition+'</b>':'')+'<span>'+title+'</span>'+
+        (worn===key?tick:''),title+(field?'':' · '+second),chosen(worn===key))
+    }).join('')
+    return '<section class="adornments"><h2>'+name+'<small>'+items.length+' 款</small>'+
+      (worn?btn(remove,'摘下','摘下'+name):'<small>未佩戴</small>')+'</h2>'+
+      '<div class="items">'+cards+'</div></section>'
+  })
+  return '<div class="adorn-tabs"><div class="sub" role="group" aria-label="配饰分类">'+tabs+'</div></div>'+sections.join('')
 }
 function pairing(c,btn){
   const pair=garments[c.clothes[0]]?.match
@@ -53,18 +64,20 @@ export function closet(c,tab,{btn,chosen,tick}){
   const filtersBar=tags.length?'<div class="filters" role="group" aria-label="'+titles[tab]+'筛选">'+
     ['',...tags].map(t=>btn('filter:'+t,t||'全部','',chosen(selected===t&&!!(t||!f.owned)))).join('')+'</div>':''
   const cards=shown.map(q=>{
-    const {index,key,label,price,category,product,work}=q,unlocked=owns(game,q)
-    const src=file('thumbs/'+(product||work?'set-'+gender+'-':tab===1?'hair-'+gender+'-':'')+key+'.webp')
+    const {index,key,label,price,category,product,work,ensemble}=q,unlocked=owns(game,q)
+    const thumb=ensemble?.art||(product||work?'set-'+gender+'-':tab===1?'hair-'+gender+'-':'')+key
+    const src=file('thumbs/'+thumb+'.webp')
     const art='<img alt="" src="'+src+'">'
-    const cost=work?'工作预览':unlocked?(price?icon(Check)+'已拥有':'基础款'):coins+price
-    const current=work||product?false:key===(tab===1?c.hair:c.clothes[q.tab-2])
-    const action=work?'uniform:'+work:product?'preview:'+product:tab===allTab?'piece:'+q.tab+':'+index:'item:'+index
-    return btn(action,art+(category?'<b class="card-tag">'+category+'</b>':'')+'<span>'+label+'</span>'+
+    const cost=work?'工作预览':unlocked?(price||ensemble?icon(Check)+'已拥有':'基础款'):coins+price
+    const current=ensemble?inUse(c,ensemble):work||product?false:key===(tab===1?c.hair:c.clothes[q.tab-2])
+    const action=ensemble?'tryShop:'+key:work?'uniform:'+work:product?'preview:'+product:tab===allTab?'piece:'+q.tab+':'+index:'item:'+index
+    return btn(action,art+(category?'<b class="card-tag">'+(ensemble?key+' '+category:category)+'</b>':'')+'<span>'+label+'</span>'+
       (tags.length?'<small class="'+(unlocked?'mine':'cost')+'">'+cost+'</small>':'')+(current?tick:''),
-      label+(work?'，工作服预览':unlocked?'':'，试穿，解锁需 '+price+' 金币'),chosen(current)+' data-key="'+key+'"')
+      (ensemble?key+' · ':'')+label+(work?'，工作服预览':unlocked?'':'，试穿，解锁需 '+price+' 金币'),chosen(current)+' data-key="'+key+'"')
   }).join('')
   const compact=tab===2&&shown.length===4&&shown.every(q=>q.label.length<=6)
   return '<div class="stock"><h2>'+titles[tab]+' <small>'+total+'/'+count+'</small></h2>'+
+    (tab===allTab?btn('store:shop',icon(ShoppingBag)+'商城','查看商城新品'):'')+
     (tags.length?btn('filter:owned','<i>'+icon(Check)+'</i>已拥有','仅显示已拥有的款式',chosen(f.owned))+
     btn('daily',coins+game.coins,'查看金币和任务'):'')+'</div>'+filtersBar+
     pager(page,pages,btn,chosen)+

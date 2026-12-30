@@ -162,7 +162,7 @@ export function sealHem(a,cut){
 
 // Camera safety is applied on the common path used by the wardrobe,
 // desktop pet, paired view, shoe close-up and photo capture.
-export function garmentCamera(camera,actors,view,footTarget){
+export function garmentCamera(camera,actors,view,footTarget,focusPoint){
   const seen=actors.filter(a=>a.root.visible&&a.hemFacing)
   if(!seen.length)return
   if(view==='feet'){
@@ -177,7 +177,7 @@ export function garmentCamera(camera,actors,view,footTarget){
     const hem=actor.root.position.y+actor.rest.Hips.point.y
     const limit=actor.seatSkirt?.visible?hem+.42:hem+.126
     if(view==='feet'||camera.position.y>=limit)continue
-    const base=camera.position.clone().addScaledVector(camera.getWorldDirection(new T.Vector3()),camera.position.z)
+    const base=focusPoint||camera.position.clone().addScaledVector(camera.getWorldDirection(new T.Vector3()),camera.position.z)
     camera.position.y=limit
     camera.lookAt(base)
   }

@@ -1,11 +1,11 @@
-import {accessorySlots,validAccessory} from './accessories.js'
+import {accessorySlots,validAccessory,ornaments,validOrnament} from './accessories.js'
 import {presets} from './looks.js'
 import {eyePalette,sliders,bodyMinimum} from './catalog.js'
 import {poses} from './poses.js'
 import {createGame,transact,restoreGame,canPattern} from './game.js'
 import {findPiece,pending} from './wardrobe.js'
 import {paint,cleanDyes} from './dyes.js'
-import {brows,browMax,beards,complexions} from './vanity.js'
+import {brows,browMax,beards,complexions,styleFields,validStyle} from './vanity.js'
 
 const range=(n,lo,hi)=>Math.min(hi,Math.max(lo,n))
 const bounds=new Map(sliders.flatMap(([,entries])=>entries.map(([key,,percent=80])=>[key,percent/100])))
@@ -32,9 +32,12 @@ export function normalizeLook(data,i){
   if(i===1)c.beard=beards.some(([k])=>k===data.beard)?data.beard:'none'
   if(brows.some(([k])=>k===data.eyebrows))c.eyebrows=data.eyebrows
   for(const {id} of accessorySlots)if(validAccessory(id,data[id]))c[id]=data[id]
-  for(const k of ['earrings','necklace'])if(typeof data[k]==='boolean')c[k]=data[k]
-  if(['signature','stud','drop'].includes(data.earStyle))c.earStyle=data.earStyle
-  if(['signature','plain','coin'].includes(data.chainStyle))c.chainStyle=data.chainStyle
+  for(const {id,field} of ornaments){
+    if(typeof data[id]==='boolean')c[id]=data[id]
+    if(validOrnament(field,data[field]))c[field]=data[field]
+  }
+  for(const field of styleFields)
+    if(validStyle(field,data[field])&&data[field]!=='classic')c[field]=data[field]
   if(poses.some(p=>p.id===data.pose))c.pose=data.pose
   if(Number.isInteger(data.pattern)&&data.pattern>=0&&data.pattern<6)c.pattern=data.pattern
   for(const k of new Set([...Object.keys(c.detail),...bounds.keys()])){

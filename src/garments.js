@@ -40,6 +40,7 @@ export function defineGarment(id,label,color,gender,cut,yarn,options={}){
 // Keep the inner stand and use its seam to fit the folded outer leaf.
 const shortFall=[[.052,.142,.267,.510]]
 const garment=defineGarment
+import {seoulEdit} from './seoulEdit.js'
 const collection=[
   garment('top_crop','短款针织衫','#e8d9cc',0,'crop','rib',{finish:'top_crop',repair:'neckline',hemBand:.017}),
   garment('top_tee','圆领短袖','#af5162',0,'tee','cotton',{finish:'top_tee'}),
@@ -172,7 +173,8 @@ const collection=[
     aboveKnee:67,paired:false,leg:'bermuda',finish:'bermuda',fold:.91,zones:{stitch:'#777987'}}),
   garment('bottom_dash','弧线束脚裤','#212b40',1,'trousers','jersey',{source:'bottom_wide',
     leg:'track',finish:'dash',fold:.94,zones:{side:'#ecdec1',band:'#182133',accent:'#c15646'},
-    zoneNames:{band:'束口',side:'滚边'},tags:['长裤','运动裤','束脚']})
+    zoneNames:{band:'束口',side:'滚边'},tags:['长裤','运动裤','束脚']}),
+  ...seoulEdit(garment)
 ]
 export const garments=Object.fromEntries(collection.map(g=>[g.id,g]))
 // Preserve the existing catalog shape for the editor, rewards and saves.

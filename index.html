@@ -7,6 +7,7 @@
   <title>绮遇 Velvet · 角色试衣间</title>
   <link rel="icon" href="./velvet.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./src/style.css">
+  <link rel="stylesheet" href="./src/market.css">
 </head>
 <body>
  <div id="room"></div>
@@ -29,8 +30,11 @@
        </div>
      </header>
      <div id="viewer">
-       <canvas id="stage" tabindex="0" aria-label="3D 人物，可横向拖动旋转，滚轮切换远近"></canvas>
+       <canvas id="stage" tabindex="0" aria-label="3D 人物，滚轮缩放，横拖旋转，放大后竖拖查看全身，按住 Shift 拖动平移"></canvas>
        <div id="turn" class="row"></div>
+       <div id="cameraTrack" role="group" aria-label="上下取景" hidden>
+         <input id="trackHeight" aria-label="镜头高度" title="上下拖动人物或滑杆，按住 Shift 拖动可自由平移" type="range" min="0" max="1100" value="1000" aria-orientation="vertical">
+       </div>
        <div id="loading"><img src="./velvet.svg" alt=""><span>正在准备造型…</span></div>
      </div>
      <footer id="actions"></footer>

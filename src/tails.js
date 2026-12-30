@@ -145,7 +145,7 @@ export function removeTails(a){
 }
 export function cutTails(a){
   const id=a.config.clothes[0],cut=garments[id]
-  const apron=a.config.workRole==='coffee'
+  const apron=a.config.workRole==='coffee'&&a.config.workwear!=='own'
   if(!cut.trench&&!apron)return
   const open=cut.trench==='long'
   const line=beltLine(a),sizes=sweep(a),hip=v(),legL=v(),legR=v(),anchor=v()

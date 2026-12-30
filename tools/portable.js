@@ -38,14 +38,20 @@ for (const look of presets) pack('human/skins/'+look.skin+'_2k.webp')
 for (const path of ['studio/wardrobe.vlt','human/pieces.json','human/body.glb.gz','human/shapes.bin.gz','atelier.png','audio/afternoon-window.mp3'])pack(path)
 const result=await build({entryPoints:['src/main.js'],bundle:true,platform:'browser',format:'iife',write:false,minify:true,target:'es2022'})
 const code=result.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
-const css=await readFile('src/style.css','utf8')
+const styles=['style','market']
 const notices=[]
 for(const key of ['humanforge/LICENSE','humanforge/LICENSE.ASSETS.md','three/LICENSE','fflate/LICENSE','lucide/LICENSE']){
   notices.push(key+'\n\n'+await readFile('node_modules/'+key,'utf8'))
 }
 const noticesText=notices.join('\n\n----------------------------------------\n\n')
 const icon='data:image/svg+xml;base64,'+(await readFile('public/velvet.svg')).toString('base64')
-const template=(await readFile('index.html','utf8')).replaceAll('./velvet.svg',icon).replace('<link rel="stylesheet" href="./src/style.css">',()=>'<style>'+css+'</style>')
+let template=(await readFile('index.html','utf8')).replaceAll('./velvet.svg',icon)
+for(const name of styles){
+  const path='src/'+name+'.css',link='<link rel="stylesheet" href="./'+path+'">'
+  if(!template.includes(link))throw Error('Missing stylesheet link: '+path)
+  const css=await readFile(path,'utf8')
+  template=template.replace(link,()=>'<style>'+css+'</style>')
+}
 const [before,after,extra]=template.split('<script type="module" src="./src/main.js"></script>')
 if(after===undefined||extra!==undefined)throw Error('Expected one application script in index.html')
 

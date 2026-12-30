@@ -515,7 +515,7 @@ export function fitLayers(actor){
         pt.z+=f*Math.max(0,back-bound)*.877
         pt.x*=1-.058*f
       }
-      if(mesh===base&&upper.neckDrop&&z<0&&y>yHip){
+      if(mesh===base&&(upper.neckDrop||upper.edition&&upper.collar)&&z<0&&y>yHip){
         // V-necks restore the skin behind the opening. Beneath the closed
         // back yoke leave room for the shoulder blades to turn when seated.
         const covered=smoothstep(yNeck-y,.056,.109)*(1-smoothstep(yNeck-y,.175,.268))

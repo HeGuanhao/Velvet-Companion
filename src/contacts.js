@@ -66,6 +66,25 @@ export function poseHand(a,side,axis,palm,form='wave',flex=0){
     if(bend)q.premultiply(bend)
     rotate(a,joint,q)
   }
+  // Pinch the top of a closed clutch. The four fingers follow its front
+  // flap and the thumb opposes them on the back, unlike a round handle.
+  if(form==='clutch'){
+    const slim=a.config.handbag==='lockbox'
+    const flexion=a.male?
+      [[.36,.49,.53],[.45,.55,.67],[.39,.49,.57],[.36,.52,.60]]:
+      [[.31,.47,.55],[.43,.59,.67],[.42,.52,.60],[.52,.62,.70]]
+    for(const [i,finger] of fingers.entries()){
+      const spread=[.068,.018,-.018,-.077][i]
+      // A shorter straight flap changes the contact plane for each finger.
+      const pinch=slim?(a.male?[.059,.065,.003,.015]:[.071,.103,.020,.002])[i]:0
+      flexion[i].forEach((bend,k)=>set(finger,k+1,axis.clone().multiplyScalar(Math.cos(bend+pinch))
+        .addScaledVector(n,-Math.sin(bend+pinch)).addScaledVector(across,spread*(k===0?1:.86))))
+    }
+    const thumb=[[slim?(a.male?.394:.437):.325,.12,.946],a.male?[.725,-.08,.689]:[.506,-.08,.862],[.971,-.18,.238]]
+    thumb.forEach(([up,out,front],k)=>set('Thumb',k+1,
+      axis.clone().multiplyScalar(up).addScaledVector(across,out).addScaledVector(n,-front)))
+    return
+  }
   const adjust=form==='adjust'
   const tip=form==='tip'||adjust,offer=form==='offer'
   const wave=form==='wave'||tip||offer,peace=form==='peace'
@@ -194,7 +213,7 @@ function curl(a,key,kind,axis,n,across){
   }
 }
 
-function handSamples(a,key){
+export function handSamples(a,key){
   if(a.handProbes?.[key])return a.handProbes[key]
   const body=a.root.getObjectByName('body')
   const {skinIndex,skinWeight}=body.geometry.attributes

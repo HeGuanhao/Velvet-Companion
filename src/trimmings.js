@@ -1,6 +1,7 @@
 import {Vector3,MathUtils,CatmullRomCurve3} from 'three'
 import {tailoring} from './tailoring.js'
 import {coastDetails,stormYoke} from './coastDetails.js'
+import {editDetails,hoodBack} from './editDetails.js'
 import {seoulDetails} from './seoulDetails.js'
 
 const {lerp,clamp,smoothstep}=MathUtils
@@ -266,6 +267,7 @@ export function notions(a,cut,project,vertex,indices,rear=false){
       }
     }
   }
+  if(rear&&cut.hood)return hoodBack(neck,xScale,panel)
   if(rear)return stormYoke(neck,xScale,panel,stud)
   const roll=(u,a=1)=>a*Math.sin(u*Math.PI)
   const band=(kind,x0,x1,top,base,lift=2)=>panel(kind,6,Math.ceil((top-base)/9),
@@ -294,9 +296,10 @@ export function notions(a,cut,project,vertex,indices,rear=false){
   if(name==='top_tux')dressBow(a.rest.Neck.point.y,project,vertex,indices)
   tailoring(name,neck,xScale,{panel,stud})
   seoulDetails(cut,neck,xScale,{panel,stud,band,hemAt})
+  if(cut.edition)editDetails(cut,neck,xScale,{panel,stud,band,hemAt})
   const joins=coastDetails(cut,neck,xScale,{panel,stud,band,hemAt})
   if(cut.trench)a.coatJoins=joins
-  if(a.config.workRole==='coffee'&&cut.layer!=='lower'){
+  if(a.config.workRole==='coffee'&&a.config.workwear!=='own'&&cut.layer!=='lower'){
     const top=neck-128,waist=neck-369,w=(a.male?122:107)*xScale
     panel(40,28,29,(u,t)=>{
       const x=(2*u-1)*(w+14*t*(1-t)+9*t)

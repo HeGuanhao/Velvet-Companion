@@ -1,3 +1,4 @@
+import {frameTrack,footFrame} from './cameraTrack.js'
 import {workTurn} from './workMotion.js'
 import * as T from 'three'
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -85,9 +86,9 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
  const direction=new T.Vector3(),base=new T.Vector3(),q=new T.Quaternion(),inverse=new T.Quaternion()
  // Follow each sole in world space. A raised toe should not leave a dark
  // contact patch behind the heel when the avatar sits down or turns away.
- function ground(a,seated,feet){
+ function ground(a,seated,feet,floor=0){
    const s=a.male?1:.864, diffuse=a.shadow[0]
-   diffuse.position.set(a.root.position.x,-.021,a.root.position.z)
+   diffuse.position.set(a.root.position.x,floor-.021,a.root.position.z)
    diffuse.scale.set(seated?.89:.94,1,seated?.86:.71)
    diffuse.material.opacity=feet?.24:seated?.8:.48
    for(const [i,joint] of ['LeftFoot','RightFoot'].entries()){
@@ -99,7 +100,7 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
      for(let end=0;end<2;end++){
        const patch=a.shadow[1+2*i+end]
        const p=patch.position.set(0,-.084*s,(end?.144:-.004)*s).applyQuaternion(q).add(base)
-       const lift=T.MathUtils.smoothstep(p.y,.005,.14)
+       const lift=T.MathUtils.smoothstep(p.y-floor,.005,.14)
        patch.rotation.y=yaw
        patch.scale.set((end?.244:.209)*s,1,(end?.34:.31)*s)
        patch.material.opacity=(end?.94:.83)*(1-.94*lift)
@@ -111,7 +112,7 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
    scene.add(a.root)
    a.shadow=Array.from({length:5},footprint)
  })
- function draw(view='full',rotate=0,time=0,active=-1){
+ function draw(view='full',rotate=0,time=0,active=-1,track=null){
    const h=canvas.clientHeight,w=canvas.clientWidth,ar=w/h
    const style=styleView(actors[active],view,ar)
    const eyeView=view==='eyes'&&active>=0,portrait=view==='face'||eyeView||!!style
@@ -128,8 +129,14 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
      renderer.setDrawingBufferSize(w,h,ratio)
    camera.aspect=ar
    const pair=active<0, M=active===1,feet=!pair&&view==='feet'
+   const movable=track&&!pet&&view!=='full'&&view!=='crown'
+   const moved=movable&&track.at!==null
+   const shoeOnly=feet&&!moved
    const widePair=pair&&actors.some(a=>poseFor(a.config).seated)
-   const offset=portrait?.233:view==='half'?.302:widePair?.49:.344
+   // In a portrait two heads are aligned. Return both actors to the same
+   // floor as the lens descends, even if one of them is sitting.
+   const settle=pair&&moved?1-T.MathUtils.smoothstep(track.at,.35,.91):0
+   const offset=T.MathUtils.lerp(portrait?.233:view==='half'?.302:widePair?.49:.344,widePair?.49:.344,settle)
    const half=view==='half', seated=!pair&&poseFor(actors[active].config).seated
    const sittingAngle=seated?(M?-.37:lowerCut(actors[active].config).paired?-.49:.025)+rotate:0
    const action=seated&&gestureAt(actors[active],time)
@@ -137,7 +144,7 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
    // Keep the framing steady at the widest point of the seated gesture.
    // A resting bag sits beyond the left hip. Reserve its full sweep in
    // narrow windows. Following the live hand would pump the camera on taps.
-   const bag=seated&&actors[active].worn?.handbag
+   const bag=seated&&actors[active].worn?.handbag&&!actors[active].worn.handbag.sling
    const feetSpace=Math.max(1.59*spinRoom,bag?1.22:0,.93+(bag?.54:.51)*Math.abs(Math.sin(sittingAngle)))
    const frame=style?style.height:eyeView?Math.max(.143,.207/ar):portrait?Math.max(pair ? .51:.505,(pair ? .87:.34)/ar):half?Math.max(.946,(pair ? 1.34:.64)/ar):Math.max(seated?(M?1.57:1.42):pet?1.98:!pair&&!M?1.87:2.04,(pair?(widePair?2.16:1.56):seated?feetSpace:1.12)/ar)
    camera.fov=portrait?15:19
@@ -150,7 +157,7 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
    camera.updateProjectionMatrix()
    for(const [i,a] of actors.entries()){
      a.root.visible=pair||i===active
-     for(const s of a.shadow)s.visible=a.root.visible&&!pet&&!portrait&&!half
+     for(const s of a.shadow)s.visible=a.root.visible&&!pet&&((!portrait&&!half)||(moved&&track.at<.48))
      if(!a.root.visible)continue
      a.root.position.set(pair?(i?1:-1)*offset:0,portrait?1.55-a.eyeY:half?1.585-a.eyeY:0,0)
      const pose=poseFor(a.config),g=gestureAt(a,time)
@@ -176,18 +183,26 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
        a.root.position.y=a.seat.height-a.rest.Hips.point.y
        a.root.updateMatrixWorld(true)
      }
-     a.footwear.visible=!portrait&&!half
-     a.hair.visible=!!a.config.hair&&!feet
+     a.footwear.visible=moved||(!portrait&&!half)
+     a.hair.visible=!!a.config.hair&&!shoeOnly
      a.hair.material.alphaToCoverage=antialiasHair
      // With only one sample a faint fibre would write depth for the
      // whole pixel, punching a hole through denser hair behind it.
      // Still test against the opaque face, ears and clothing.
      a.hair.material.depthWrite=antialiasHair
-     a.detailMesh.mesh.visible=!feet
+     a.detailMesh.mesh.visible=!shoeOnly
      if(portrait || half){
        const head=a.bones.Head.getWorldPosition(new T.Vector3())
        a.root.position.y+=(portrait?1.55:1.585)-head.y-(a.eyeY-a.rest.Head.point.y)
        a.root.position.x+=(pair?(i?1:-1)*offset:0)-head.x
+       if(settle){
+         const y=pose.seated?a.seat.height-a.rest.Hips.point.y:-a.floor
+         a.root.position.y=T.MathUtils.lerp(a.root.position.y,y,settle)
+         if(pose.seated){
+           a.root.position.x-=settle*.37*Math.sin(a.root.rotation.y)
+           a.root.position.z=-settle*.355*Math.cos(a.root.rotation.y)
+         }
+       }
        if(eyeView){
          const q=a.bones.Head.getWorldQuaternion(new T.Quaternion()).multiply(a.rest.Head.w.clone().invert())
          const eyes=a.eyes.geometry.boundingBox.getCenter(new T.Vector3()).sub(a.rest.Head.point).applyQuaternion(q)
@@ -195,34 +210,28 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
          a.root.position.y+=a.eyeY-a.rest.Head.point.y-eyes.y
        }
      }
-     if(a.shadow[0].visible)ground(a,pose.seated,feet)
-   }
-   let footTarget
-   if(feet){
-     const a=actors[active]
-     const footCentre=side=>{
-       const bone=a.bones[side+'Foot'],p=bone.getWorldPosition(new T.Vector3())
-       const q=bone.getWorldQuaternion(new T.Quaternion()).multiply(a.rest[side+'Foot'].w.clone().invert())
-       return p.add(new T.Vector3(0,-.008,a.male?.066:.056).applyQuaternion(q))
+     if(movable&&(portrait||half))a.root.updateMatrixWorld(true)
+     if(a.shadow[0].visible){
+       const floor=pose.seated?a.root.position.y+a.rest.Hips.point.y-a.seat.height:a.root.position.y+a.floor
+       ground(a,pose.seated,feet||moved,portrait||half?floor:0)
      }
-     const one=footCentre('Right'),two=footCentre('Left')
-     const middle=one.clone().lerp(two,.5)
-     const side=one.distanceTo(two)
-     const span=Math.max(.394,(side+.45)/ar,.31+.48*Math.abs(one.z-two.z)+Math.abs(one.y-two.y))
+   }
+   const shoes=feet?footFrame(actors[active],ar):null
+   if(shoes){
+     const {centre:middle,height:span}=shoes
      const d=span/(2*Math.tan(T.MathUtils.degToRad(10)))
-     middle.y+=.015
-     footTarget=middle
      camera.position.copy(middle).add(new T.Vector3(0,.299*d,.954*d))
      camera.fov=20
      camera.lookAt(middle)
      camera.updateProjectionMatrix()
    }
-   garmentCamera(camera,actors,view,footTarget)
+   const aim=movable?frameTrack(track,camera,pair?actors:[actors[active]],{mid,frame,feet:shoes},view,w,h):null
+   garmentCamera(camera,actors,feet&&moved?'studio':view,shoes?.centre,aim)
    camera.updateMatrixWorld()
    for(const a of actors)if(a.root.visible){
-     if(!feet)portraitLOD(a,camera,canvas.height)
+     if(!shoeOnly)portraitLOD(a,camera,canvas.height)
      const pitch=canvas.height/frame
-     if(!pet&&!recovering)clothLOD(a,!feet&&pitch>755,!portrait&&pitch>670)
+     if(!pet&&!recovering)clothLOD(a,!shoeOnly&&pitch>755,(moved||!portrait)&&pitch>670)
      else clothLOD(a,false,false)
    }
    renderer.render(scene,camera)

@@ -452,7 +452,7 @@ function prepare(a,mesh,top){
       vec.x+=gap*x/radius
       vec.z+=gap*(z-.027)/radius
       if(cut.sleeve||cut.finish==='cherry'){
-        const jacket=cut.finish==='tweed',fitted=cut.sleeve==='fitted'
+        const jacket=cut.finish==='tweed'||cut.finish==='marine',fitted=cut.sleeve==='fitted'
         const waist=bell((h-.176)/.119)*(1-s(u,.122,.187))
         const front=s(z,.041,.131)*(1-s(u,.12,.167))
         vec.x+=Math.sign(x)*s(u,.06,.136)*waist*(jacket?.011:fitted?.004:.006)
@@ -460,6 +460,12 @@ function prepare(a,mesh,top){
         if(cut.layer==='short'){
           const hem=1-s(h,.061,.124)
           vec.x*=1-(jacket?.053:.044)*hem*core
+          if(cut.neckShape&&cut.edition){
+            // Give the back quarter of the knit room over a high rise.
+            const behind=(1-s(z,.01,.073))*core*(1-s(y,low+.049,low+.154))
+            vec.x+=behind*.0054*x/radius
+            vec.z+=behind*.009*(z-.035)/radius
+          }
           if(jacket){
             const hang=s(h,.055,.118)*(1-s(h,.225,.336))
             // Hold the jacket away from the waist without adding a second
@@ -491,6 +497,13 @@ function prepare(a,mesh,top){
         vec.x+=side*ease*(armhole+yoke)
         vec.z+=.0115*bicep
         vec.y-=.027*underarm
+      }
+      if(cut.edition&&a.male){
+        // Hold a layer of air below the chest and let the fronts drape
+        // into the waistband without extending the cuffs or shoulders.
+        const ease=core*bell((h-.157)/.137)*s(u,.049,.13)
+        vec.x+=ease*Math.sign(x)*(cut.hood?.015:.011)
+        vec.z+=.006*core*s(z,.051,.122)*bell((h-.235)/.17)
       }
       if(cut.hemInset){
         // Taper the fronts and side seams together. Ease out at the ribs
@@ -721,7 +734,7 @@ export function tailor(a,garment,bottom){
       !a.atelier?{points:p.array.slice(),base:p.count}:null
   }
   const lower=lowerCut(a.config)
-  if(lower.finish==='box'){
+  if(lower.pleat==='box'){
     // A short lining under the box pleats stops inside the turned hem.
     subdivide(a,bottom,.016,3,(x,y,z)=>y-.669)
   }else if(lower.closed){

@@ -108,6 +108,13 @@ internal sealed class GameSession : InputFields {
             message="签到成功，获得 80 枚金币";
             return true;
         }
+        if(action=="workwear"){
+            var choice=id as string;
+            if(choice!="uniform"&&choice!="own")return false;
+            g.workwear=choice;
+            message="";
+            return true;
+        }
         if(action=="job"){
             var job=rules.jobs.FirstOrDefault(q=>q.id==id as string);
             if(job==null||g.shift!=null){message="同一时间只能接一份工作";return false;}

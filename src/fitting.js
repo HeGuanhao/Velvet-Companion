@@ -109,7 +109,9 @@ export function fittingPose(a,p,time){
   if(f.kind==='handbag'){
     f.bagLift=w
     nod(.21,.32,.043)
-    if(seat&&a.worn?.handbag){
+    if(a.worn?.handbag?.sling){
+      guideContact(a,side,w,seat?'lap':'chest/'+p.id,seat?.062:.159)
+    }else if(seat&&a.worn?.handbag){
       const grip=restHandle(a,hip).add(v(.012*sweep,.012,-.006*sweep))
       guideHand(a,'Left',w,grip,v(.49,-.87,-.067),v(-.63,-.37,-.57),
         'offer',.067,v(.84,-.18,-.78),'Middle')

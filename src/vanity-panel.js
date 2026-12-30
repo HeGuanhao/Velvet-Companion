@@ -1,4 +1,5 @@
-import {brows,browMax,browTints,beards,complexions,cosmetics,makeupPresets,hairModes,hairTint} from './vanity.js'
+import {accents,wearsAccent} from './beautyEdit.js'
+import {brows,browMax,browTints,beards,complexions,cosmetics,makeupPresets,makeupStyles,normalSpread,hairModes,hairTint} from './vanity.js'
 import {sliders,shades,tones} from './catalog.js'
 import {faces,faceChoice} from './faces.js'
 import {file} from './assets.js'
@@ -8,6 +9,18 @@ function ratio(field,name,value,max=1){
   return '<div class="sliders pigment"><label><span>'+name+'</span>'+
     '<input type="range" data-tint="'+field+'" aria-label="'+name+'" min="0" max="'+Math.round(100*max)+'" value="'+pct+'">'+
     '<output>'+pct+'%</output></label></div>'
+}
+
+function kitButton(btn,[name,parts],i){
+  const dots=['lip','blush','shadow'].map(key=>
+    '<i style="background:'+(parts[key]?.[1]||'transparent')+'"></i>').join('')
+  return btn('makeup:'+i,'<span aria-hidden="true">'+dots+'</span>'+name,'套用'+name)
+}
+function placement(c,key,label,btn,chosen){
+  const field=key+'Style',choices=makeupStyles[field]
+  if(!choices)return ''
+  return '<div class="placement" role="group" aria-label="'+label+'位置">'+choices.map(([id,name])=>
+    btn('placement:'+field+':'+id,name,label+' · '+name,chosen((c[field]||'classic')===id))).join('')+'</div>'
 }
 
 export function facePanel(c,part,{btn,chosen,colors,irisOptions,title,browView=false}){
@@ -29,7 +42,7 @@ export function facePanel(c,part,{btn,chosen,colors,irisOptions,title,browView=f
   }
   if(part===1)html+=irisOptions(c.eyes)
   if(part===4)html+='<div class="regions ear-views">'+btn('earView:0','正面')+btn('earView:-1','左侧')+
-    btn('earView:1','右侧')+btn('tab:5','搭配耳饰')+'</div>'
+    btn('earView:1','右侧')+btn('tab:5:earrings','搭配耳饰')+'</div>'
   if(part===5){
     const tiles=brows.map(([key,name])=>btn('set:eyebrows:'+key,
       '<img src="'+file('thumbs/'+key+'.webp')+'" alt=""><span>'+name+'</span>','',chosen(c.eyebrows===key))).join('')
@@ -37,13 +50,19 @@ export function facePanel(c,part,{btn,chosen,colors,irisOptions,title,browView=f
       colors('eyebrowColor',browTints,c.eyebrowColor)+ratio('eyebrowDensity','浓度',c.eyebrowDensity,browMax)
   }
   if(part===6){
-    const kits=makeupPresets.map(([name],i)=>btn('makeup:'+i,name,'套用'+name)).join('')
+    const kits=makeupPresets.map((kit,i)=>kitButton(btn,kit,i)).join('')
     html+=title('妆容预设')+'<div class="palettes kits">'+kits+'</div>'
+    const picks=accents.map(a=>btn('accent:'+a.code,'<i style="background:'+
+      (a.set.blushColor||a.set.lowerShadowColor)+'"></i>'+a.label,
+      a.code+' · '+a.note,chosen(wearsAccent(c,a)))).join('')
+    html+=title('局部妆容')+'<div class="placement accents">'+picks+'</div>'
     for(const [key,label,palette] of cosmetics){
-      const heading=key==='shadow'?'<h2 class="heading">'+label+
-        btn('view:eyes','眼部特写')+'</h2>':title(label)
-      html+=heading+colors(key+'Color',palette,c[key+'Color'])+
-        ratio(key+'Amount',label+'浓度',c[key+'Amount'])
+      const eye=key==='shadow'||key==='lowerShadow'
+      const heading='<h2 class="heading">'+label+
+        (eye?btn('view:eyes','眼部特写'):btn('view:face','面部全貌'))+'</h2>'
+      html+=heading+placement(c,key,label,btn,chosen)+
+        colors(key+'Color',palette,c[key+'Color'])+ratio(key+'Amount',label+'浓度',c[key+'Amount'])
+      if(key==='lowerShadow')html+=ratio('lowerShadowSpread','晕染范围',c.lowerShadowSpread??normalSpread)
     }
   }
   if(part===8){
@@ -88,10 +107,11 @@ export function resetPanel(c,base,part){
     if(base.detail[key]===undefined)delete c.detail[key]
     else c.detail[key]=base.detail[key]
   }
+  if(part===6)for(const key of Object.keys(makeupStyles))delete c[key]
   const fields={
     1:['eyes'],8:['skinTint','complexion','skinTexture'],9:['beard','beardColor','stubble'],
     5:['eyebrows','eyebrowColor','eyebrowDensity'],
-    6:cosmetics.flatMap(([key])=>[key+'Amount',key+'Color'])
+    6:['lowerShadowSpread',...cosmetics.flatMap(([key])=>[key+'Amount',key+'Color'])]
   }
   for(const key of fields[part]||[])c[key]=base[key]
 }

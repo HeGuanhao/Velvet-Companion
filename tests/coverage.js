@@ -2,7 +2,8 @@ import * as T from 'three'
 import assert from 'node:assert/strict'
 import {presets} from '../src/looks.js'
 import {garments} from '../src/garments.js'
-import {bottoms} from '../src/catalog.js'
+import {bottoms,shoes} from '../src/catalog.js'
+import {frameTrack,footFrame,newTrack,setTrack} from '../src/cameraTrack.js'
 import {garmentCamera} from '../src/lining.js'
 import {poses} from '../src/poses.js'
 
@@ -79,12 +80,15 @@ export async function checkCoverage(actor){
       for(let angle=0;angle<360;angle+=15){
         const rad=angle*Math.PI/180
         const foot=new T.Vector3(0,.082,.065)
-        const modes=pose.seated?['full','pair','feet','pet']:['full','feet']
+        const modes=pose.seated?['full','pair','feet','pet','track']:['full','feet','track']
         for(const view of modes){
           const feet=view==='feet',mid=feet?foot:new T.Vector3(0,.83,0)
           camera.position.set(0,feet?.44:.83,feet?1.33:5.4)
           camera.lookAt(mid)
-          garmentCamera(camera,[actor],view,foot)
+          const aim=view==='track'?new T.Vector3(.14,.22,pose.seated?.45:.1):null
+          if(aim)camera.position.set(aim.x,.31,aim.z+1.6)
+          garmentCamera(camera,[actor],view,foot,aim)
+          if(aim)assert(camera.getWorldDirection(point).dot(aim.clone().sub(camera.position).normalize())>.9999)
           assert(camera.position.y>hip+.035,'low skirt camera '+view)
           point.copy(camera.position).applyAxisAngle(new T.Vector3(0,1,0),rad)
           for(const side of [-1,1]){
@@ -104,4 +108,47 @@ export async function checkCoverage(actor){
     assert.equal(body.index,standing,'standing skin not restored')
   }
   console.log('Opaque skirt coverage:',rays,'view rays')
+  await checkShoeFraming(actor)
+}
+
+// Start at the tightest portrait zoom and pan to the floor. The heels
+// and toes of both shoes must fit, even with one leg folded or raised.
+async function checkShoeFraming(actor){
+  const camera=new T.PerspectiveCamera(),track=newTrack(),point=new T.Vector3()
+  let count=0
+  setTrack(track,0)
+  for(const gender of [0,1])for(const [shoe] of shoes){
+    const look=structuredClone(presets[gender])
+    look.clothes[2]=shoe
+    await actor.dress(look)
+    for(const pose of ['cover','sit']){
+      actor.config.pose=pose
+      actor.root.rotation.y=0
+      actor.pose(.56)
+      actor.root.updateMatrixWorld(true)
+      const mesh=actor.footwear,points=[]
+      for(let i=0;i<mesh.geometry.attributes.position.count;i+=73)
+        points.push(mesh.getVertexPosition(i,new T.Vector3()))
+      for(let angle=0;angle<360;angle+=30){
+        actor.root.rotation.y=angle*Math.PI/180
+        actor.root.updateMatrixWorld(true)
+        for(const ar of [.68,2.3])for(const view of ['eyes','feet']){
+          camera.aspect=ar
+          camera.fov=view==='feet'?20:15
+          camera.updateProjectionMatrix()
+          const frame=Math.max(.143,.207/ar),feet=view==='feet'?footFrame(actor,ar):null
+          frameTrack(track,camera,[actor],{mid:1.55,frame,feet},view,ar*800,800)
+          camera.updateMatrixWorld()
+          const clip=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld)
+          for(const p of points){
+            point.copy(p).applyMatrix4(clip)
+            assert(Math.abs(point.x)<.96&&Math.abs(point.y)<.91&&Math.abs(point.z)<1,
+              'shoe outside manual frame '+[gender,shoe,pose,angle,ar,view])
+          }
+          count++
+        }
+      }
+    }
+  }
+  console.log('Manual shoe framing',count,'views')
 }

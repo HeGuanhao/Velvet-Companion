@@ -3,6 +3,15 @@ import * as T from 'three'
 // Blender exports each piercing or charm in local millimetres relative to
 // its attachment point. Materials are shared across both characters.
 const finishes={
+  jet:[0x151519,.198,.085,1.75],graphite:[0x15151b,.192,.28,1.27],
+  cacao:[0x583533,.36,.04,1.72],boxcalf:[0x1e1c20,.28,.09,1.82],
+  nappa:[0x25252b,.49,.037,1.46],binding:[0x494448,.51,.07,1.4],
+  acetate:[0x201d24,.235,.11,1.85],amber:[0xa66b3e,.25,.3,2.35],
+  clear:[0xd7e6f6,.1,.12,1.72],smoke:[0x262432,.15,.37,1.92],
+  lensEdge:[0xc5d7ef,.2,.35,1.39],midnight:[0x293449,.48,.05,1.54],
+  selvedge:[0x455268,.52,.07,1.41],chestnut:[0x693c32,.51,.07,1.65],
+  edgepaint:[0x371b20,.44,.06,1.62],ink:[0x29202c,.4,.06,1.53],
+  silkcord:[0x65525b,.47,.08,1.52],
   marine:[0x046e95,.11,.72,3.25],carbon:[0x17212b,.29,.26,2.05],
   porcelain:[0xfdfbf7,.28,.08,1.95],ivory:[0xebe3d5,.58,.02,1.45],
   strap:[0x3c271e,.52,.08,1.8],piping:[0xbda583,.55,.07,1.62],
@@ -19,8 +28,9 @@ export const polish=Object.fromEntries(Object.entries(finishes).map(([key,[color
 
 // Bind the grain to the leather in local millimetres. Fade the
 // texture before its cell is smaller than the screen footprint.
-for(const key of ['ivory','strap']){
+for(const key of ['ivory','strap','midnight','chestnut','ink','cacao','boxcalf','nappa']){
   const material=polish[key]
+  material.customProgramCacheKey=()=>key==='ivory'?'ivory':'pebbled'
   material.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 leather;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nleather=position;')
@@ -36,9 +46,45 @@ for(const key of ['ivory','strap']){
       float line=abs(leather.y+119.);
       float run=fract((leather.x*.92+leather.z)*.246);
       float stitch=(1.-smoothstep(.22,.46+fwidth(line)*.72,line))*smoothstep(.15,.26,run)*(1.-smoothstep(.8,.92,run));
-      diffuseColor.rgb*=1.-stitch*.24;
+      ${key==='ivory'?'diffuseColor.rgb*=1.-stitch*.24;':''}
     `)
   }
+}
+// Clear lenses carry a faint highlight but never mask lashes or brows.
+for(const [mat,opacity] of [[polish.clear,.061],[polish.lensEdge,.58]]){
+  mat.transparent=true
+  mat.opacity=opacity
+  mat.depthWrite=false
+  mat.forceSinglePass=true
+}
+polish.clear.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    vec3 view=normalize(vViewPosition);
+    float rim=1.-abs(dot(view,normal));
+    vec3 ray=reflect(-view,normal);
+    float stripe=exp(-290.*pow(abs(ray.y+.31*ray.x-.19),2.));
+    diffuseColor.a+=.153*stripe+.28*rim*rim;
+    outgoingLight=mix(vec3(.26,.34,.44),vec3(1.),stripe);
+    #include <opaque_fragment>
+  `)
+}
+polish.graphite.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    vec3 ray=reflect(-normalize(vViewPosition),normal);
+    float window=smoothstep(.06,.13,ray.y-.26*ray.x)*(1.-smoothstep(.36,.43,ray.y-.26*ray.x));
+    outgoingLight=outgoingLight*.25+mix(vec3(.004),vec3(.046,.054,.06),
+      smoothstep(-.17,.67,ray.y))+.024*window;
+    #include <opaque_fragment>
+  `)
+}
+polish.smoke.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    vec3 ray=reflect(-normalize(vViewPosition),normal);
+    float stripe=exp(-190.*pow(abs(ray.y-.43*ray.x-.29),2.));
+    outgoingLight=outgoingLight*.39+mix(vec3(.013,.009,.013),vec3(.086,.084,.104),
+      smoothstep(-.4,.78,ray.y))+.051*stripe;
+    #include <opaque_fragment>
+  `)
 }
 // Coated glass changes colour between the horizon and the upper edge.
 // Reflect in view space, independent of the backdrop of the fitting room.

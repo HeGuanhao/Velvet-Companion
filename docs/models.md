@@ -99,6 +99,36 @@ node -e "const f=require('node:fs'), z=require('node:zlib'); f.mkdirSync('.work'
 - 祁川的叶纹衬衫、罗纹背心与蓝色运动镜片参考 [Rockstar 公布的街景与穿搭画面](https://www.rockstargames.com/VI/media/screenshots)，分别观察翻领、领圈和镜腿的轮廓。
 - 伊芙的两件风衣参考 [Vogue 的卡其短风衣搭配](https://www.vogue.com/article/kylie-jenner-trench-coat-fall-style)和 [Marie Claire 的长风衣造型](https://www.marieclaire.com/fashion/celebrity-style/kylie-jenner-hailey-bieber-khy-trench-coat-belted-bag/)。手包参考 [Vogue 的巴黎穿搭图片](https://www.vogue.com/article/kylie-jenner-minimalist-paris-wardrobe)。图像只作剪裁、材质和搭配参考，模型和纹样在项目内制作。
 
+### 首尔系列第二辑
+
+[服装定义](../src/seoulEdit.js)为每件单品记录 `edition`。上衣的 `match` 指向同编号的下装，`shoe` 指向同一角色的免费鞋。衣柜和[商城](../src/boutique.js)从同一组单品计算待支付金币。套装编号仅用于查找和试穿，不单独写入拥有记录。新增款需要同时覆盖[分页](../src/pages.js)、[实际结算](../tools/test-studio.mjs)、[存档校验](../tests/ProfileTests.cs)与[缩略图](../public/thumbs)。
+
+M04 的腰间格衫是下装的一部分。M05 的帽口、F01 的褶裙与肩带在运行时跟随角色。改动造型后，除了正面还应检查腋下、背面、贴近身体的手臂、坐姿及体型滑杆两端。
+
+以下为选款图册中的造型参考。游戏内的名称、剪裁、配色和材质以成品为准。
+
+| 编号 | 造型参考 | 设计要点 |
+| --- | --- | --- |
+| M01 | [山栗短夹克](https://www.musinsa.com/snap/1302163241028141827) | 烟棕皮面、斜纹领带，衬衫下摆露出一小截。 |
+| M04 | [格衫叠穿](https://global.musinsa.com/id/goods/5315141) | 拼肩短夹克，腰间格衫向一侧垂落。 |
+| M05 | [连帽皮夹克](https://www.musinsa.com/snap/1231582562872565846) | 白色帽衫叠皮衣，配橄榄色立体口袋裤。 |
+| M07 | [深蓝学院开衫](https://www.musinsa.com/snap/1423250574075113784) | 深蓝针织、衬衫和细领带，配炭蓝锥形西裤。 |
+| F01 | [深蓝短外套](https://wear.jp/item/67085578/) | 白色内搭露出一点腰线，配百褶裙和短靴。 |
+| F04 | [云朵一字肩](https://store.shopping.yahoo.co.jp/zozo/72551272.html) | 米白宽翻折领，修长袖口配高腰直筒裤。 |
+| F05 | [可可斜领](https://www.musinsa.com/products/5581260) | 贴肩宽领和窄腰上衣，配落地深蓝阔腿裤。 |
+| F12 | [桃粉娃娃领](https://wear.jp/item/88145366/) | 白色圆领、织纹开衫和浅色直筒牛仔。 |
+| G01 | [大黑框](https://yoon.vn/collections/gentle-monster) | 上缘略翘，镜片留白充足，内缘圆角。 |
+| G03 | [雾黑猫眼墨镜](https://kinhmats.com/gentle-monster-palette-01-auth/) | 外角上扬，深色镜面，眉尾轻轻露出。 |
+| G05 | 银边半框 | 黑色眉框衔接细银色下缘。 |
+| G08 | [窄方无框](https://paypayfleamarket.yahoo.co.jp/item/z514832816) | 小圆角、直线鼻桥，保留眉眼细节。 |
+| P01 | [可可月牙挎包](https://voi.0101.co.jp/voi/wsg/wrt-5_mcd-CF020_cpg-556_pno-67_ino-01.html) | 柔软弧线，细长肩带，包底停在胯侧。 |
+| P08 | [长款手拿包](https://www.bergdorfgoodman.com/p/savette-slim-leather-pochette-top-handle-bag-prod177311248) | 手掌贴住包身，窄翻盖配金色环扣。 |
+| P05 | [黑色长法棍](https://stefanistudio.com.au/products/womens-2024-new-korean-niche-design-single-shoulder-large-capacity-cowhide-underarm-bag-long-red-baguette-bag-women) | 细长双提手、菱形连接片，包身横向展开。 |
+| E01 | [奶茶卧蚕](https://www.powderroom.co.kr/board/88176731) | 下眼睑晕开暖棕，眼中点亮。 |
+| E06 | [浅棕弧线](https://lipscosme.com/posts/7620354) | 浅棕勾画卧蚕，眼尾略深。 |
+| B02 | [日落暖橘](https://www.spacenk.com/uk/inside-space/look-book/jamie-genevieve-makeup-masterclass.html) | 暖橘从颧骨轻扫到鼻背。 |
+| B03 | [水光鼻尖](https://www.beauty321.com/post/69776) | 面中浅粉，鼻梁保留一线高光。 |
+
 ### 首尔衣橱参考
 
 点击上衣名称可查看选款时参考的商品页。编号沿用选款图册。下装是游戏内的推荐搭配，图案和结构在项目内制作。

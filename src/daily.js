@@ -33,21 +33,26 @@ export function daily(btn,preview){
   const top='<div class="wallet"><span>'+icon(Coins)+'<strong>'+game.coins+'</strong> 金币</span>'+
     btn('checkin',icon(done?Check:CalendarDays)+(done?'今日已签':'签到 +80'),'',done?'disabled':'')+progress+'</div>'
   const work=game.shift?jobs.filter(j=>j.id===game.shift.id):jobs
-  const board='<h2>派去打工</h2><div class="listing shop work">'+work.map(job=>
+  const outfit='<div class="sub workwear" role="group" aria-label="打工穿搭">'+
+    btn('workwear:uniform',icon(BriefcaseBusiness)+'工作服','穿借用的工作服','aria-pressed="'+(game.workwear!=='own')+'"')+
+    btn('workwear:own',icon(Shirt)+'我的穿搭','穿自己搭配的衣服打工','aria-pressed="'+(game.workwear==='own')+'"')+'</div>'
+  const board='<h2>派去打工</h2>'+outfit+'<div class="listing shop work">'+work.map(job=>
     item(BriefcaseBusiness,job.name,(game.shift?names[game.shift.gender]+' · ':timeLabel(job.seconds)+' · ')+'报酬 '+job.pay+' 金币',
-    btn('uniform:'+job.id,icon(Eye)+(preview?.id===job.id?'预览中':'预览'),'预览'+job.name+'工作服与动作',
+    btn('uniform:'+job.id,icon(Eye)+(preview?.id===job.id?'预览中':'预览'),'预览'+job.name+'穿搭与动作',
       'aria-pressed="'+(preview?.id===job.id)+'"')+
     (game.shift?btn('claim','领取报酬'):btn('job:'+job.id,'出发','派去'+job.name+'打工')))).join('')+'</div>'
-  const shop='<h2>绮遇商城</h2><div class="listing shop">'+products.map((p,i)=>{
+  const shop='<h2 class="daily-shop">限定系列'+btn('store:shop','逛全部商品 ›')+'</h2><div class="listing shop">'+products.map((p,i)=>{
     const bought=game.owned.includes(p.id),selected=p===preview
     const tryOn=btn('preview:'+p.id,icon(Eye)+(selected?'预览中':'预览'),(selected?'退出预览':'预览')+p.name,'aria-pressed="'+selected+'"')
     return item([Shirt,Flower,Sparkles,PersonStanding][i],p.name,p.kind+(bought?' · 已拥有':' · 男女通用'),
       tryOn+(bought?btn('wear:'+p.id,'使用','使用'+p.name):btn('buy:'+p.id,icon(Coins)+p.price,'花 '+p.price+' 金币购买'+p.name)),p.id)
   }).join('')+'</div>'
-  return top+board+shop+'<p class="note">预览免费，退出后恢复原造型。出发后可继续试衣，关闭游戏也会计时。'+(window.chrome?.webview?'点「放到桌面」可看搭档穿工作服上班。':'')+'</p>'
+  return top+board+shop+'<p class="note">预览免费，退出后恢复原造型。出发后可继续试衣，关闭游戏也会计时。'+(window.chrome?.webview?'点「放到桌面」可看搭档上班。':'')+'</p>'
 }
 export function previewBar(item,btn){
-  if(item.work)return '<b><small>工作预览</small>'+uniforms[item.id].name+'</b>'+btn('stopPreview','退出预览')+
+  if(item.work)return '<b><small>'+item.name+' · 预览</small>'+(game.workwear==='own'?'我的穿搭':uniforms[item.id].name)+'</b>'+
+    btn(game.workwear==='own'?'workwear:uniform':'workwear:own',game.workwear==='own'?'换工作服':'穿自己的')+
+    btn('stopPreview','退出预览')+
     (game.shift?'':btn('job:'+item.id,'出发'))
   const owned=game.owned.includes(item.id)
   return '<b><small>预览中</small>'+item.name+'</b>'+btn('stopPreview','退出预览')+

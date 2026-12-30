@@ -16,7 +16,7 @@ export const products=[
 // Only a desktop click can grant a coin. These values also go into the
 // Windows rules resource so the displayed allowance matches the host.
 export const petReward={seconds:30,limit:20}
-export const createGame=()=>({version:2,coins:100,owned:[],shift:null,day:'',designs:[[],[]],
+export const createGame=()=>({version:2,coins:100,owned:[],shift:null,workwear:'uniform',day:'',designs:[[],[]],
   petDay:0,petCount:0,lastPetCoin:0})
 export const canPattern=(game,n)=>Number.isInteger(n)&&n>=0&&n<6&&(n<4||game.owned.includes(products[n-4].id))
 function grant(g,q){
@@ -38,6 +38,7 @@ export function restoreGame(data,looks){
     g.petCount=data.petCount
     g.lastPetCoin=data.lastPetCoin
   }
+  if(data?.workwear==='own')g.workwear='own'
   const shift=data?.shift
   if(jobs.some(q=>q.id===shift?.id)&&[0,1].includes(shift.gender)&&Number.isSafeInteger(shift.until))
     g.shift={id:shift.id,gender:shift.gender,until:shift.until}
@@ -99,6 +100,11 @@ export function transact(state,action,id,gender,now=Date.now()){
     g.day=day
     g.coins+=80
     return done('签到成功，获得 80 枚金币')
+  }
+  if(action==='workwear'){
+    if(id!=='uniform'&&id!=='own')return fail('无效的打工穿搭')
+    g.workwear=id
+    return done('')
   }
   if(action==='job'){
     const job=jobs.find(j=>j.id===id)

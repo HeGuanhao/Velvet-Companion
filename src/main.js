@@ -1,10 +1,14 @@
+import {shopEntry,newShop,shopLook,duePieces,shopKinds,sales} from './boutique.js'
+import {storeSwitch,shopPanel,marketResults,shopBar} from './market.js'
+import {accentFor,applyAccent} from './beautyEdit.js'
+import {newTrack,setTrack,resetTrack} from './cameraTrack.js'
 import {frameClock} from './frameClock.js'
-import { createElement, LayoutGrid, Camera, Shirt, Footprints, Eye, Gem, UserRound, UsersRound, RotateCcw, Image, MoveHorizontal, PersonStanding, ScanFace, Scissors, Check, ChevronRight, ArrowLeft, Sparkles, RotateCw, Save, Pipette, Undo2, Sun, Pause, Play } from 'lucide'
+import { createElement, LayoutGrid, Camera, Shirt, Footprints, Eye, Gem, UserRound, UsersRound, RotateCcw, Image, Move, PersonStanding, ScanFace, Scissors, Check, ChevronRight, ArrowLeft, Sparkles, RotateCw, Save, Pipette, Undo2, Sun, Pause, Play } from 'lucide'
 import {dailyIcon,daily,previewBar,updateClock,available,atelier,patterns} from './daily.js'
 import {game,profile,openProfile,commit,normalizeLook,readOnly,rotationLimit} from './profile.js'
 import {pending,owns,findPiece} from './wardrobe.js'
 import {allTab} from './pages.js'
-import {accessorySlots,validAccessory} from './accessories.js'
+import {accessorySlots,validAccessory,accessoryGroups,ornaments,validOrnament} from './accessories.js'
 import {startFitting} from './fitting.js'
 import {filterBy,turnPage,closet,wearPanel,trialBar,cancelTrial,checkout} from './closet.js'
 import {jobs,products} from './game.js'
@@ -22,7 +26,7 @@ import { poses,gestures } from './poses.js'
 import { presets, names } from './looks.js'
 import { hair, tops, bottoms, shoes, eyePalette, eyeTone, paints, bodySliders, bodyMinimum } from './catalog.js'
 import {faceChoice,sculptFace,studioPortrait} from './faces.js'
-import {applyMakeup,tintFields,retouch,hairTint} from './vanity.js'
+import {applyMakeup,validStyle,tintFields,retouch,hairTint} from './vanity.js'
 import {facePanel,hairPanel,resetPanel} from './vanity-panel.js'
 
 const $=s=>document.querySelector(s)
@@ -35,7 +39,11 @@ let pet=false
 const nextReaction=[0,0]
 const send=action=>host?.postMessage(action)
 const cameras={full:[PersonStanding,'全身'],half:[UserRound,'半身'],face:[ScanFace,'面部'],hair:[Scissors,'发型'],feet:[Footprints,'鞋履'],eyes:[Eye,'眉眼']}
-const cameraViews=()=>['full','half',...(active>=0&&tab===1?['hair']:[]),'face',...(active<0?[]:tab===4?['feet']:tab===0?['eyes']:[])]
+function cameraViews(){
+  const extra=preview?.market?preview.item.view:null
+  return ['full','half',...(active>=0&&(tab===1||extra==='hair')?['hair']:[]),'face',
+    ...(active<0?[]:tab===4||extra==='feet'?['feet']:tab===0||extra==='eyes'?['eyes']:[])]
+}
 const headings=[['正面',0],['左侧',-Math.PI/2],['背面',Math.PI],['右侧',Math.PI/2],['发顶',0]]
 const homeView=()=>tab===0?'face':tab===1?'hair':tab===4?'feet':tab===5?'half':'full'
 const pants=['svg',Shirt[1],[['path',{d:'M6 3h12l3 17-6 1-3-12-3 12-6-1Z M6 6h12 M12 6v3'}]]]
@@ -47,11 +55,13 @@ const tick='<i class="tick">'+icon(Check)+'</i>'
 const fresh=()=>structuredClone(presets)
 const saved=profile.looks.slice()
 const looks=fresh()
+let accessoryGroup='all'
 let active=-1,tab=0,part=0,view='full',angle=0,time=0,engine,running=!matchMedia('(prefers-reduced-motion:reduce)').matches
 const frameStep=frameClock()
 let dragging=null,timer,clock=0,room=true,busy=0,changed=false
 const history=[[],[]]
-let preview=null
+let preview=null,shopping=false
+const shelves=[newShop(),newShop()]
 const background=file('atelier.png')
 $('#room').style.backgroundImage='url("'+background+'")'
 function notice(text){
@@ -112,7 +122,14 @@ function draw(){
     a.ambient=running&&view==='full'&&(pet||active<0||tab===8)
     a.onDuty=!!a.config.workRole
   }
-  const split=engine.draw(view,angle,time,active)
+  if(!canPan())resetTrack(track)
+  const offCentre=track.at!==null
+  if(document.body.classList.contains('panning')!==offCentre){
+    document.body.classList.toggle('panning',offCentre)
+    cameraControls()
+  }
+  const split=engine.draw(view,angle,time,active,track)
+  syncTrack()
   if(active>=0&&tab===1&&!pet){
     const selected=view==='crown'?4:view==='hair'?headings.findIndex(([,yaw])=>Math.cos(angle-yaw)>.998):-1
     const strip=$('#turn')
@@ -143,7 +160,7 @@ function cameraControls(){
   document.body.classList.toggle('shoe-view',view==='feet')
   document.body.classList.toggle('half-view',view==='half')
   document.body.classList.toggle('hair-view',view==='hair'||view==='crown')
-  $('#camera').innerHTML=cameraViews().map(id=>btn('view:'+id,icon(cameras[id][0])+cameras[id][1],'',chosen(view===id||view==='crown'&&id==='hair'))).join('')
+  $('#camera').innerHTML=cameraViews().map(id=>btn('view:'+id,icon(cameras[id][0])+cameras[id][1],'',chosen(track.at===null&&(view===id||view==='crown'&&id==='hair')))).join('')
 }
 function controls(){
   const pair=active<0
@@ -159,7 +176,7 @@ function controls(){
   const strip=$('#turn')
   strip.classList.toggle('cuts',!pair&&tab===1)
   delete strip.dataset.snap
-  const marks=pair||tab!==1?btn('resetView',icon(MoveHorizontal)+'拖动旋转','回到正面'):
+  const marks=pair||tab!==1?btn('resetView',icon(Move)+'重置镜头','重置角度和取景'):
     headings.map(([name],i)=>btn('heading:'+i,name,'从'+name+'查看发型')).join('')
   strip.innerHTML=btn('left',icon(RotateCcw),'向左转')+marks+btn('right',icon(RotateCw),'向右转')
   $('#actions').innerHTML=pair?names.map((n,i)=>btn('select:'+i,'<span class="gender">'+(i?'♂':'♀')+'</span><strong>'+n+'</strong><span>'+(i?'男':'女')+'角色</span>'+icon(ChevronRight),'选择'+n)).join(''):btn('pair',icon(UsersRound)+'双人对比')+btn('daily',dailyIcon+'日常商城','',chosen(tab===8))+(host?btn('pet',icon(PersonStanding)+'放到桌面'):btn('react',icon(Sparkles)+'互动'))
@@ -180,7 +197,7 @@ function changedButtons(){
     const bar=$('#trialbar')
     delete bar.dataset.items
     bar.hidden=false
-    bar.innerHTML=previewBar(preview.item,btn)
+    bar.innerHTML=preview.market?shopBar(game,preview.item,btn):previewBar(preview.item,btn)
     return
   }
   $('[data-do=undo]').disabled=history[active].length===0
@@ -252,19 +269,14 @@ function options(){
   }else if(tab===7){
     html=title('定格姿势')+'<div class="posegrid">'+poses.filter(available).map(q=>btn('pose:'+q.id,q.name,'',chosen(q.id===c.pose))).join('')+'</div>'
     html+=title('互动动作')+'<div class="posegrid">'+gestures.map(q=>btn('gesture:'+q.id,icon(Play)+q.name)).join('')+'</div>'
-  }else{
-    if(tab===8)html=daily(btn,preview?.item)
-    else html=wearPanel(c,btn,chosen)+title('耳饰与项链')+'<div class="jewels">'+[
-      ['earrings','earStyle',['signature','stud','drop'],active?['银色环坠','黑曜耳钉','单边长坠']:['金色耳环','珍珠耳钉','石榴石长坠']],
-      ['necklace','chainStyle',['signature','plain','coin'],active?['双层银链','极简银链','黑曜星币']:['石榴石吊坠','极简金链','贝母星币']]
-    ].map(([key,field,ids,labels],i)=>{
-      const on=c[key]!==false,pick=Math.max(0,ids.indexOf(c[field]))
-      return btn('jewel:'+key,'<b>'+icon(i?Gem:Sparkles)+'</b>'+(i?'项链':'耳饰')+'<span>'+(on?'已佩戴':'未佩戴')+'</span><i></i>','',chosen(on))+
-        '<div class="sub">'+ids.map((id,j)=>btn('ornament:'+field+':'+id,labels[j],'',chosen(on&&j===pick))).join('')+'</div>'
-    }).join('')+'</div>'
-  }
+  }else if(tab===8){
+    html=storeSwitch(shopping,btn)+(shopping?shopPanel(game,c,preview?.item,shelves[active],btn):daily(btn,preview?.item))
+  }else html=wearPanel(c,accessoryGroup,{btn,chosen,tick})
   box.innerHTML=html
-  if(tab===8)updateClock()
+  if(tab===8){
+    if(shopping)$('#market-search').value=shelves[active].query
+    else updateClock()
+  }
   box.scrollTop=oldScroll
   changedButtons()
 }
@@ -305,7 +317,7 @@ async function update(index,change){
     const actor=engine.actors[index]
     const assigned=pet&&active===index?jobFor(game.shift,index):null
     const original=pet&&pending(game,looks[index]).length?saved[index]:looks[index]
-    const look=assigned?uniform(original,assigned):trial?.look??original
+    const look=assigned?uniform(original,assigned,game.workwear):trial?.look??original
     if(look.workRole||actor.config?.workRole){
       actor.reaction=actor.queued=null
       if(look.workRole!==actor.config?.workRole)actor.workStart=time
@@ -351,7 +363,23 @@ function edit(field,value){
   }
   options()
 }
+// Keep a deliberately chosen detail shot while comparing cuts and colours.
+// A different body region still gets its normal, useful entry view.
+function inspecting(slot){
+  if(track.at===null)return false
+  if(slot===allTab)return true
+  if(slot===2)return track.at>=.43&&track.at<=.94
+  if(slot===3)return track.at<=.66
+  return slot===4&&track.at<.22
+}
+function showAccessory(id,changing=false,refresh=true){
+  if(changing&&accessoryGroup===id&&track.at!==null)return
+  selectView(id==='eyewear'||id==='earrings'?'face':id==='handbag'?'full':'half')
+  angle=id==='handbag'?-.48:id==='earrings'?-1.14:0
+  if(refresh)controls()
+}
 function selectView(id){
+  resetTrack(track)
   if(id==='eyes'&&view!=='eyes')angle=0
   if(id==='feet'&&view!=='feet')angle=.67
   if(view==='feet'&&id!=='feet')angle=0
@@ -360,6 +388,7 @@ function selectView(id){
 function focus(i){
   if(preview)stopPreview()
   active=i
+  resetTrack(track)
   if(i===0&&part===9)part=0
   angle=0
   view=i<0?'full':homeView()
@@ -387,9 +416,12 @@ function snapshot(){
   notice('已导出纯色背景照片')
 }
 
-function earn(){
+function openStore(shop){
+  if(active<0||pet)return
+  if(preview)stopPreview()
+  shopping=shop
   tab=8
-  view='full'
+  selectView('full')
   angle=0
   $('#options').scrollTop=0
   controls()
@@ -400,7 +432,7 @@ async function unlock(next='',items=pending(game,looks[active])){
   if(!items.length)return true
   const list=await checkout(items,next)
   if(!list||i!==active)return false
-  if(list==='earn'){earn();return false}
+  if(list==='earn'){openStore(false);return false}
   const bought=await commit('unlock',list.map(q=>q.code),i,notice)
   options()
   return bought&&active===i&&list.length===items.length
@@ -421,6 +453,26 @@ document.addEventListener('click',async e=>{
   if(!button||!engine)return
   const [action,s,v]=button.dataset.do.split(':')
   const i=Number(s),c=looks[active]
+  if(action==='store')return openStore(s==='shop')
+  if(action==='tryShop')return previewShop(s)
+  if(action==='takeShop'||action==='unlockShop')return takeShop(s,action==='unlockShop')
+  if(tab===8&&shopping&&active>=0&&!pet){
+    const state=shelves[active]
+    if(action==='marketOther'){
+      const other=1-active
+      Object.assign(shelves[other],newShop(),{range:'全店',query:state.query})
+      $('#options').scrollTop=0
+      return focus(other)
+    }
+    if(action==='marketClear')Object.assign(state,newShop(),{range:'全店'})
+    else if(action==='marketRange'&&sales.includes(s))Object.assign(state,{range:s,page:0,category:''})
+    else if(action==='marketKind'&&(!s||shopKinds.includes(s)))Object.assign(state,{category:s,page:0})
+    else if(action==='marketPage'&&Number.isInteger(i))state.page=i
+    if(action.startsWith('market')){
+      $('#options').scrollTop=0
+      return options()
+    }
+  }
   if(action==='preview')return previewProduct(s)
   if(action==='uniform')return previewUniform(s)
   if(action==='stopPreview')return stopPreview()
@@ -446,8 +498,9 @@ document.addEventListener('click',async e=>{
   }
   if(action==='pet')return desktop()
   if(action==='daily'){
+    shopping=false
     tab=tab===8?2:8
-    view='full'
+    selectView('full')
     angle=0
     $('#options').scrollTop=0
     controls()
@@ -459,10 +512,18 @@ document.addEventListener('click',async e=>{
     const response=await checkout([item])
     if(index!==active||!response)return
     if(response==='earn'){
-      stopPreview()
-      return earn()
+      return openStore(false)
     }
     if(await commit('buy',s,index,notice)&&index===active&&(tab===8||tab===allTab))return wear(s)
+    return options()
+  }
+  if(action==='workwear'){
+    const index=active
+    if(index<0||pet||s===game.workwear||!await commit(action,s,index,notice))return
+    if(index===active&&preview?.item.work){
+      preview.look=uniform(looks[index],preview.item.id,game.workwear)
+      update(index)
+    }
     return options()
   }
   if(['job','claim','checkin','collect','forget'].includes(action)){
@@ -517,9 +578,11 @@ document.addEventListener('click',async e=>{
   }
   if(action==='pair')return focus(-1)
   if(action==='switch'){
-    const item=preview?.item
+    const item=preview?.item,market=preview?.market
     focus(1-active)
-    if(item?.work)previewUniform(item.id)
+    if(market&&shopEntry(active,item.id))previewShop(item.id)
+    else if(market)notice('该款仅限'+names[1-active]+'使用，已退出预览')
+    else if(item?.work)previewUniform(item.id)
     else if(item)previewProduct(item.id)
     return
   }
@@ -527,7 +590,7 @@ document.addEventListener('click',async e=>{
   if(action==='view'){
     selectView(s)
     // Only an explicit click on the eyes shortcut opens that editor.
-    if(s==='eyes'&&![1,5,6].includes(part)){
+    if(s==='eyes'&&tab===0&&![1,5,6].includes(part)){
       part=1
       $('#options').scrollTop=0
       options()
@@ -535,17 +598,27 @@ document.addEventListener('click',async e=>{
   }
   if(action==='left')angle-=Math.PI/6
   if(action==='right')angle+=Math.PI/6
-  if(action==='resetView')angle=0
+  if(action==='resetView'){angle=0;resetTrack(track)}
   if(action==='heading'&&tab===1&&active>=0){
     selectView(i===4?'crown':'hair')
     angle=headings[i][1]
   }
   if(action==='room')room=!room
   if(action==='motion')running=!running
+  if(action==='adorn'&&tab===5){
+    if(s!=='all'&&!accessoryGroups.some(group=>group.id===s))return
+    accessoryGroup=s
+    $('#options').scrollTop=0
+    showAccessory(s)
+    return options()
+  }
   if(action==='tab'){
     tab=i
+    if(tab===5)accessoryGroup=v==='earrings'?'earrings':'all'
     zone='main'
-    selectView(homeView())
+    if(!inspecting(tab))selectView(homeView())
+    else if(!cameraViews().includes(view))view='face'
+    if(tab===5)showAccessory(accessoryGroup)
     if(tab===1)angle=0
     $('#options').scrollTop=0
     options()
@@ -589,6 +662,23 @@ document.addEventListener('click',async e=>{
     update(active)
     return options()
   }
+  if(action==='placement'&&tab===0&&part===6&&validStyle(s,v)){
+    const strength=s.slice(0,-5)+'Amount'
+    if((c[s]||'classic')===v&&c[strength]>0)return
+    checkpoint()
+    if(v==='classic')delete c[s]
+    else c[s]=v
+    // A bare preset has no pigment. Try just this one zone at low strength.
+    if(!c[strength])c[strength]=.35
+    tint(c)
+    return options()
+  }
+  if(action==='accent'&&accentFor(s)){
+    checkpoint()
+    applyAccent(c,s)
+    tint(c)
+    return options()
+  }
   if(action==='makeup'||action==='swapTint'){
     checkpoint()
     if(action==='makeup')applyMakeup(c,i)
@@ -607,7 +697,10 @@ document.addEventListener('click',async e=>{
   }
   if(action==='set')return edit(s,v)
   if(action==='pattern')return edit('pattern',i)
-  if(action==='jewel')return edit(s,c[s]===false)
+  if(action==='jewel'&&tab===5&&ornaments.some(group=>group.id===s)){
+    showAccessory(s,true)
+    return edit(s,c[s]===false)
+  }
   if(action==='accessory'&&tab===5){
     if(!accessorySlots.some(slot=>slot.id===s))return
     if(v!=='none'&&!validAccessory(s,v))return
@@ -615,16 +708,16 @@ document.addEventListener('click',async e=>{
     checkpoint()
     if(v==='none')delete c[s]
     else c[s]=v
-    selectView(s==='eyewear'?'face':'full')
-    angle=s==='handbag'?-.48:0
-    controls()
+    showAccessory(s,true)
     update(active,s)
     return options()
   }
-  if(action==='ornament'){
+  if(action==='ornament'&&tab===5&&validOrnament(s,v)){
+    const slot=ornaments.find(group=>group.field===s).id
+    showAccessory(slot,true)
+    if(c[slot]!==false&&(c[s]||'signature')===v)return
     checkpoint()
     c[s]=v
-    const slot=s==='earStyle'?'earrings':'necklace'
     c[slot]=true
     update(active,slot)
     return options()
@@ -649,7 +742,7 @@ document.addEventListener('click',async e=>{
     zone='main'
     if(slot<4)selectGarment(c,slot-2,key)
     else c.clothes[2]=key
-    if(tab===allTab){
+    if(tab===allTab&&!inspecting(slot)){
       selectView('full')
       controls()
     }
@@ -689,6 +782,14 @@ document.addEventListener('focusin',e=>{
 })
 document.addEventListener('input',e=>{
   const el=e.target
+  if(el.id==='market-search'&&tab===8&&shopping&&active>=0){
+    const state=shelves[active]
+    state.query=el.value
+    state.page=0
+    // Keep the field mounted for Chinese input composition.
+    $('#market-results').innerHTML=marketResults(game,looks[active],preview?.item,state,btn)
+    return
+  }
   if(!el.matches('#options input')||active<0||preview)return
   if(el.hasAttribute('data-hex')){
     const value=hexDye(el.value)
@@ -739,11 +840,46 @@ document.addEventListener('change',e=>{
   changed=false
   if(e.target.type==='color')options()
 })
+function previewShop(id){
+  const item=shopEntry(active,id)
+  if(pet||!item||item.product)return
+  if(!(tab===8&&shopping||tab===allTab&&item.kind==='套装'))return
+  if(preview?.item===item)return stopPreview()
+  const look=shopLook(looks[active],item)
+  if(!look)return
+  preview={market:true,item,look,origin:preview?.origin??{view,angle,track:{...track}}}
+  const actor=engine.actors[active]
+  actor.reaction=actor.queued=null
+  if(item.slot)showAccessory(item.slot.id,false,false)
+  else{
+    angle=0
+    selectView(item.view)
+  }
+  update(active,item.change)
+  controls()
+  options()
+}
+async function takeShop(id,pay){
+  const trial=preview
+  if(!trial?.market||trial.item!==shopEntry(active,id))return
+  if(pay&&!await unlock('',duePieces(game,trial.item)))return
+  // A shop preview must never overwrite a different actor or a newer trial.
+  if(preview!==trial)return
+  checkpoint()
+  looks[active]=trial.look
+  preview=null
+  zone='main'
+  if(!cameraViews().includes(view))selectView(view==='feet'?'full':'face')
+  update(active)
+  controls()
+  options()
+  if(!pay)notice(duePieces(game,trial.item).length?'已加入试穿，可继续搭配':'已使用，保存造型后生效')
+}
 function previewUniform(id){
   const job=jobs.find(q=>q.id===id)
   if(!job||active<0||pet||!(tab===8||tab===allTab))return
   if(preview?.item.id===id)return stopPreview()
-  preview={item:{...job,work:true},look:uniform(looks[active],id),origin:preview?.origin??{view,angle}}
+  preview={item:{...job,work:true},look:uniform(looks[active],id,game.workwear),origin:preview?.origin??{view,angle,track:{...track}}}
   view='full'
   angle=0
   update(active)
@@ -755,7 +891,7 @@ function previewProduct(id){
   if(!item||!(tab===8||tab===allTab&&item.outfits)||active<0||pet)return
   if(preview?.item===item)return stopPreview()
   const look=productLook(looks[active],item)
-  preview={item,look,origin:preview?.origin??{view,angle}}
+  preview={item,look,origin:preview?.origin??{view,angle,track:{...track}}}
   engine.actors[active].reaction=null
   engine.actors[active].queued=null
   if(view!=='half'||!item.outfits)view='full'
@@ -766,6 +902,7 @@ function previewProduct(id){
 function stopPreview(){
   if(!preview)return
   ;({view,angle}=preview.origin)
+  Object.assign(track,preview.origin.track)
   preview=null
   update(active)
   controls()
@@ -861,6 +998,9 @@ function nativeMessage({data}){
     engine.setPet(false)
     music.setStudio(true)
     view='full'
+    shopping=false
+    $('#options').scrollTop=0
+    resetTrack(track)
     tab=data==='daily'?8:2
     // A tray swap can leave the hidden companion in a borrowed uniform
     // or the saved look used in place of a pending trial. Both actors
@@ -893,44 +1033,108 @@ function nativeMessage({data}){
     desktop()
   }
 }
-canvas.onpointerdown=e=>{
-  if(pet)return
-  canvas.setPointerCapture(e.pointerId)
-  dragging={x:e.clientX,start:angle}
+const canPan=()=>!pet&&view!=='full'&&view!=='crown'
+const rail=$('#cameraTrack')
+const heightInput=$('#trackHeight')
+const track=newTrack()
+rail.prepend(createTrackButton(UserRound,'移到脸部',.96))
+rail.append(createTrackButton(Footprints,'移到鞋履',0))
+function createTrackButton(symbol,name,level){
+  const button=document.createElement('button')
+  button.type='button'
+  button.title=name
+  button.setAttribute('aria-label',name)
+  button.innerHTML=icon(symbol)
+  button.onclick=()=>{
+    if(!engine||!canPan())return
+    setTrack(track,level)
+    draw()
+  }
+  return button
 }
-canvas.onpointermove=e=>{
-  if(!dragging)return
-  angle=dragging.start+(e.clientX-dragging.x)*.011
+heightInput.oninput=()=>{
+  if(!engine||!canPan())return
+  setTrack(track,heightInput.valueAsNumber/1000,track.slide)
   draw()
 }
-canvas.onpointerup=e=>{if(dragging&&Math.abs(e.clientX-dragging.x)<3)react();dragging=null}
-canvas.onpointercancel=()=>{dragging=null}
+function syncTrack(){
+  rail.hidden=!canPan()
+  if(rail.hidden)return
+  const value=Math.round(track.level*1000)
+  if(heightInput.valueAsNumber!==value)heightInput.valueAsNumber=value
+  const place=value<115?'鞋履':value<390?'小腿':value<560?'大腿':value<720?'腰部':value<898?'上身':value<1030?'面部':'发顶'
+  if(rail.dataset.place!==place){
+    rail.dataset.place=place
+    heightInput.setAttribute('aria-valuetext',place)
+  }
+}
+
+canvas.onpointerdown=e=>{
+  if(pet||!engine||dragging||!e.isPrimary||e.button>1)return
+  canvas.setPointerCapture(e.pointerId)
+  dragging={id:e.pointerId,x:e.clientX,y:e.clientY,start:angle,moved:false,
+    move:e.shiftKey||e.button===1,level:track.level,slide:track.slide,
+    dx:track.xScale,dy:track.yScale}
+}
+canvas.onpointermove=e=>{
+  const drag=dragging
+  if(!drag||drag.id!==e.pointerId||pet)return
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+  if(!drag.moved&&Math.hypot(dx,dy)<4)return
+  drag.moved=true
+  // Ignore small cross-axis jitter. A deliberate diagonal can both turn
+  // and translate. Shift or the middle button pans freely in two axes.
+  if(canPan()&&(drag.move||Math.abs(dy)>Math.max(3,Math.abs(dx)*.25)))
+    setTrack(track,drag.level+dy*drag.dy,drag.slide-(drag.move?dx*drag.dx:0))
+  if(!(drag.move&&canPan())&&Math.abs(dx)>Math.max(3,Math.abs(dy)*.25))
+    angle=drag.start+dx*.011
+  draw()
+}
+canvas.onpointerup=e=>{
+  const drag=dragging
+  if(!drag||drag.id!==e.pointerId)return
+  dragging=null
+  if(!pet&&!drag.move&&!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)react()
+}
+canvas.onlostpointercapture=canvas.onpointercancel=e=>{
+  if(dragging?.id===e.pointerId)dragging=null
+}
+window.addEventListener('blur',()=>{dragging=null})
 canvas.addEventListener('wheel',e=>{
   if(pet)return
   e.preventDefault()
-  if(!engine||!e.deltaY)return
+  if(!engine||!e.deltaY||dragging)return
   const views=cameraViews()
   const n=views.indexOf(view==='crown'?'hair':view)-Math.sign(e.deltaY)
   if(!views[n])return
-  selectView(views[n])
+  // Keep inspecting the chosen body part while changing magnification.
+  if(track.at!==null&&views[n]!=='full')view=views[n]
+  else selectView(views[n])
   cameraControls()
   draw()
 },{passive:false})
 canvas.onkeydown=e=>{
+  if(pet||!engine)return
   if(e.key==='ArrowLeft')angle-=Math.PI/10
-  if(e.key==='ArrowRight')angle+=Math.PI/10
-  if(e.key==='Home')angle=0
+  else if(e.key==='ArrowRight')angle+=Math.PI/10
+  else if(e.key==='Home'){angle=0;resetTrack(track)}
+  else if(canPan()&&e.key==='End')setTrack(track,0)
+  else if(canPan()&&['ArrowUp','ArrowDown'].includes(e.key))
+    setTrack(track,track.level+(e.key==='ArrowUp'?.1:-.1),track.slide)
+  else return
+  e.preventDefault()
   draw()
 }
 window.addEventListener('keydown',e=>{
-  if(pet||$('#checkout').open||e.key!=='Escape'||active<0)return
+  if(pet||$('#checkout').open||e.key!=='Escape'||active<0||e.isComposing)return
+  if(e.target.id==='market-search'&&e.target.value)return
   if(preview)stopPreview()
   else focus(-1)
 })
 // The clock keeps running while the host is minimized or rendering is
 // paused. Restore only the visual layer. The reward still needs a claim.
 setInterval(()=>{
-  if(!pet&&tab===8)updateClock()
+  if(!pet&&tab===8&&!shopping)updateClock()
   if(!engine||active<0||busy)return
   const actor=engine.actors[active]
   if(pet&&(actor.config.workRole||null)!==jobFor(game.shift,active))update(active)

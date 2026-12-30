@@ -99,7 +99,7 @@ def bodice(src,p,press):
         # keep the bridge; unstructured jersey may follow the form more closely.
         peak=bell((u-73.)/54.)
         knitted=ident in ('top_crop','top_tee','top_marina','top_polo','top_cami','top_riviera')
-        firm=ident in ('top_tweed','top_blouse','top_boucle','top_circuit','top_sprint')
+        firm=ident in ('top_tweed','top_blouse','top_boucle','top_circuit','top_sprint','top_marine','top_petal')
         head=bell((y-center-52.)/41.)
         level=bell((y-center+6.)/48.)
         lift=14. if knitted else 9.2 if not firm else 7.
@@ -164,6 +164,28 @@ def bodice(src,p,press):
         fall=band(-264,-198,123,220,up)*sleeve
         depth=2.*bell((up-104)/105.)-4.4*bell((up+38)/133.)-4.7*bell((up+183)/82.)
         d+=unit(xyz(s*(u-336+.61*up),y-(1194.+.74*up),deep))*(depth*fall*(1.21 if shirt else .77))[:,None]
+    # Grade the new shoulders, the narrow knit waist and the curved
+    # returns of the two leather jackets separately from the parent block.
+    edit=spec.get('edition')
+    if edit in ('M01','M04','M05','M07'):
+        back=sm(34,-52,z)
+        taper=sm(175,32,height)*sm(21,70,height)*core
+        room=sm(38,179,height)*sm(392,261,height)*core
+        d[:,0]+=s*(room*(4.5 if edit=='M05' else 2.8)-taper*5.6)*sm(45,132,u)
+        d[:,2]+=(1.-2.*back)*(room*2.7-taper*2.4)
+        # A jacket builds around the deltoid with ease at the sleeve head.
+        shoulder=bell((u-221.)/67.)*bell((y-neck+103.)/85.)
+        d[:,1]+=shoulder*(4.6 if edit=='M04' else 2.7)
+        d[:,0]+=s*shoulder*3.1
+        if edit=='M07':
+            d[:,2]+=4.8*bell((height-96.)/38.)*(1.-2.*back)*core
+    elif edit in ('F04','F05'):
+        folded=bell((y-neck+163.+(.10*x if edit=='F05' else 0.))/56.)*core
+        d[:,2]+=np.tanh((z-11.)/33.)*folded*3.6
+        d[:,0]+=s*sm(39,136,u)*(3.1*folded-1.6*waist)
+    elif edit in ('F01','F12'):
+        d[:,2]+=front*(3.5*bell((height-244.)/139.)+1.4*bell(u/71.))
+        d[:,0]-=s*sm(59,131,u)*waist*(.6 if edit=='F01' else 2.2)
     # Keep darts continuous if two sides of a seam use different sleeve UVs.
     d=press.smooth(p+d,.18*np.minimum(1.,soft),2)-p
     return d
@@ -260,11 +282,11 @@ def pants(src,p,press):
     k,v,d,_=(read_attr(src,'clothFrame')*1000).T
     denim=spec['yarn']=='denim'
     leg=spec.get('leg')
-    wide=spec['id'] in ('bottom_palazzo','bottom_wide','bottom_cargo','bottom_bermuda')
-    slim=spec['id'] in ('bottom_tailored','bottom_cigarette','bottom_dinner','bottom_stretch')
+    wide=spec['id'] in ('bottom_palazzo','bottom_wide','bottom_cargo','bottom_bermuda') or leg in ('deepPleat','ranger','puddle','skater')
+    slim=spec['id'] in ('bottom_tailored','bottom_cigarette','bottom_dinner','bottom_stretch') or leg=='pencil'
     flare=spec['id']=='bottom_flare'
     elastic=spec['cut']=='stretch'
-    casual=denim or elastic or leg=='cargo'
+    casual=denim or elastic or leg in ('cargo','ranger')
     # Only below the crotch do the legs have independent radial frames.
     sep=sm(-60,-204,h)
     free=sm(20,-61,h)
@@ -284,6 +306,10 @@ def pants(src,p,press):
     # Keep the waist sewn to its contact band. Cut in at the knee,
     # then widen below it instead of inflating an entire thigh cylinder.
     gain=thigh*(3.9 if male else 1.9)+calf*1.57
+    if leg in ('puddle','deepPleat','skater'):
+        gain+=ankle*(3.5+2.1*side)+1.9*calf
+    if leg in ('highblue','iceblue'):
+        gain+=ankle*(1.3 if leg=='highblue' else 2.8)-calf*1.1
     gain-=knee*(2.9 if slim else 1.35 if wide else 2.1)
     if slim:gain-=ankle*1.48
     if wide:gain+=sm(6,-324,k)*6.9+calf*1.87

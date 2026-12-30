@@ -54,6 +54,20 @@ svg{display:block;width:19px;height:19px;stroke-width:1.65;flex-shrink:0}
 #viewer{position:absolute;inset:54px 0 64px}
 #stage{width:100%;height:100%;display:block;cursor:grab;touch-action:none;outline:none}
 #stage:active{cursor:grabbing}
+#cameraTrack{position:absolute;right:clamp(13px,2.2vw,36px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;padding:4px;background:#fffaf3e3;box-shadow:var(--shadow);border:1px solid #fffefadb;border-radius:26px;backdrop-filter:blur(16px)}
+#cameraTrack button{width:34px;height:34px;color:var(--ink);padding:0;border-radius:50%}
+#cameraTrack button:hover{color:var(--rose);background:#ead9d69c}
+#cameraTrack svg{width:17px;height:17px}
+#trackHeight{writing-mode:vertical-lr;direction:rtl;flex:none;width:22px;height:clamp(76px,16vh,145px);margin:0;cursor:ns-resize;touch-action:none;accent-color:var(--rose)}
+@media(max-height:490px){#cameraTrack{gap:0}#trackHeight{height:60px}}
+#trackHeight{appearance:none;background:none}
+#trackHeight::-webkit-slider-runnable-track{background:#d6c6be;width:3px;border-radius:8px}
+#trackHeight::-webkit-slider-thumb{appearance:none;margin-left:-5.5px;width:14px;height:14px;border-radius:50%;background:var(--rose);border:2px solid #fff7f2;box-shadow:0 1px 3px #67243552}
+#cameraTrack::before{position:absolute;right:calc(100% + 8px);top:calc(50% - 14px);content:attr(data-place);color:white;background:#452331d9;font-size:12px;letter-spacing:.07em;padding:5px 12px;border-radius:15px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .14s}
+#cameraTrack:hover::before,#cameraTrack:focus-within::before,.panning #stage:active~#cameraTrack::before{opacity:1}
+body.pet #cameraTrack{display:none}
+body.panning.photo #viewer{inset:0}
+body.panning.photo .wordmark{visibility:hidden}
 .photo #viewer{inset:0}
 @media(min-width:816px){
   .photo:not(.pair,.shoe-view) #viewer{top:clamp(0px,calc(112px - 11vh),52px)}
@@ -106,7 +120,7 @@ body:not(.pet) #petCoin{display:none}
 #turn button{border-radius:50%;width:38px;height:38px;font-size:0;gap:0}
 #turn button[data-do=resetView]{color:var(--rose);position:relative}
 #turn button[data-do=resetView]:before{content:'';position:absolute;inset:-2px 5px;border-top:1px solid #a5746c33;border-bottom:1px solid #a5746c33}
-#turn button[data-do=resetView]:after{content:'拖动旋转';font-size:12px;position:absolute;left:55px;background:var(--ink);color:white;padding:6px 11px;border-radius:8px;opacity:0;pointer-events:none}
+#turn button[data-do=resetView]:after{content:'重置角度和取景';white-space:nowrap;font-size:12px;position:absolute;left:55px;background:var(--ink);color:white;padding:6px 11px;border-radius:8px;opacity:0;pointer-events:none}
 #turn button[data-do=resetView]:hover:after{opacity:1}
 #turn.cuts button{font-size:12px;font-weight:500}
 #turn.cuts button[aria-pressed=true]{color:white;background:var(--ink)}
@@ -223,7 +237,20 @@ button[data-do=studioPortrait]:hover{background:#faeceb;border-color:#d09399}
 .pigment output{min-width:35px}
 .picker.selected{background:var(--color)}
 .picker.selected svg{color:white;filter:drop-shadow(0 1px 1px #0007)}
-.kits button{min-width:44px}
+.palettes.kits{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.kits button{flex-direction:column;min-height:43px;gap:4px;font-size:12px}
+.kits span{display:flex;justify-content:center;padding-left:3px}
+.kits i{width:12px;height:12px;margin-left:-3px;box-shadow:0 0 0 1px #fff6ed,inset 0 0 0 1px #5230431f}
+.kits button:first-child i{background:#eee2dc!important}
+.placement{display:grid;gap:5px;grid-template-columns:repeat(3,minmax(0,1fr));margin:-4px 0 11px}
+.placement:has(button:last-child:nth-child(5)){grid-template-columns:repeat(5,minmax(0,1fr))}
+.placement:has(button:last-child:nth-child(8)),.placement.accents{grid-template-columns:repeat(4,minmax(0,1fr))}
+.placement.accents button{display:flex;gap:4px;align-items:center;justify-content:center}
+.placement.accents i{width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1px #fff6ed}
+.placement button{padding:6px 3px;border-radius:9px;color:#725755;background:#f5ede9;font-size:12px;letter-spacing:.3px}
+.placement button[aria-pressed=true]{background:#79384d;color:white}
+.placement button:hover:not([aria-pressed=true]){background:#f3deda}
+.pigment+.pigment{margin-top:0}
 .tone-result{display:flex;height:8px;border-radius:10px;overflow:hidden;margin:18px 3px 0}
 .tone-result i{flex:1}
 .tone-result i.mix-chip{flex:3;border-inline:2px solid #ffffffac}
@@ -250,31 +277,24 @@ input[type=range]{flex:1;min-width:0;height:4px;border-radius:5px;accent-color:v
 .posegrid [aria-pressed=true]{background:#f4e2e3;color:var(--rose);border-color:#c4858d}
 [data-do=resetBody]{margin-top:15px;width:100%}
 [data-do=pet]{background:#552e39!important;color:white!important}
-.jewels{display:grid;gap:12px}
 nav button{padding-inline:1px;white-space:nowrap}
 .page-bar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px;margin:8px 0 14px}
 .page-bar button{height:28px;min-width:28px;background:var(--bg,#f7efed);padding:0 8px;font-size:12px;border-radius:9px;color:var(--muted)}
 .page-bar button[aria-current]{background:var(--wine,#6f3846);color:#fff}
 .page-bar button:disabled{opacity:.45}
 .card-tag{position:absolute;left:5px;top:6px;font-size:10px;border-radius:12px;padding:2px 6px;background:#fffbf4dc;color:#744857;font-weight:500}
-.adornments h2{display:flex;align-items:center;justify-content:space-between;margin:12px 0 7px}
-.adornments h2 button,.adornments h2 small{font-weight:400;color:var(--muted);font-size:12px}
+.adorn-tabs{position:sticky;top:0;z-index:2;background:#fffaf7f5;padding:13px 0 9px}
+.adorn-tabs .sub{display:flex;gap:2px}
+.adorn-tabs button{padding:0;font-size:12px;white-space:nowrap}
+.adornments h2{display:flex;align-items:center;gap:7px;margin:14px 0 8px;min-height:24px}
+.adornments h2 button,.adornments h2 small{font-weight:400;color:var(--muted);font-size:12px;letter-spacing:0}
+.adornments h2>:last-child{margin-left:auto}
 .adornments h2 button{color:var(--rose);padding:3px 9px;background:#f5e8e6;border-radius:12px}
-.adornments>button{width:100%;gap:12px;padding:7px;text-align:left;background:#fffdf9;border:1px solid var(--line);border-radius:15px;margin-bottom:5px}
-.adornments>button[aria-pressed=true]{border-color:#ae6173;background:#fff7f7}
-.adornments img{width:74px;height:60px;border-radius:9px;object-fit:cover;background:#f4ebe8}
-.adornments span{display:grid;gap:5px;font-size:13px}
-.adornments small{font-size:11px;color:var(--muted)}
-.adornments em{display:flex;align-items:center;gap:3px;font-size:12px;font-style:normal;color:var(--rose);margin-left:auto;margin-right:8px}
-.adornments svg{width:15px;height:15px}
+.adornments .items{gap:8px}
+.adornments img{width:100%;height:clamp(58px,9.4vh,88px)}
+.adornments span{white-space:nowrap}
+.adornments .tick{top:4px;right:4px}
 #options[data-tab="9"] .items img{height:clamp(60px,8.2vh,95px)}
-.jewels>button{justify-content:flex-start;gap:12px;border:1px solid var(--line);border-radius:18px;background:#fffdf9;padding:15px}
-.jewels b{display:grid;place-items:center;width:40px;height:40px;background:#f8ebe0;color:#996132;border-radius:12px}
-.jewels span{margin-left:auto;color:var(--muted);font-size:12px}
-.jewels i{display:block;border-radius:30px;width:34px;padding:3px;background:#d9ccca}
-.jewels i:after{content:'';display:block;width:15px;height:15px;border-radius:50%;background:white}
-.jewels [aria-pressed=true] i{background:var(--rose)}
-.jewels [aria-pressed=true] i:after{margin-left:auto}
 .stock,.filters,.stock button,.pieces small,#trialbar,.bill label,.subtotal,.pay,.bill em{display:flex;align-items:center}
 .stock{gap:12px;margin:16px 0 10px}
 #options .stock h2{margin:0 auto 0 0}
@@ -368,6 +388,11 @@ button[data-do=daily][aria-pressed=true]{background:var(--ink)!important;color:w
 .entry b{font-size:14px;font-weight:500}
 .entry small{font-size:12px;color:var(--muted);display:block;margin-top:4px}
 .entry button{font-weight:600;background:#f7ecec;min-width:66px}
+.workwear{margin-bottom:9px}
+.workwear button{gap:7px}
+.workwear svg{width:16px;height:16px}
+#trialbar:has([data-do^="workwear:"]){gap:8px;flex-wrap:wrap}
+#trialbar [data-do^="workwear:"]{color:var(--rose)}
 .shop .entry{gap:7px}
 .shop .entry button{padding:9px 12px}
 .shop button[data-do^="preview:"]{background:none;gap:5px;min-width:0;color:#775b5d;padding:9px 7px}

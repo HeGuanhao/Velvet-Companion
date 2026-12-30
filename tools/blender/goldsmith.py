@@ -10,7 +10,7 @@ import numpy as np
 import bpy
 from meshkit import geometry,material,group,new_scene,from_blender,vecs,view_at,sm
 from paths import EDIT,record
-import carry
+import carry, optics, bags
 
 tau=pi*2
 finishes={
@@ -19,6 +19,8 @@ finishes={
  'pearl':('fff4e4',.23,.15),'crystal':('d2e2f3',.13,.55),
  'burnish':('754121',.34,.54),'ribbon':('2a2634',.59,.12),'rim':('524b60',.53,.15)}
 finishes.update(carry.finishes)
+finishes.update(optics.finishes)
+finishes.update(bags.finishes)
 materials={}
 
 class Piece:
@@ -214,7 +216,7 @@ def bow(dst):
 def bake(obj,raw,spec):
     m=obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
     point=from_blender(vecs(m.vertices))
-    assert len(point)<65536 and np.amax(np.abs(point))<251
+    assert len(point)<65536 and np.amax(np.abs(point))<251,(obj.name,len(point))
     idx=np.empty(len(m.loop_triangles)*3,np.int32)
     m.loop_triangles.foreach_get('vertices',idx)
     ix=np.empty(len(m.loop_triangles),np.int32)
@@ -242,6 +244,8 @@ if __name__=='__main__':
         necklaces(group('Bails + charms'))
         bow(group('Half-up'))
         carry.make(group('Accessories + café'),Piece)
+        optics.make(group('Optical frames'),Piece)
+        bags.make(group('Leather goods'),Piece)
         view_at((.085,0,-.016),.37)
         bpy.ops.wm.save_as_mainfile(filepath=str(EDIT/'Jewels.blend'),compress=True)
     raw=bytearray()
@@ -249,6 +253,8 @@ if __name__=='__main__':
     for obj in sorted(bpy.context.scene.objects,key=lambda o:o.name):
         if 'part' in obj:
             bake(obj,raw,spec)
-    assert len(spec)==18 and {'surf','ivory','classic','latte'}<=spec.keys(),spec.keys()
+    assert len(spec)==32 and {'surf','ivory','classic','latte','obsidian','vesper','browline',
+                              'glint','courier','baguette','folio','noir','feline','alloy','sliver',
+                              'crescent','onyxbag','lockbox'}<=spec.keys(),spec.keys()
     record('jewels',spec,raw)
     print(len(spec),'jewels and ribbon /',len(raw),'bytes')

@@ -59,6 +59,7 @@ export function filterItems(game,gender,tab,tag='',onlyOwned=false){
   const items=wardrobe[gender]?.[tab]||[]
   const tags=[...new Set(items.flatMap(q=>q.tags))]
   if(tags.includes('首尔'))tags.unshift(...tags.splice(tags.indexOf('首尔'),1))
+  if(tags.includes('新品'))tags.unshift(...tags.splice(tags.indexOf('新品'),1))
   const selected=tags.includes(tag)?tag:''
   const matches=items.filter(q=>(!selected||q.tags.includes(selected))&&(!onlyOwned||owns(game,q)))
   return {items,matches,tags,selected}
