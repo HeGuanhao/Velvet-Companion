@@ -4,7 +4,7 @@
 
 ## 准备环境
 
-0.4.7 在 Windows x64、Blender 5.3.1、Node.js 24.13 和 Chrome 上验证。Blender 使用自带 Python 和 NumPy。扫描工具用 Playwright 启动临时浏览器，只读取本机开发服务，和玩家存档分开。
+0.4.8 在 Windows x64、Blender 5.3.1、Node.js 24.13 和 Chrome 上验证。Blender 使用自带 Python 和 NumPy。扫描工具用 Playwright 启动临时浏览器，只读取本机开发服务，和玩家存档分开。
 
 ```powershell
 npm.cmd ci --legacy-peer-deps
@@ -19,13 +19,13 @@ npm.cmd run models -- --room
 
 | 相对本次构建目录 | 内容 |
 | --- | --- |
-| `.work/blender/edit/` | 17 个可编辑文件，加场景共 18 个 |
+| `.work/blender/edit/` | 20 个可编辑文件，使用 `--room` 加场景共 21 个 |
 | `.work/blender/scenes.json` | 逐个重开工程后记录的对象、形态键与动作统计 |
 | `.work/blender/base/`、`.work/blender/bake/` | 提取的版型和按资源拆分的临时数据 |
-| `public/studio/wardrobe.vlt` | 游戏读取的 136 项运行数据 |
+| `public/studio/wardrobe.vlt` | 游戏读取的 297 项运行数据 |
 | `public/atelier.png` | 按需生成的 2880 × 1800 试衣间背景 |
 
-本版使用 Blender 5.3.1 将 17 份未修改的模型工程一起回导。两次生成的 `wardrobe.vlt` 通过 136 项检查，文件的 SHA-256 一致。这次回导保留了原背景。
+本版保留了已有的试衣间背景，重算了房间入射光与显示变换。使用 Blender 5.3.1 将 20 个未修改的工程整体回导后，297 项中有 294 项逐字节相同，几何保持一致。两张脸部贴图和房间光照探针在重复烘焙时有细微采样差异。交付时以发布的模型包为准。
 
 ## 修改一款眉毛
 
@@ -37,7 +37,7 @@ npm.cmd run models -- --room
 npm.cmd run models -- --edits .\my-edits
 ```
 
-确认控制台出现 `136 verified records` 后，复制生成的 `public/studio/wardrobe.vlt` 到仓库同名位置，再启动试衣间。也可在干净的工作区让构建工具在验证后直接安装候选资源。
+确认控制台出现 `297 verified records` 后，复制生成的 `public/studio/wardrobe.vlt` 到仓库同名位置，再启动试衣间。也可在干净的工作区让构建工具在验证后直接安装候选资源。
 
 ```powershell
 npm.cmd run models -- --edits .\my-edits --install
@@ -53,6 +53,9 @@ npm.cmd run dev
 | 工程 | 建议的编辑方法 | 保留的约束 |
 | --- | --- | --- |
 | Figures | 选中对应角色的形态键，分别雕刻眼眶、鼻、颌、唇、躯干或四肢 | 导出各键与 Basis 的差值。保留基础网格、顶点顺序及键名。整体权重由游戏中的立体塑形、眼窝深度与肌肉线条控制 |
+| Anatomy | 修改男女细分网格的 Modelling 层，检查锁骨、手腕和膝踝 | 保留 Limit 投影层、顶点顺序、UV 与角色标记。原有骨架、表情和捏脸共用绑定 |
+| Knitwear | 调整 M07 开衫领尖、领带、门襟、贴袋及其他独立部件 | 跟随 Wardrobe 的衣身重新投影，保留部件标识、顶点顺序、材质和绑定信息 |
+| Satin | 对照平面纸样和缝合后的外裙，调整香槟束腰裙的垂坠 | 保留十片结构、点序、形态键、腰口与下摆环线 |
 | Brows | 修改眉毛控制点与半径 | 保留投射属性及点序，过大的位移会被拒绝 |
 | FacialHair | 梳理上下睫毛与胡须，按毛根附近的局部朝向微调 | 保留附着三角形、权重和分类。胡茬底色遮罩由 [groom_face.py](../tools/blender/groom_face.py) 生成 |
 | Relief | 编辑并重新打包两张 1280 × 1280 的 Non-Color 图片 | RGBA 分别存放微表面起伏、细纹噪声、唇纹与风化遮罩。保留独立 Alpha 通道 |
@@ -101,6 +104,17 @@ npm.cmd test
 0.4.1 重新生成了 17 个人物、衣物和动作工程，再用 `--edits` 整体回导。两次生成的 114 份记录和压缩模型包逐字节一致，试衣间沿用原来的 `Atelier.blend`。
 
 0.4.0 验收时，18 个未修改的工程整体回导，模型包逐字节一致。单独上移英气眉的一根毛尖后，只有该眉形的记录变化。房间是独立渲染，重复出图会有细微的采样差异。
+
+## 0.4.8 的烘焙和试穿
+
+- [室内探针](../tools/blender/room_light.py)从试衣间场景得到半浮点全景和 64³ 的 AgX 显示查找表。已有背景保留原有显示变换。人物在[试衣间渲染器](../src/studioLight.js)中计算环境反射、两组投影、半分辨率屏幕空间遮蔽与色调映射。缺少所需缓冲区或恢复图形上下文时采用保守配置，透明桌宠使用轻量光照。
+- [织物](../tools/blender/surface.py)、[衣身接触](../tools/blender/contact.py)和[面部材质](../tools/blender/skin_maps.py)在实际回导后烘焙。颜色在游戏中按原染色区指定。环境遮蔽只记录局部遮挡，旋转人物时直接照明和高光仍会变化。
+- [人体](../tools/blender/anatomy.py)在原网格上焊接、细分并增加局部起伏。两位搭档各有 214,050 个可编辑的细分顶点。游戏按屏幕上的头部宽度和可见部位切换精度，捏脸、动作和手势沿用原绑定。
+- [布料预解算](../tools/blender/drape_solve.py)为每件服装保存静置形变。运动时仍使用骨骼、接触和遮挡修正。M07 开衫的 [13 个独立部件](../tools/blender/knitwear.py)与香槟束腰裙的[十片外裙](../tools/blender/gores.py)提供两种制作示例。跟进整件独立打版时用[逐款待办](../TODO.md)记录验收。
+
+运行 `npm.cmd run preview:finish` 后，在本地浏览器打开 `preview/Velvet-Bake-Studio.html`。用数字 1 到 4 依次切换参考效果、窗光、烘焙和完整样衣，按住空格可临时切回参考效果。参考效果由新版程序模拟，严格比较请使用[两个版本的同机位画面](showcase.md)。在网页游戏地址后加 `?compareLight=1` 可比较同一套资源在不同灯光下的效果。
+
+用 `npm.cmd run test:finish` 检查真实 WebGL 输出、桌宠透明背景及上下文恢复。要复验旧包回退，可运行 `npm.cmd run test:finish -- --legacy "旧版 wardrobe.vlt 的路径"`。检查资源记录的名称、长度、纹理通道和网格范围用 [inspectFinish.mjs](../tools/blender/inspectFinish.mjs)，正常重建会在发布资源前自动执行。
 
 ## 0.4.7 的套装和配饰
 

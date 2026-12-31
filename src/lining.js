@@ -123,7 +123,9 @@ export function sealHem(a,cut){
   }
   if(ring.size<3)throw new Error('Missing skirt hem: '+cut.id)
   const angle=i=>Math.atan2(p.getX(i)-hip.x,p.getZ(i)-hip.z)
-  const sorted=[...ring].sort((a,b)=>angle(a)-angle(b))
+  // The stitched hem already has an ordered boundary. Polar sorting
+  // across a concave flute can reverse neighbouring segments.
+  const sorted=[...ring].sort(g.userData.draft?(a,b)=>a-b:(a,b)=>angle(a)-angle(b))
   const pos=[],bones=[],weights=[],index=[]
   const influence=new Map()
   let h=0

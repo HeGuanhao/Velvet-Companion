@@ -1,3 +1,4 @@
+import {portraitFinish} from './portraitFinish.js'
 import {powderMasks} from './powder.js'
 import {eyelidShader} from './eyelids.js'
 import {iris} from './iris.js'
@@ -253,6 +254,7 @@ function makeup(material, {male,config,eyeY,eyes,atelier}) {
         outgoingLight=outgoingLight/(1.+max(vec3(0.),outgoingLight-.69)*.44);
         #include <opaque_fragment>
       `)
+    portraitFinish(s,atelier?.get(male?'portrait_M':'portrait_F'))
   }
 }
 

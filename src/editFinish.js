@@ -70,6 +70,8 @@ const knit=`
   float body=1.-smoothstep(.14,.9,arm);
   float rib=mix(threadLine(around*6.6845,.128),threadLine(atan(x,z-.014)*21.645,.128),body);
   float grain=.16*(spun.r-.5)+.15*(woven.a-.5);
+  rib*=mix(1.,.036,step(.5,finishLevel));
+  grain*=mix(1.,.075,step(.5,finishLevel));
   float wrist=1.-smoothstep(.056,.06,rimGap.y);
   float seam=ridgeAt(rimGap.y-.058,.0023);
   c=mix(c,dye_trim,wrist)*(.944-.203*rib+grain+.036*wrist);
@@ -85,6 +87,16 @@ const campus=knit+`
   c=mix(c,dye_trim*(.935+grain-.314*rib),band);
   c=mix(c,dye_shirt*(.924+.046*threadLine(x*113.,.096)),max(gap*(1.-smoothstep(.27,.29,d)),smoothstep(.546,.55,d)*body));
   welt+=.47*ridgeAt(d-.460,.0022)*body;
+  if(finishLevel>1.5){
+    // The bib and tie now run below continuous turned bands.
+    float lining=front*(1.-smoothstep(.069-.25*d,.086-.25*d,ax))*(1.-smoothstep(.232,.27,d));
+    lining=max(lining,front*(1.-smoothstep(.067,.081,ax))*(1.-smoothstep(.028,.058,d)));
+    float lower=smoothstep(.545,.548,d)*body;
+    float returnRib=max(wrist,band);
+    c=mix(fabricTint,dye_trim,returnRib)*(.976+grain);
+    gap=clamp(max(lining,lower),0.,1.);
+    c=mix(c,dye_shirt*(.93+grain*.34),gap);
+  }
   protectedArea=gap;
 `
 const marine=`
@@ -113,9 +125,33 @@ const petal=knit+`
   c=mix(c,dye_stitch,.45*lace+.26*bud);
   c*=1.-.19*eye;
   float inside=(1.-smoothstep(.009,.015,ax))*front;
+  if(finishLevel>.5){
+    // Small open diamonds in a quieter stockinette. Each pointelle row
+    // keeps the player's accent colour, with no lace on cuffs or placket.
+    vec2 vq=vec2(atan(x,z-.01)*3.819719,y*19.);
+    vec2 aq=vec2(around*1.432394,frameCloth.x*19.);
+    vec2 st=atLimb>.5?aq:vq;
+    float w=max(fwidth(st.x),fwidth(st.y));
+    float mode=(1.-smoothstep(.061,.144,w))*(1.-wrist)*(1.-inside);
+    vec2 pos=abs(fract(st+.5)-.5);
+    float l=pos.x+pos.y-.5;
+    float line=1.-smoothstep(.006,.069+.26*w,abs(l));
+    vec2 pt=abs(fract(2.*st+.5)-.5);
+    float tiny=length(pt*vec2(.93,1.));
+    float loop=1.-smoothstep(.039,.106+w,tiny);
+    float curl=1.-smoothstep(.012,.074+.51*w,abs(tiny-.133));
+    float trimLine=ridgeAt(rimGap.y-.057,.0027);
+    c=mix(fabricTint,dye_trim,wrist)*(.977+grain);
+    c=mix(c,dye_stitch,mode*(.355*line+.22*curl));
+    c*=1.-.238*loop*mode;
+    piping=.43*trimLine+mode*(.157*line+.044*curl);
+    welt=.53*trimLine+.212*loop*mode;
+    protectedArea=inside;
+  }else{
+    piping+=.71*lace+.39*bud;
+    welt+=eye*.99;
+  }
   c=mix(c,dye_lining,inside);
-  piping+=.71*lace+.39*bud;
-  welt+=eye*.99;
 `
 const wool=`
   float waist=smoothstep(.96,.969,y);

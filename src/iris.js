@@ -1,3 +1,4 @@
+import {finishLevel} from './surfaces.js'
 import * as T from 'three'
 import {eyeTone} from './catalog.js'
 
@@ -48,8 +49,9 @@ export function iris(mat,actor,colour){
   mat.userData.iris??=new T.Color()
   mat.userData.gaze??=new T.Vector2()
   mat.userData.iris.set(eyeTone(colour))
-  mat.customProgramCacheKey=()=> 'velvet-gaze-5-'+male
+  mat.customProgramCacheKey=()=> 'velvet-gaze-6-'+male
   mat.onBeforeCompile=s=>{
+    s.uniforms.finishLevel=finishLevel
     s.uniforms.irisTint={value:mat.userData.iris}
     s.uniforms.irisGaze={value:mat.userData.gaze}
     s.uniforms.closedLids={value:lids}
@@ -57,7 +59,7 @@ export function iris(mat,actor,colour){
     s.uniforms.aperture={value:mat.userData.aperture}
     s.uniforms.margins={value:mat.userData.margins}
     s.vertexShader='varying vec3 opticPoint;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nopticPoint=position;')
-    s.fragmentShader='uniform vec3 irisTint; uniform vec2 irisGaze,closedLids; uniform vec2 corners;uniform vec2 margins[17];uniform vec4 aperture; varying vec3 opticPoint;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+    s.fragmentShader='uniform float finishLevel; uniform vec3 irisTint; uniform vec2 irisGaze,closedLids; uniform vec2 corners;uniform vec2 margins[17];uniform vec4 aperture; varying vec3 opticPoint;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       if(vMapUv.x>.851&&vMapUv.y>.848)discard;
       float lateral=abs(opticPoint.x)*1000.;
       float high=(opticPoint.y-aperture.w)*1000.;
@@ -119,6 +121,14 @@ export function iris(mat,actor,colour){
       float opening=${male?'.365':'.392'}+.005*fine*(sin(22.*phase)+cos(31.*theta));
       ir=mix(vec3(.0017,.0013,.0026),ir,smoothstep(opening-aa,opening+.032+aa,r));
       float rim=1.-smoothstep(.907-aa,1.005+aa,r);
+      // More light reaches the lower stroma after refraction. Keep
+      // the limbus narrow, and let it fade in a full-body camera.
+      float studioEyes=step(1.5,finishLevel);
+      float vaultLight=smoothstep(-.25,.8,q.y+.19*q.x)*smoothstep(.32,.73,r);
+      float limbus=smoothstep(.835,.961,r)*(1.-smoothstep(.95,1.053,r));
+      ir*=1.+studioEyes*(.065+.216*vaultLight-.19*limbus*fine);
+      ir+=studioEyes*vec3(.017,.013,.012)*vaultLight*(1.-limbus);
+      white=mix(white,white*vec3(.956,.973,.985),studioEyes);
       vec3 eye=mix(white,ir,rim)*(1.-darkLid);
       // Retain a soft iris centre and a darker top margin when the
       // pupil and catchlight would otherwise merge into a single pixel.
@@ -152,6 +162,13 @@ export function iris(mat,actor,colour){
           +vec3(.043,.033,.021)*bounce+vec3(.021,.032,.039)*flare
           +vec3(.204,.238,.268)*accent*visiblePane+vec3(.011,.016,.02)*skylight
           +vec3(.036,.049,.061)*vault+vec3(.036,.046,.06)*halo);
+      // One narrow crossbar and a warm bounce, both attached to
+      // the same corneal coordinates as the original window.
+      float frameGap=1.-smoothstep(.003,.014+aa*.24,abs(glass.x+.016));
+      float softRim=exp(-pow(abs(r-.79)/.093,2.))*smoothstep(.17,.57,q.y+.15*q.x);
+      float veil=visiblePane*(1.-closure)*rim*studioEyes;
+      outgoingLight+=veil*(vec3(1.11,1.17,1.19)*pane*(.78-.68*frameGap*fine)
+        +vec3(.24,.196,.168)*pin+vec3(.025,.025,.029)*softRim+.055*vec3(.89,.95,1.)*halo);
       outgoingLight+=vec3(.207,.18,.166)*water*(.372+.628*abs(horizontal))+vec3(.216,.144,.126)*innerWet;
       #include <opaque_fragment>
     `)

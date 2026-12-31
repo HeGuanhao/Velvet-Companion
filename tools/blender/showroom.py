@@ -84,6 +84,20 @@ def engine(scene,width,samples):
                     break
             except (TypeError,ValueError):pass
 
+def room_set(decorate=True):
+    scene=new_scene('Velvet · Afternoon')
+    scene.unit_settings.length_unit='METERS'
+    m=finish()
+    parquet(m)
+    architecture(m)
+    curtains(m)
+    skyline()
+    if decorate:
+        from decor import furniture
+        furniture(m)
+    lighting(scene)
+    return scene
+
 def main():
     args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
     name=args[0] if args else 'atelier'
@@ -93,17 +107,7 @@ def main():
     if 'export' in args:
         scene=bpy.context.scene
     else:
-        scene=new_scene('Velvet · Afternoon')
-        scene.unit_settings.length_unit='METERS'
-        m=finish()
-        parquet(m)
-        architecture(m)
-        curtains(m)
-        skyline()
-        if 'shell' not in args:
-            from decor import furniture
-            furniture(m)
-        camera=lighting(scene)
+        scene=room_set('shell' not in args)
         for area in bpy.context.screen.areas:
             if area.type=='VIEW_3D':
                 view=area.spaces.active

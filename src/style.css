@@ -476,3 +476,41 @@ button[data-do=collect]{width:100%;border-radius:13px;background:#f4e2e3;margin:
   #tools button{width:30px;height:30px}
   .pair footer{bottom:8px}.pair footer button{height:40px;min-width:176px}
 }
+
+/* Lighting comparison preview */
+#lightCompare{
+  position:absolute;z-index:4;top:86px;left:clamp(16px,3vw,54px);
+  display:flex;padding:4px;gap:2px;border-radius:24px;
+  box-shadow:var(--shadow);background:#fffaf3e8;
+  backdrop-filter:blur(15px);border:1px solid #fffefadc
+}
+#lightCompare button{font-size:13px;border-radius:20px;height:31px;padding:0 13px;line-height:1}
+#lightCompare button[aria-pressed=true]{background:var(--ink);color:white;box-shadow:0 2px 5px #44243217}
+body.pet #lightCompare{display:none}
+@media(max-width:1120px){
+  #lightCompare{left:14px;top:76px}
+  #lightCompare button{padding:0 9px;font-size:12px;height:28px}
+}
+@media(max-width:960px),(max-height:640px){
+  #lightCompare{left:13px;top:71px;border-radius:18px;padding:3px;flex-flow:column nowrap}
+  #lightCompare button{font-size:11px;height:24px;padding:0 8px}
+}
+@media(max-width:815px),(max-height:640px){
+  #lightCompare{left:9px;top:59px}
+}
+@media(max-width:815px) and (min-height:641px){
+  body.pair #lightCompare{flex-direction:row;top:65px}
+}
+
+#lightCompare select{display:none}
+@media(max-width:815px),(max-height:670px){
+  body:not(.pair) #lightCompare{left:10px;right:auto;top:60px;bottom:auto}
+  body:not(.pair) #lightCompare button{display:none}
+  body:not(.pair) #lightCompare select{
+    display:block;appearance:auto;width:80px;background:transparent;color:var(--ink);border:0;
+    font:500 11px/1.4 "Microsoft YaHei UI",sans-serif;height:24px;cursor:pointer;border-radius:15px
+  }
+}
+@media(max-height:470px){
+  body:not(.pair) #lightCompare{top:50px}
+}

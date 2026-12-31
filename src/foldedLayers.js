@@ -1,3 +1,4 @@
+import {finishLevel,hasSurface} from './surfaces.js'
 import {Vector3,MathUtils} from 'three'
 const {lerp,smoothstep}=MathUtils,pi=Math.PI,tau=2*pi
 const turn=(a,b,p)=>(b.x-a.x)*(p.z-a.z)-(p.x-a.x)*(b.z-a.z)
@@ -66,7 +67,8 @@ export function shoulderFold(a,g,cut,vertex,ix){
   const slanted=cut.neckShape==='cocoa',slope=slanted?.078:0
   const section=makeSlices(g,slope)
   const neck=a.rest.Neck.point.y
-  const grid=[],n=112,rows=14
+  const fitted=finishLevel.value>1&&hasSurface('welt')
+  const grid=[],n=fitted?224:112,rows=fitted?29:14
   for(let j=-2;j<=rows+2;j++){
     const t=Math.max(0,Math.min(1,j/rows))
     const rim=j<0?-j:j>rows?j-rows:0
@@ -82,7 +84,9 @@ export function shoulderFold(a,g,cut,vertex,ix){
       const q=line((.226+.050*t)*s,.114*c)
       if(!q)return
       const side=smoothstep(Math.abs(s),.50,.943)
-      const outward=.005+.0041*Math.sin(pi*t)+.0015*Math.sin(t*pi*4+s*2)-rim*.0063
+      const rise=.5+.5*Math.cos(2*pi*t+1.3*s)
+      const roll=fitted?.0041*rise+.0045*(1-side)*t+.0035*Math.sin(pi*t):0
+      const outward=.005+.0041*Math.sin(pi*t)+.0015*Math.sin(t*pi*4+s*2)-rim*.0063+roll
       const edge=side*(1-t)
       const x=q.x+s*outward-s*side*(.46*(y-station)+.011*edge+.018*t*t)
       const z=q.z+c*(outward-.009*(1-t)**4)
@@ -92,6 +96,18 @@ export function shoulderFold(a,g,cut,vertex,ix){
       row.push({p,source:q.source,light,u,v:t})
     }
     grid.push(row)
+  }
+  if(fitted){
+    // A turn is a continuous piece of knit, not a row of chord ends.
+    // Fair each ring while keeping both edges attached to the skinning.
+    for(let pass=0;pass<6;pass++)for(const row of grid){
+      const v=row.map(q=>q.p.clone())
+      for(let i=0;i<=n;i++){
+        const p=row[i].p
+        const q=v[(i+n-1)%n].clone().lerp(v[(i+1)%n],.5)
+        p.lerp(q,.65)
+      }
+    }
   }
   stitch(grid,48,vertex,ix)
 }

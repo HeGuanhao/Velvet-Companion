@@ -19,6 +19,7 @@ import {facialHair,updateWhiskers} from './facialHair.js'
 import {refineFace} from './portrait.js'
 import {style} from './materials.js'
 import {installLoom} from './textiles.js'
+import {releaseSkin} from './anatomy.js'
 import {releaseCloth} from './clothLOD.js'
 import { presets } from './looks.js'
 import {eyes,shoes} from './catalog.js'
@@ -84,6 +85,7 @@ export class Actor {
     this.fitting=null
     clearAccessories(this)
     removeTails(this)
+    releaseSkin(this)
     releaseCloth(this)
     unpinShirt(this)
     restoreLining(this)

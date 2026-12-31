@@ -79,6 +79,10 @@ export const archGLSL=String.raw`
   baseInk*=mix(.57,1.,smoothstep(.016,.28,archCoverage));
   float archPaint=min(.957,archCoverage*.69+baseInk*(1.-.56*nearLevel))
        *archRegion*(.623+.37*taper)*smoothstep(15.,32.,x);
+  // Leave gaps between the raised strands in a portrait. At distance
+  // use the original mip-filtered base to avoid flickering.
+  float strandRead=step(1.5,finishLevel)*nearLevel;
+  archPaint*=1.-strandRead*(.27+.18*(1.-taper))*(1.-.57*extra);
   vec3 fibreColour=archInk.rgb*(.71+.39*natural+grain*.21);
   col=mix(col,fibreColour,archPaint*min(1.,archInk.a)*(1.-.246*nearLevel));
 `

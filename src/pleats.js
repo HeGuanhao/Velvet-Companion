@@ -1,4 +1,5 @@
 import {SkinnedMesh,BufferGeometry,Uint16BufferAttribute,Float32BufferAttribute,DoubleSide,MathUtils} from 'three'
+import {biasCut,dressBias} from './biasCut.js'
 import {fabric} from './textiles.js'
 import {currentColors} from './dyes.js'
 import {garments} from './garments.js'
@@ -69,8 +70,10 @@ export function fitPleats(a,mesh,cut){
     edges.push(p.getY(x)<p.getY(z)?[x,z]:[z,x])
   }
   const pos=[],uv=[],shade=[],weights=[],indices=[],ids=[],frames=[]
-  const rows=24,n=pleatSides
-  const profile=cut.pleat,hem=skirtHem(profile),top=profile===true?.906:.925
+  const profile=cut.pleat,draft=biasCut(a,profile)
+  const rows=draft?.rows??24,n=draft?.sides??pleatSides
+  const hem=draft?.hem??skirtHem(profile),top=draft?.top??(profile===true?.906:.925)
+  const seam=[],grain=[]
   const outer=garments[a.config.clothes[0]].trench
   const cuff=a.rest.Neck.point.y-.364-.307
   const spread=profile==='gore'?.132:profile==='box'?.056:.051
@@ -87,16 +90,31 @@ export function fitPleats(a,mesh,cut){
     const free=!outer?1:outer==='long'?0:smoothstep(cuff-y,-.016,.207)
     const strength=(smoothstep(t,0,.31)*.60+t*.40)*lerp(.22,1,free)
     for(let i=0;i<n;i++){
-      const angle=foldAngle(i,profile)
+      const node=draft?.nodes[Math.min(j,rows)*n+i]
+      let angle=node?.angle??foldAngle(i,profile)
+      if(angle<ring[0].angle)angle+=tau
+      if(angle>ring.at(-1).angle)angle-=tau
+      if(k>1&&angle<ring[k-1].angle)k=1
       while(k<ring.length-1&&ring[k].angle<angle)k++
       const l=ring[k-1],r=ring[k]
       const blend=(angle-l.angle)/Math.max(r.angle-l.angle,.000001)
       const fold=foldHeight(i,profile)
-      const depth=.002+spread*flare*t*free+amplitude*fold*strength-(j>rows?(j-rows)*.0023:0)
-      const xx=lerp(l.x,r.x,blend)+Math.sin(angle)*depth
-      const zz=lerp(l.z,r.z,blend)+Math.cos(angle)*depth
-      const yy=y+t*.002*(1-fold)+(j===rows+2?.015:0)
-      const s=j>rows?.39:.86-(profile==='gore'?.28:.48)*(1-fold)**2*strength
+      const x=lerp(l.x,r.x,blend),z=lerp(l.z,r.z,blend)
+      const offset=node?dressBias(node,Math.hypot(x,z-.024),t,free)
+        :.002+spread*flare*t*free+amplitude*fold*strength
+      const depth=offset-(j>rows?(j-rows)*.0023:0)
+      const xx=x+Math.sin(angle)*depth
+      const zz=z+Math.cos(angle)*depth
+      const yy=y+(node?node.delta:t*.002*(1-fold))+(j===rows+2?.015:0)
+      const s=j>rows?.39:node?.86:.86-(profile==='gore'?.28:.48)*(1-fold)**2*strength
+      if(node){
+        grain.push(node.distance)
+        seam.push(node.ao)
+      }else if(g.attributes.seamDepth){
+        const d=g.attributes.seamDepth
+        seam.push(lerp(lerp(d.getX(l.a),d.getX(l.b),l.t),lerp(d.getX(r.a),d.getX(r.b),r.t),blend)
+          *(1-smoothstep(offset,.004,.032)))
+      }
       shade.push(s,s,s)
       pos.push(xx,yy,zz)
       frames.push(y-.45,xx,zz-.024,1)
@@ -120,9 +138,31 @@ export function fitPleats(a,mesh,cut){
       }
     }
   }
+  if(draft){
+    // Stitch the inside of a blind hem to the *previous shaped course*.
+    // A vertical return protrudes through a flare as soon as a fold runs
+    // on the bias. Reuse the identical skin influences on the turned edge.
+    for(let i=0;i<n;i++){
+      const a=(rows-1)*n+i,b=(rows+2)*n+i
+      const x=pos[3*a],z=pos[3*a+2]-.024
+      const pull=1-.0047/Math.max(.1,Math.hypot(x,z))
+      pos[3*b]=x*pull
+      pos[3*b+1]=pos[3*a+1]
+      pos[3*b+2]=.024+z*pull
+      for(let h=0;h<4;h++){
+        weights[4*b+h]=weights[4*a+h]
+        ids[4*b+h]=ids[4*a+h]
+      }
+    }
+  }
   const geo=new BufferGeometry()
   for(const [attr,arr,size] of [['position',pos,3],['uv',uv,2],['color',shade,3],['clothFrame',frames,4],['skinWeight',weights,4]])
     geo.setAttribute(attr,new Float32BufferAttribute(arr,size))
+  if(seam.length)geo.setAttribute('seamDepth',new Float32BufferAttribute(seam,1))
+  if(grain.length){
+    geo.setAttribute('satinSeam',new Float32BufferAttribute(grain,1))
+    geo.userData.draft='gores_satin'
+  }
   geo.setAttribute('clothOrigin',geo.attributes.position)
   geo.setAttribute('skinIndex',new Uint16BufferAttribute(ids,4))
   geo.setIndex(indices)

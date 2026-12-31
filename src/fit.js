@@ -4,6 +4,7 @@ import {currentColors} from './dyes.js'
 import {poseFor} from './poses.js'
 import {tailor,foldCloth} from './drape.js'
 import {garments,lowerCut,bareCalf,legOpening} from './garments.js'
+import {biasCut} from './biasCut.js'
 import {fitPleats,pleatSides,foldAngle,foldHeight,skirtHem} from './pleats.js'
 import {releasePatterns} from './subdivide.js'
 import {sealHem,seatFacing} from './lining.js'
@@ -707,13 +708,14 @@ function tailorSkirt(a,warp){
     [.046,.909,.401,.160,.077,.049],
   ]
   const pleated=lowerCut(a.config).pleat
-  const n=pleated?pleatSides:96,m=46,pts=[],col=[],tri=[],uv=[],frame=[],originCloth=[]
+  const draft=biasCut(a,pleated),seam=[],contact=[]
+  const n=draft?.sides??(pleated?pleatSides:96),m=46,pts=[],col=[],tri=[],uv=[],frame=[],originCloth=[]
   const origin=a.rest.Hips.point
   const belt=a.ring.map(r=>r.body)
   const rim=Math.max(...belt.map(p=>p.y))
   const rounded=x=>Math.sign(x)*Math.pow(Math.abs(x),.61)
   for(let i=0;i<n;i++){
-    const angle=pleated?foldAngle(i,pleated):i*2*Math.PI/n
+    const angle=pleated&&!draft?foldAngle(i,pleated):i*2*Math.PI/n
     // Follow the same waist samples as the standing skirt. A raised
     // thigh does not widen the belt or expose the inside of the garment.
     let sum=0,measure=0
@@ -755,7 +757,13 @@ function tailorSkirt(a,warp){
       // the folded silhouette at the side and across the free hem.
       const palm=smoothstep(p.y,.985,1.045)*smoothstep(p.z,.132,.24)
         *smoothstep(p.x,-.065,.015)*(1-smoothstep(p.x,.131,.195))
-      const r=.0034*fold*band+strength*(.007+.018*lerp(foldHeight(i,pleated),.47,.90*palm))
+      const node=draft?.sample(i,t)
+      if(node){
+        contact.push(node.ao*strength)
+        seam.push(node.distance)
+      }
+      const pleat=node?.fold??foldHeight(i,pleated)
+      const r=.0034*fold*band+strength*(.007+.018*lerp(pleat,.47,.90*palm))
       p.x+=r*Math.sin(angle)
       p.y+=r*Math.cos(angle)*smoothstep(p.y,.821,.912)
       p.z+=r*Math.cos(angle)*(1-smoothstep(t,.36,.72))
@@ -764,7 +772,7 @@ function tailorSkirt(a,warp){
       frame.push((1-t)*.41,Math.abs(p.x)-.112,p.z-.126,1)
       pts.push(p.x,p.y,p.z)
       if(pleated)originCloth.push(p.x,lerp(1.005,skirtHem(pleated),t),p.z)
-      const shade=j>m?.44:j===m?.49:j===m-1||j===3?.64:.86+.078*fold*band-.34*strength*(1-foldHeight(i,pleated))
+      const shade=j>m?.44:j===m?.49:j===m-1||j===3?.64:.86+.078*fold*band-(draft?.14:.34)*strength*(1-pleat)
       col.push(shade,shade,shade)
       if(j>0)tri.push(k-1,l-1,k,k,l-1,l)
     }
@@ -782,6 +790,7 @@ function tailorSkirt(a,warp){
       frame.push(.41,Math.abs(x)-.112,z-.126,1)
       if(pleated)originCloth.push(x,1.005-drop,z)
       uv.push(i/n,drop)
+      if(draft){seam.push(120);contact.push(0)}
       col.push(tone,tone,tone)
     }
     const a=turn+3*i,b=turn+3*((i+1)%n)
@@ -792,6 +801,11 @@ function tailorSkirt(a,warp){
   g.setAttribute('position',new Float32BufferAttribute(pts,3))
   g.setAttribute('color',new Float32BufferAttribute(col,3))
   g.setAttribute('uv',new Float32BufferAttribute(uv,2))
+  if(draft){
+    g.setAttribute('seamDepth',new Float32BufferAttribute(contact,1))
+    g.setAttribute('satinSeam',new Float32BufferAttribute(seam,1))
+    g.userData.draft='gores_satin'
+  }
   g.setAttribute('clothOrigin',pleated?new Float32BufferAttribute(originCloth,3):g.attributes.position)
   g.setAttribute('clothFrame',new Float32BufferAttribute(frame,4))
   g.setIndex(tri)

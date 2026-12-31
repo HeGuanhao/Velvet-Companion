@@ -32,7 +32,9 @@ export const microSurface=male=>String.raw`
   float wear=clamp(sampleField.a-.255,-.24,.745)*area;
   float skinFilter=1.-smoothstep(.61,3.06,length(fwidth(px)));
   float grain=pigment(px*2.5)*skinFilter+.28*pigment(px*.63);
-  float pores=sampleField.g-.5;
+  // The tangent bake carries the relief. Retain colour variation but
+  // avoid resolving the same pore again as a dark freckle in albedo.
+  float pores=(sampleField.g-.5)*(1.-step(.5,finishLevel)*(.38-.12*worn));
   float pore=(1.12*pores*area+.083*grain)*skinFilter;
   float micro=skinPower*(1.05-.32*satinSkin+.43*worn);
   float detail=skinFilter;

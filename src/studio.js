@@ -1,3 +1,5 @@
+import {releaseSkin} from './anatomy.js'
+import {studioLight} from './studioLight.js'
 import {frameTrack,footFrame} from './cameraTrack.js'
 import {workTurn} from './workMotion.js'
 import * as T from 'three'
@@ -42,29 +44,64 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
    scene.add(l)
    return l
  }
- scene.add(new T.HemisphereLight(0xfff6f7,0xffdbd1,.435))
+ const sky=new T.HemisphereLight(0xfff6f7,0xffdbd1,.435)
+ scene.add(sky)
  const key=sun(0xfff5ee,2.18,-4.7,4.6,4.9)
  key.target.position.y=1.15
  scene.add(key.target)
  key.castShadow=true
  key.shadow.mapSize.setScalar(smallCheck?512:recovering||native?1024:1536)
- canvas.addEventListener('webglcontextrestored',()=>{
-   antialiasHair=multisampled()
-   recovering=true
-   key.shadow.map?.dispose()
-   key.shadow.map=null
-   key.shadow.mapSize.setScalar(smallCheck?512:1024)
-   bakeLighting()
- })
  Object.assign(key.shadow.camera,{left:-1.25,right:1.25,top:1.2,bottom:-1.2,near:.2,far:12})
  key.shadow.intensity=.55
  key.shadow.normalBias=.002
  key.shadow.bias=-.00015
  key.shadow.radius=3.5
- sun(0xe0e8ff,.53,3,1,4)
- sun(0xffeddf,2.43,2,4,-4)
- sun(0xffe4dc,1.27,-3,2,-3)
- const actors=await loadActors(looks)
+ const fill=sun(0xe0e8ff,.53,3,1,4)
+ const back=sun(0xffeddf,2.43,2,4,-4)
+ const edge=sun(0xffe4dc,1.27,-3,2,-3)
+ // Drop old renderer listeners while the lost context owns the buffers.
+ // Disposing render targets after restoration would delete stale WebGL
+ // handles in the *new* context. CPU attributes stay available for upload.
+ let actors,light
+ canvas.addEventListener('webglcontextlost',()=>{
+   recovering=true
+   light?.reset()
+   lighting?.dispose()
+   lighting=null
+   scene.environment=null
+   for(const lamp of [key,back]){
+     lamp.shadow.map?.dispose()
+     lamp.shadow.map=null
+   }
+   const allocated=new Set()
+   function collect(node){
+     if(node.isInstancedMesh)allocated.add(node)
+     if(node.geometry)allocated.add(node.geometry)
+     if(node.skeleton?.boneTexture)allocated.add(node.skeleton.boneTexture)
+     if(node.customDepthMaterial)allocated.add(node.customDepthMaterial)
+     if(node.material)for(const m of [].concat(node.material)){
+       allocated.add(m)
+       for(const value of Object.values(m))if(value?.isTexture)allocated.add(value)
+     }
+   }
+   scene.traverse(collect)
+   for(const a of actors||[]){
+     releaseSkin(a)
+     // The inactive face levels and fitted chains are intentionally
+     // detached. A later outfit or pose change will reuse or free them.
+     if(a.detailMesh)allocated.add(a.detailMesh.geometry)
+     a.detailMesh?.fine?.forEach(q=>allocated.add(q.geometry))
+     a.jewelry?.fitted?.forEach(group=>group.traverse(collect))
+   }
+   for(const gpu of allocated)gpu.dispose()
+ })
+ canvas.addEventListener('webglcontextrestored',()=>{
+   antialiasHair=multisampled()
+   key.shadow.mapSize.setScalar(smallCheck?512:1024)
+   bakeLighting()
+ })
+ actors=await loadActors(looks)
+ light=studioLight(renderer,scene,camera,[key,fill,back,edge],sky,()=>lighting.texture,recovering||smallCheck,actors)
  let pet=false
  const brush=document.createElement('canvas')
  brush.width=brush.height=128
@@ -88,6 +125,8 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
  // contact patch behind the heel when the avatar sits down or turns away.
  function ground(a,seated,feet,floor=0){
    const s=a.male?1:.864, diffuse=a.shadow[0]
+   diffuse.userData.seated=seated
+   diffuse.userData.floor=floor
    diffuse.position.set(a.root.position.x,floor-.021,a.root.position.z)
    diffuse.scale.set(seated?.89:.94,1,seated?.86:.71)
    diffuse.material.opacity=feet?.24:seated?.8:.48
@@ -128,7 +167,7 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
    if(Math.floor(w*ratio)!==canvas.width || Math.floor(h*ratio)!==canvas.height)
      renderer.setDrawingBufferSize(w,h,ratio)
    camera.aspect=ar
-   const pair=active<0, M=active===1,feet=!pair&&view==='feet'
+   const pair=active<0, M=!!actors[active]?.male,feet=!pair&&view==='feet'
    const movable=track&&!pet&&view!=='full'&&view!=='crown'
    const moved=movable&&track.at!==null
    const shoeOnly=feet&&!moved
@@ -162,7 +201,7 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
      a.root.position.set(pair?(i?1:-1)*offset:0,portrait?1.55-a.eyeY:half?1.585-a.eyeY:0,0)
      const pose=poseFor(a.config),g=gestureAt(a,time)
      const spin=g?.id==='spin'?2*Math.PI*g.cue.turn:0
-     a.root.rotation.y=(i?-.19:.205)+rotate+pose.turn+spin+workTurn(a,time)
+     a.root.rotation.y=(a.male?-.19:.205)+rotate+pose.turn+spin+workTurn(a,time)
      if(pose.seated&&lowerCut(a.config).paired)a.root.rotation.y-=.515
      if(pose.seated&&pair&&!portrait&&!half)a.root.rotation.y+=i?.58:-.31
      if(pose.seated&&!portrait&&!half){
@@ -234,8 +273,8 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
      if(!pet&&!recovering)clothLOD(a,!shoeOnly&&pitch>755,(moved||!portrait)&&pitch>670)
      else clothLOD(a,false,false)
    }
-   renderer.render(scene,camera)
+   light.render(pet)
    return pair ? Math.min(.25,offset/(frame*ar)) : 0
  }
- return {actors,draw,renderer,scene,camera,setPet(value){pet=value}}
+ return {actors,draw,renderer,scene,camera,light,setPet(value){pet=value}}
 }

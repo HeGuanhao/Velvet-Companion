@@ -24,7 +24,16 @@ if (!(Test-Path -LiteralPath $tools)) {
   if ($LASTEXITCODE) {throw 'Could not fetch NSIS tools'}
 }
 if ((Get-FileHash -LiteralPath $tools -Algorithm SHA256).Hash -ne $digest) {throw 'NSIS digest mismatch'}
-tar.exe -xf $tools -C .work
+# Extract the command-line compiler, headers, resources, stubs and the two
+# Unicode plugins actually used by Velvet.nsi. No COM registration plugin
+# or ANSI plugin is needed by this per-user installer.
+$members=@(
+  'nsis-3.13/COPYING','nsis-3.13/makensis.exe','nsis-3.13/nsisconf.nsh',
+  'nsis-3.13/Bin/makensis.exe','nsis-3.13/Bin/zlib1.dll',
+  'nsis-3.13/Contrib','nsis-3.13/Include','nsis-3.13/Stubs',
+  'nsis-3.13/Plugins/x86-unicode/nsDialogs.dll','nsis-3.13/Plugins/x86-unicode/System.dll'
+)
+tar.exe -xf $tools -C .work @members
 if ($LASTEXITCODE) {throw 'Cannot extract NSIS tools'}
 node tools/setup-art.js
 if ($LASTEXITCODE) {throw 'Cannot render header'}

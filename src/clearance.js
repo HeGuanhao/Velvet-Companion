@@ -210,7 +210,13 @@ function measure(a,pose){
   // Only the lower shell near the seat can actually cross a coat hem.
   // Exclude the lifted knee in front and the free hanging arms at the side.
   const overlap=upper.cropBelow&&neck-upper.cropBelow<hip+.089
-  const belt=(upper.layer==='outer'||overlap)?new Shell(origin,axis,-.24,.31):null
+  // An outer coat must clear the belt outwards. A tucked blouse has the
+  // opposite constraint when the seat rotates under its hidden hem. Take
+  // a vertical section of the *posed* skirt, independent of its pattern.
+  const tucked=pose.seated&&lower.closed&&upper.layer==='tucked'&&a.seatSkirt
+  const rim=tucked?tucked.geometry.attributes.position.getY(0):0
+  const belt=tucked?new Shell(origin,origin.clone().add(vec(0,1,0)),-.19,.18,152)
+    :(upper.layer==='outer'||overlap)?new Shell(origin,axis,-.24,.31):null
   if(belt){
     const inner=pose.seated&&lower.closed?a.seatSkirt:bottom.mesh
     belt.add(inner,p=>Math.abs(p.x)<.26&&p.y>hip-.185&&p.y<hip+.152&&p.z<.234)
@@ -222,12 +228,22 @@ function measure(a,pose){
     const x=Math.abs(q.x),h=q.y-hip
     if(h<-.218||q.y>neck+.057||x>.235)return false
     if(top.g.attributes.clothFrame.getW(i)>.32)return false
-    if(upper.layer==='tucked'&&h<.057)return false
+    if(upper.layer==='tucked'&&!tucked&&h<.057)return false
     top.mesh.getVertexPosition(i,probe)
+    if(tucked&&probe.y<rim-.002){
+      const distance=belt.gap(probe)
+      // Keep a small reserve for the curved high-resolution render patch
+      // and the adjacent seam. Never pull a sleeve or exposed edge in.
+      if(!Number.isFinite(distance)||distance>.052)return false
+      const depth=distance+cloth.thickness+lining.thickness+.0036
+      const amount=Math.max(0,depth)*smoothstep(rim-probe.y,.002,.023)
+      if(amount)belt.radial(probe,d).multiplyScalar(-amount)
+      return true
+    }
     const patch=neckShell&&q.y>neck-.116&&x<.141?neckShell:skin
     const gap=patch.gap(probe)
     let amount=gap>-.018?cloth.skin-gap:0
-    if(belt&&h<.201){
+    if(belt&&!tucked&&h<.201){
       const depth=belt.gap(probe)
       const target=cloth.thickness+lining.thickness+.00135
       if(depth>-.040)amount=Math.max(amount,target-depth)

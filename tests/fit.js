@@ -24,12 +24,16 @@ import {shapes} from '../src/fit.js'
 import {garments} from '../src/garments.js'
 import {poses,gestures} from '../src/poses.js'
 import {checkDetails,checkGroom,checkSoles,checkStyles,checkWardrobe,checkSeat} from './details.js'
+import {checkSurfaceModels} from './finish.js'
+import {checkSeatedHems} from './seatedHems.js'
 import {checkProportions} from './proportions.js'
 // Full fitting matrix, divided on complete rows. Each row includes every
 // shoe and bottom for one top and one body. Run the common checks just once.
 const {rank=0,jobs=1}=workerData||{}
 const report='['+(rank+1)+'/'+jobs+']'
 if(rank===0){
+  await checkSurfaceModels(pkg)
+  await checkSeatedHems(pkg)
   await checkProportions(new Actor(pkg))
   await checkNewCut(pkg)
   await checkTrims(new Actor(pkg))

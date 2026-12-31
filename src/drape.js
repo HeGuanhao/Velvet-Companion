@@ -1,3 +1,4 @@
+import {tailored} from './surfaces.js'
 import {BufferAttribute,MathUtils,Vector3} from 'three'
 import {resetClearance,unskin} from './clearance.js'
 import {garments,lowerCut,legOpening} from './garments.js'
@@ -382,6 +383,7 @@ function prepare(a,mesh,top){
     }
     return {pivot:avg('pivot'),axis:avg('axis').normalize(),up:avg('up').normalize(),down:avg('down').normalize()}
   }):null
+  const sewn=tailored(cut)
   const outer=cut.layer==='outer',tuck=cut.layer==='tucked'
   const cable=cut.rib,skirt=cut.closed
   const leg=!top&&legCut(cut)
@@ -546,6 +548,16 @@ function prepare(a,mesh,top){
       // Bridge the hollow below the bust and allow a small drop at the side seams.
       if(!a.male)vec.z+=gap*.47*s(z,.069,.130)*(1-s(h,.174,.32))
       vec.y-=core*band*edge*.0045*bell((h-.11)/.16)*Math.sin(16*x+11*z)
+      if(sewn){
+        // Ease falls over the waistband; the last shirt hem remains inside.
+        const drop=neck-y,body=1-s(u,.155,.212)
+        const tuck=.0063*bell((drop-.476+.095*x*side)/.023)
+          -.0027*bell((drop-.499)/.01)+.0026*bell((drop-.539)/.006)
+          -.0075*s(drop,.542,.57)
+        const mag=Math.max(.03,Math.hypot(x,z-.025))
+        vec.x+=body*tuck*x/mag
+        vec.z+=body*tuck*(z-.025)/mag
+      }
       if(outer&&y<hip+.015&&u<.272){
         skinIndex.setXYZW(i,pelvis,0,0,0)
         skinWeight.setXYZW(i,1,0,0,0)
@@ -578,6 +590,17 @@ function prepare(a,mesh,top){
       // ease along the sleeve axis, independent of its bend and pose.
       const ease=cut.wrist?lerp(cut.wrist.ease,limbEase,s(along,-f.length+.014,.163)):limbEase
       vec.addScaledVector(off,free*ease*.001*(.91+buckling)/r)
+      if(sewn){
+        // A shaped cuff holds the sleeve under tension. Excess cloth
+        // collects just above its ribbing and on the inside of the elbow.
+        const fall=along+f.length
+        const bend=fall-.29*depth+.14*rel
+        const gather=.0064*bell((fall-.086)/.036)+.0033*bell((bend-.112)/.014)
+          -.0019*bell((bend-.129)/.011)+.0027*bell((bend-.152)/.022)
+        const welt=.0022*bell((fall-.007)/.01)-.0021*bell((fall-.052)/.009)
+        vec.addScaledVector(off,free*(gather+welt)/r)
+
+      }
       if(cut.finish==='cherry'){
         const puff=s(along,.038,.105)*(1-s(along,.158,.216))
         const peak=bell((along-.137)/.047)
@@ -664,6 +687,7 @@ function prepare(a,mesh,top){
   garmentSculpt(a,g,cut.id,indices,top?null:contact)
   if(top&&a.config.watch==='classic'&&!cut.sleeveless&&!cut.shortSleeve)exposeWrist(a,g,indices,frames[0])
   if(cut.sleeveIsland)setSleeves(g,indices,frames,cut.sleeveIsland)
+  else if(sewn)setSleeves(g,indices,frames,[0,.705])
   if(cut.finish==='top_tux')mountCuffs(a,mesh,4)
   if(top)bindElbows(a,g,cut)
   // Snapshot both poses after shaping. Restoring a pre-press hem would

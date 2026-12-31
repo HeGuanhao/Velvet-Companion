@@ -4,88 +4,8 @@ import {eyelids,transferLid} from './eyelids.js'
 import {shapeJaw} from './jaw.js'
 import {browDensity} from './vanity.js'
 
-// Subdivide only the facial patch. Reuse its connectivity across face edits,
-// preserve UV splits, and never split the shared edge at the neck. Animation
-// targets and skin weights are transferred from both ends of every new edge.
-const edgeKey=(a,b)=>Math.min(a,b)*1048576+Math.max(a,b)
-const v=()=>new T.Vector3()
-
-function topology(g,index,level=0){
-  const originals=[],edges=[],ids=new Map(),lines=new Map(),triangles=[]
-  for(const i of index)if(!ids.has(i)){
-    ids.set(i,originals.length)
-    originals.push(i)
-  }
-  function line(a,b){
-    const key=edgeKey(a,b)
-    if(lines.has(key))return lines.get(key).count++
-    lines.set(key,{a,b,count:1})
-  }
-  for(let i=0;i<index.length;i+=3){
-    const a=index[i],b=index[i+1],c=index[i+2]
-    line(a,b);line(b,c);line(c,a)
-  }
-  for(const edge of lines.values()){
-    if(edge.count===1)continue
-    if(level){
-      // Restrict the denser rounds to the face, then to the three most
-      // mobile patches. Split the neighbouring triangles at the same edges.
-      const {a,b}=edge,uv=g.attributes.uv
-      const x=Math.abs((uv.getY(a)+uv.getY(b))*1024-1058.4)
-      const y=(uv.getX(a)+uv.getX(b))*1024
-      if(x>158||y<1610||y>1930)continue
-      if(level>1&&!(y>1681&&y<1747&&x<110||x<56&&y>1744&&y<1904))continue
-    }
-    edge.id=originals.length+edges.length
-    edges.push(edge)
-  }
-  function split(a,b,c){
-    const ab=lines.get(edgeKey(a,b)).id,bc=lines.get(edgeKey(b,c)).id,ca=lines.get(edgeKey(c,a)).id
-    const A=ids.get(a),B=ids.get(b),C=ids.get(c)
-    if(ab===undefined&&bc===undefined&&ca===undefined)return triangles.push(A,B,C)
-    if(ab===undefined||bc===undefined&&ca!==undefined)return split(b,c,a)
-    if(bc===undefined)return triangles.push(A,ab,C,ab,B,C)
-    if(ca===undefined)return triangles.push(A,ab,C,ab,bc,C,ab,B,bc)
-    triangles.push(A,ab,ca,B,bc,ab,C,ca,bc,ab,bc,ca)
-  }
-  for(let i=0;i<index.length;i+=3)split(index[i],index[i+1],index[i+2])
-  const n=originals.length+edges.length, geometry=new T.BufferGeometry()
-  geometry.setIndex(triangles)
-  for(const key of ['position','normal'])geometry.setAttribute(key,new T.BufferAttribute(new Float32Array(n*3),3))
-  function transfer(attr){
-    const count=attr.itemSize,src=attr.array,dst=new Float32Array(n*count)
-    let j=0
-    for(const id of originals)for(let i=0;i<count;i++)dst[j++]=src[id*count+i]
-    for(const {a,b} of edges)for(let i=0;i<count;i++)dst[j++]=(src[a*count+i]+src[b*count+i])*.5
-    return new T.BufferAttribute(dst,count)
-  }
-  geometry.setAttribute('uv',transfer(g.attributes.uv))
-  const indices=new T.Uint16BufferAttribute(new Uint16Array(n*4),4)
-  const weights=new T.Float32BufferAttribute(new Float32Array(n*4),4)
-  originals.forEach((id,j)=>{
-    indices.copyAt(j,g.attributes.skinIndex,id)
-    weights.copyAt(j,g.attributes.skinWeight,id)
-  })
-  for(const {a,b,id} of edges){
-    const joints=new Map()
-    for(const vertex of [a,b])for(let k=0;k<4;k++){
-      const i=vertex*4+k,joint=g.attributes.skinIndex.array[i]
-      const w=g.attributes.skinWeight.array[i]
-      if(w)joints.set(joint,(joints.get(joint)||0)+w)
-    }
-    const best=[...joints].sort((a,b)=>b[1]-a[1]).slice(0,4)
-    const total=best.reduce((x,q)=>x+q[1],0)
-    best.forEach(([joint,w],k)=>{
-      indices.array[id*4+k]=joint
-      weights.array[id*4+k]=w/total
-    })
-  }
-  geometry.setAttribute('skinIndex',indices)
-  geometry.setAttribute('skinWeight',weights)
-  geometry.morphTargetsRelative=true
-  geometry.morphAttributes.position=g.morphAttributes.position.map(transfer)
-  return {originals,edges,index,geometry}
-}
+import {topology,refineSurface} from './skinTopology.js'
+import {skinField,extraProfile,sculptProfile} from './anatomy.js'
 
 // Work on the portrait's own morph, once before the higher resolutions
 // inherit it. The shared source package stays untouched. Both vermilion
@@ -172,32 +92,6 @@ export function refreshPortrait(actor,body){
   if(actor.detailMesh.near)showPortrait(actor,!actor.scrubbing)
 }
 
-function refineSurface({originals,edges,geometry},source){
-  const {position,normal}=source.attributes
-  const p=geometry.attributes.position,n=geometry.attributes.normal
-  originals.forEach((vertex,j)=>{
-    p.copyAt(j,position,vertex)
-    n.copyAt(j,normal,vertex)
-  })
-  // Cubic Hermite interpolation constrained by both tangent planes. Keep
-  // the fine creases of the lips and eyelid by limiting high dihedral angles.
-  const l=v(),r=v(),ln=v(),rn=v(),delta=v(),pt=v(),nm=v()
-  for(const {a,b,id} of edges){
-    l.fromBufferAttribute(position,a)
-    r.fromBufferAttribute(position,b)
-    ln.fromBufferAttribute(normal,a)
-    rn.fromBufferAttribute(normal,b)
-    delta.subVectors(r,l)
-    const w=.125*T.MathUtils.smoothstep(ln.dot(rn),.06,.71)
-    pt.lerpVectors(l,r,.5).addScaledVector(ln,-w*ln.dot(delta)).addScaledVector(rn,w*rn.dot(delta))
-    nm.addVectors(ln,rn).normalize()
-    p.setXYZ(id,pt.x,pt.y,pt.z)
-    n.setXYZ(id,nm.x,nm.y,nm.z)
-  }
-  p.needsUpdate=n.needsUpdate=true
-  geometry.boundingBox=geometry.boundingSphere=null
-}
-
 // Preserve the subdivision maps and all morph targets across edits. Only the
 // rest positions change. No mesh allocation occurs on subsequent zooms.
 export function showPortrait(actor,near){
@@ -206,8 +100,13 @@ export function showPortrait(actor,near){
   patch.near=!!(near&&field)
   patch.mesh.geometry=patch.geometry
   if(!patch.near)return
-  if(!patch.fine){
-    const a=topology(patch.geometry,patch.geometry.index.array,1)
+  const skin=skinField(actor)
+  if(!patch.fine||patch.field!==skin){
+    patch.fine?.forEach(q=>q.geometry.dispose())
+    patch.field=skin
+    const region=skin&&extraProfile(actor,skin,patch)
+    const a=topology(patch.geometry,patch.geometry.index.array,1,region?.more)
+    a.profile=region
     const b=topology(a.geometry,a.geometry.index.array,2)
     patch.fine=[a,b]
     patch.dirty=true
@@ -215,6 +114,7 @@ export function showPortrait(actor,near){
   const [a,b]=patch.fine
   if(patch.dirty){
     refineSurface(a,patch.geometry)
+    if(a.profile)sculptProfile(actor,skin,patch,a)
     transferLid(a,patch.geometry,patch.mesh)
     refineSurface(b,a.geometry)
     reliefSurface(field,b.geometry)
@@ -233,7 +133,7 @@ export function portraitLOD(actor,camera,pixels){
   headPoint.applyMatrix4(camera.matrixWorldInverse)
   const width=.154*camera.projectionMatrix.elements[5]*pixels/(2*Math.max(.06,-headPoint.z))
   const close=!actor.scrubbing&&width>(patch.near?108:138)
-  if(close!==!!patch.near)showPortrait(actor,close)
+  if(close!==!!patch.near||close&&patch.field!==skinField(actor))showPortrait(actor,close)
   // Let the brow strands and their mipmapped root wash cross-fade well
   // before the head mesh changes. Geometry-only relief has its own fade
   // so a small head and a live slider preview retain the normal map.

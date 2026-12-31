@@ -116,6 +116,7 @@ def run():
     cpu=['cpu'] if 'cpu' in sys.argv else []
     bank={p.stem for p in RAW.glob('*.bin')}
     sources={
+        'Anatomy':('anatomy',{'anatomy_F','anatomy_M'}),
         'Figures':('figure',{'avatar_M','avatar_F'}),
         'FacialHair':('groom_face',{'lash_M','lash_F','whiskers'}),
         'Brows':('brows',{k for k in bank if k.startswith('arch_')}),
@@ -126,6 +127,8 @@ def run():
         'Hosiery':('hosiery',{'knit'}),
         'Jewels':('goldsmith',{'jewels'}),
         'Friday':(suiting,{'panel_shirt'}),
+        'Knitwear':('knitwear',{'layers_campus'}),
+        'Satin':('gores',{'gores_satin'}),
         'Stage':('stage',{'stage'}),
         'Atelier':('showroom',set())
     }
@@ -135,7 +138,9 @@ def run():
         for part in ('top','bottom'):
             keys={'shape_'+p.stem for p in BASE.glob(part+'_*.json') if load(p)['spec']['gender']==i}
             sources['Wardrobe-'+sex+'-'+part]=('wardrobe',keys)
-    for path in sorted((WORK/'overrides').glob('*.blend')):
+    # Knitwear projects onto the currently fitted Wardrobe, including
+    # any tailoring overrides from this same export.
+    for path in sorted((WORK/'overrides').glob('*.blend'),key=lambda p:(p.stem=='Knitwear',p.name)):
         name=path.stem
         if forms!=(name=='Figures'):continue
         if name not in sources:raise ValueError('Unknown scene '+path.name)

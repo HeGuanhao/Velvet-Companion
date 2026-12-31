@@ -4,11 +4,21 @@
 
 ![绮遇玩法总览。选择搭档、调整妆容、换发型、翻页试衣、试戴墨镜、预览兼职，在桌面递咖啡和下班后挥手](docs/media/overview-044.gif)
 
-**[下载 Windows 64 位安装包](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.7/Velvet-Setup-0.4.7-x64.exe)**　·　[0.4.7 更新说明](https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.4.7)　·　[校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.7/SHA256SUMS.txt)　·　[安装与升级](#安装与升级)
+**[下载 Windows 64 位安装包](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.8/Velvet-Setup-0.4.8-x64.exe)**　·　[0.4.8 更新说明](https://github.com/HeGuanhao/Velvet-Companion/releases/tag/v0.4.8)　·　[校验值](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.8/SHA256SUMS.txt)　·　[安装与升级](#安装与升级)
 
-**0.4.7**　首尔系列上新 8 套穿搭、4 款眼镜、3 款包袋、2 款眼影和 2 款腮红。放大后能从脸部拖到鞋履，还能穿自己的衣服去打工。
+**0.4.8**　拉近看领带结、针织纹理和发丝投下的阴影。换上香槟束腰裙，转身看看缝线，再坐下看看裙摆。
 
 这段 20 秒的游戏总览使用试衣间和桌宠的实际画面。桌面背景为示意，等待下班的时间已缩短。游戏可离线游玩，进度保存在本机。
+
+## 试衣间的新光影
+
+![同机位实机对照。左侧为 0.4.7，右侧为 0.4.8 的开衫领片、人物近景、裙片和坐姿接触阴影](docs/media/atelier-048.gif)
+
+左边是 0.4.7，右边是 0.4.8。给祁川换上 **M07 深蓝学院开衫**，点「半身」看白衬衫领、针织门襟和领带结。给伊芙换上 **香槟束腰裙**，左右拖动看十片外裙的侧缝和下摆。点「面部」可以观察两位搭档的肤质和侧脸光影。
+
+本次为 42 件上装和 28 件下装预先计算了布料垂坠和局部阴影。两件示范款还重做了部分衣片。[查看实机大图](docs/showcase.md)　·　[查看逐件打版计划](TODO.md)
+
+试衣间会根据显卡支持情况选择光影效果。双人预览和面部特写的绘制开销较高，桌宠继续使用轻量光照。
 
 ## 逛绮遇商城
 
@@ -80,7 +90,7 @@
 
 **从解压版升级**时，请使用原 Windows 账户，将程序装到独立文件夹。第一次启动会尝试导入旧桌面版的本机造型、金币、收藏、已购内容与工作进度。旧存档里正在穿的单品和收藏的上衣会保留使用资格。确认数据后再整理旧程序，旧版后续的改动不会再次合并。
 
-支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。下载后可用 PowerShell 运行 `Get-FileHash .\Velvet-Setup-0.4.7-x64.exe`，将输出的 SHA-256 与[本版校验文件](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.7/SHA256SUMS.txt)对照。
+支持 Windows 10 / 11 x64，需要 .NET Framework 4.8、[Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 和支持 WebGL 2 的显卡。此版本未使用 Windows 代码签名证书，系统可能提示未知发布者。下载后可用 PowerShell 运行 `Get-FileHash .\Velvet-Setup-0.4.8-x64.exe`，将输出的 SHA-256 与[本版校验文件](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.8/SHA256SUMS.txt)对照。
 
 ## 桌面操作
 
@@ -197,14 +207,16 @@ npm.cmd ci --legacy-peer-deps
 npm.cmd run dev
 ```
 
-想改模型时，按 [Blender 工作流程](docs/blender.md)准备 Blender、Playwright 和 Chrome。可导出 18 份独立的模型与场景文件，修改其中一份，再将其与其它默认资产一起烘焙。制作时的工程文件只保存在构建目录，安装包只带运行所需的数据。
+想改模型时，按 [Blender 工作流程](docs/blender.md)准备 Blender、Playwright 和 Chrome。可导出 20 个模型工程，加上试衣间场景共 21 个文件，修改其中一份，再将其与其它默认资产一起烘焙。制作时的工程文件只保存在构建目录，安装包只带运行所需的数据。
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm.cmd run models -- --room` | 在独立目录生成 Blender 工程、136 项运行数据与背景，保留当前游戏资源 |
+| `npm.cmd run models -- --room` | 在独立目录生成 Blender 工程、297 项运行数据与背景，保留当前游戏资源 |
 | `npm.cmd run models -- --edits .\my-edits` | 从指定文件夹回导改过的场景并生成候选资源 |
 | `npm.cmd test` | 检查捏脸、游戏币、试穿、服装装配、遮挡、姿势与互动 |
 | `npm.cmd run test:studio` | 用 Playwright 和 Chrome 检查自由取景、商城搜索和结算、翻页、配饰、妆容、工作中重启、换人和结算，使用临时存档 |
+| `npm.cmd run test:finish` | 检查试衣间光影、硬件回退、透明背景和图形上下文恢复 |
+| `npm.cmd run preview:finish` | 生成可离线试穿、切换材质与光照的 `preview/Velvet-Bake-Studio.html` |
 | `npm.cmd run build` / `npm.cmd run portable` | 生成网页版本或离线调试页 |
 | `npm.cmd run windows` / `npm.cmd run setup` | 构建 Windows 客户端或安装包 |
 | `npm.cmd run test:profile` / `npm.cmd run test:setup` | 检查存档、升级与卸载 |

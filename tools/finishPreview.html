@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>绮遇  ·  材质试衣间</title>
+<link rel="icon" href="./velvet.svg">
+<link rel="stylesheet" href="./tools/finishPreview.css">
+</head>
+<body>
+<main>
+  <section id="stage" aria-label="游戏角色实时预览">
+    <img id="room" alt="">
+    <canvas aria-label="左右拖动旋转，上下拖动查看。使用滚轮缩放。" tabindex="0"></canvas>
+    <div id="tag"><i>Velvet</i><span>绮遇</span></div>
+    <div id="state" aria-live="polite">完整样衣</div>
+    <div id="waiting" role="status">准备试衣间…</div>
+    <div id="camera" class="bar" aria-label="取景"></div>
+  </section>
+  <aside>
+    <header><span>V E L V E T　 /　 A T E L I E R</span><small>实时预览</small></header>
+    <h1>材质试衣间</h1>
+    <div class="modes" id="versions" role="group" aria-label="渲染阶段"></div>
+    <p id="note"></p>
+    <section class="look">
+      <div id="samples" class="rail" aria-label="五款重点样衣"></div>
+      <label for="rack">上衣</label><select id="rack"></select>
+      <label for="lower">下装</label><select id="lower"></select>
+      <label for="pose">动作</label><select id="pose"></select>
+      <label for="hair">发型</label><select id="hair"></select>
+      <label for="size">体型</label><div class="range"><input id="size" type="range" min="-100" max="100" step="5" value="0"><output for="size" id="mass">0</output></div>
+      <div id="swatches" class="swatches"></div>
+      <div id="dyes" class="swatches"></div>
+    </section>
+    <div id="extras" class="bar">
+      <button type="button" id="play" aria-pressed="false">动态</button>
+      <button type="button" id="spin" aria-pressed="false">转台</button>
+      <button type="button" id="plain" aria-pressed="false">素背景</button>
+      <button type="button" id="reset">复位</button>
+    </div>
+    <p class="hint">左右拖动转身，上下拖动查看，滚轮缩放。<br>按住空格对比原版，按数字 1–4 切换阶段。</p>
+    <footer>本地预览，不读取存档或扣除金币。</footer>
+  </aside>
+</main>
+<script type="module" src="./tools/finishPreview.js"></script>
+</body></html>

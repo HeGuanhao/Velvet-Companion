@@ -1,3 +1,5 @@
+import {campusFront} from './knitwear.js'
+import {tailored} from './surfaces.js'
 import {Vector3,MathUtils,CatmullRomCurve3} from 'three'
 import {tailoring} from './tailoring.js'
 import {coastDetails,stormYoke} from './coastDetails.js'
@@ -17,6 +19,7 @@ function stand(row,pts,cut,vertex,indices){
   const centre=pts.reduce((q,p)=>q.add(p),vec()).divideScalar(pts.length)
   const heel=pts.reduce((a,b)=>a.z<b.z?a:b)
   const rear=heel.z
+  const shirt=tailored(cut)
   const curve=new CatmullRomCurve3(pts,true)
   const n=row.length*4,dist=curve.getLengths(n)
   const course=[[0,0,.58],[.06,.0026,.67],[.14,.0041,.86],[.28,.0044,.95],
@@ -46,8 +49,13 @@ function stand(row,pts,cut,vertex,indices){
       const [u,r,light]=course[m]
       const q=foot.clone().lerp(pt,smoothstep(u,0,.34)).addScaledVector(dir,(r+.0017*u)*(.08+.92*wrap))
       q.z+=nape*smoothstep(u,0,.61)
-      q.y+=u*(cut.collar<.012?cut.collar:rise)-notch*u*u
-      const i=vertex(q,source,light,17,dist[j]/dist[n],u)
+      if(shirt){
+        const centreFront=smoothstep(pt.z,centre.z+.014,centre.z+.057)
+        q.y+=u*lerp(.0212,.0085,centreFront)
+        q.addScaledVector(dir,-.0036*u*(1.-centreFront))
+        q.addScaledVector(dir,(r+.0025*u)*.64*centreFront)
+      }else q.y+=u*(cut.collar<.012?cut.collar:rise)-notch*u*u
+      const i=vertex(q,source,light,shirt?67:17,dist[j]/dist[n],u)
       if(j&&m)indices.push(i-span-1,i-1,i-span,i-span,i-1,i)
     }
   }
@@ -296,6 +304,7 @@ export function notions(a,cut,project,vertex,indices,rear=false){
   if(name==='top_tux')dressBow(a.rest.Neck.point.y,project,vertex,indices)
   tailoring(name,neck,xScale,{panel,stud})
   seoulDetails(cut,neck,xScale,{panel,stud,band,hemAt})
+  if(cut.finish==='campus'&&campusFront(a,cut,project,vertex,indices,stud))return
   if(cut.edition)editDetails(cut,neck,xScale,{panel,stud,band,hemAt})
   const joins=coastDetails(cut,neck,xScale,{panel,stud,band,hemAt})
   if(cut.trench)a.coatJoins=joins

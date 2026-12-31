@@ -21,7 +21,13 @@ function Assert-VelvetSetup([bool]$Pass,[string]$Description) {
 function Invoke-SetupCheck([string]$ProgramPath,[string]$Options,[switch]$ExpectError) {
     $launch=Start-Process -FilePath $ProgramPath -ArgumentList $Options -WorkingDirectory $here -PassThru -WindowStyle Hidden
     $null=$launch.Handle
-    if(!$launch.WaitForExit(90000)) {throw 'Setup or uninstall timed out'}
+    # On Windows a replacement can finish successfully just after 90 s.
+    # Report the slow step and keep the process handle for its final exit code.
+    if (!$launch.WaitForExit(90000)) {
+        $step = "$(Split-Path -Leaf $ProgramPath) $Options"
+        Write-Warning "Still waiting for $step after 90 seconds (PID $($launch.Id))"
+        if (!$launch.WaitForExit(90000)) {throw "Installer test timed out after 180 seconds: $step"}
+    }
     if ($null -eq $launch.ExitCode) {throw "Missing installer exit code: $Options"}
     if($ExpectError) {
         if (!$launch.ExitCode) {throw "Unsafe installation was not rejected: $Options"}

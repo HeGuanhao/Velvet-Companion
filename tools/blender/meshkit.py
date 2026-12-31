@@ -40,6 +40,14 @@ def material(name,hexcolor,rough=.58,metal=0.):
     mat.diffuse_color=color
     mat.roughness=rough
     mat.metallic=metal
+    # Keep viewport swatches and Cycles in agreement on small parts,
+    # hardware and trim. Surface bakes replace the garment shell later.
+    if not mat.use_nodes:
+        mat.use_nodes=True
+    bs=next(n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+    bs.inputs['Base Color'].default_value=color
+    bs.inputs['Roughness'].default_value=rough
+    bs.inputs['Metallic'].default_value=metal
     return mat
 
 def geometry(name,collection,points,faces,mat,uv=None):

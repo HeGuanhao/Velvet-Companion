@@ -8,7 +8,7 @@ param(
     [switch]$UpdatePackage
 )
 $ErrorActionPreference = 'Stop'
-# The product limit uses decimal MB and is strict. The updater uses binary MiB.
+# The installer and its update feed use decimal MB. Legacy ZIPs use MiB.
 $limitBytes = 500000000L
 $updateLimit = 96L * 1024 * 1024
 if (!(Test-Path -LiteralPath $GameFolder -PathType Container)) {throw 'Missing game folder'}
@@ -48,7 +48,7 @@ if ($Archive) {
     throw 'UpdatePackage requires Archive'
 }
 if ($largest -gt $updateLimit -or $total -gt 2*$updateLimit) {
-    Write-Warning 'This directory exceeds a size threshold in the current Windows updater.'
+    Write-Warning 'This directory exceeds a legacy ZIP update threshold. Signed setup updates use the installer size instead.'
 }
 Write-Output ("Windows game: {0:N2} MB ({1} bytes)" -f ($total/1000000.0),$total)
 if ($Archive) {Write-Output ("ZIP: {0:N2} MB ({1} bytes) | extracted: {2} bytes" -f ($zipBytes/1000000.0),$zipBytes,$unpacked)}

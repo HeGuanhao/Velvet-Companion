@@ -1,3 +1,4 @@
+import {installSurfaces,bindClothSurface} from './surfaces.js'
 import * as T from 'three'
 import {garments,yarns} from './garments.js'
 import {creaseShader,foldsNormal} from './creases.js'
@@ -14,6 +15,7 @@ export function installLoom(library){
   for(const swatch of swatches.values())swatch.dispose()
   swatches.clear()
   loom=library
+  installSurfaces(library)
 }
 export function swatch(kind){
   if(swatches.has(kind))return swatches.get(kind)
@@ -480,6 +482,7 @@ export function fabric(mat,id,color,pattern=0,colors={}) {
     mat.userData.garment=id
     mat.needsUpdate=true
   }
+  mat.defaultAttributeValues={...mat.defaultAttributeValues,seamDepth:[0],armhole:[48],satinSeam:[130]}
   mat.customProgramCacheKey=()=>id+'-draped'
   dyeMaterial(mat,id,color,colors)
   mat.userData.pattern??={value:0}
@@ -492,7 +495,7 @@ export function fabric(mat,id,color,pattern=0,colors={}) {
     s.uniforms.compression=mat.userData.compression
     if(top)s.uniforms.bendAxes=mat.userData.bendAxes
     s.vertexShader='attribute vec4 clothFrame; attribute vec3 clothOrigin; varying vec4 frameCloth; varying vec3 original;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n original=clothOrigin; frameCloth=clothFrame;')
-    if(cut.sleeveIsland){
+    if(cut.sleeveIsland||cut.finish==='campus'){
       s.vertexShader='attribute float armhole; varying float toSeam;\n'+s.vertexShader.replace('original=clothOrigin;','original=clothOrigin; toSeam=armhole;')
       s.fragmentShader='varying float toSeam;\n'+s.fragmentShader
     }
@@ -707,5 +710,6 @@ export function fabric(mat,id,color,pattern=0,colors={}) {
       outgoingLight=mix(outgoingLight,pileLight,outerLayer);
       #include <opaque_fragment>
     `)
+    bindClothSurface(s,cut,kind)
   }
 }

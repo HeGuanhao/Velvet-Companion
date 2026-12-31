@@ -7,6 +7,7 @@ import path from 'node:path'
 import {hair,tops,bottoms,shoes} from '../../src/catalog.js'
 import {brows} from '../../src/vanity.js'
 import {loadStudioPack} from '../../src/library.js'
+import {inspectFinish,loomNames,solvedPatterns} from './inspectFinish.mjs'
 
 const root=fileURLToPath(new URL('../../',import.meta.url))
 const args=process.argv.slice(2)
@@ -63,26 +64,40 @@ bake('bundle')
 extract('cloth','fitted')
 for(const name of ['brows','groom_face','relief','hair','wardrobe','friday','waist','weave',
   'hosiery','lasts','goldsmith','stage'])bake(name)
-if(overrides.length)bake('edits','collection',...(flags.has('--cpu')?['cpu']:[]))
+const cycles=flags.has('--cpu')?['cpu']:[]
+if(overrides.length)bake('edits','collection',...cycles)
+// Read the final edited patterns, loom and relief records. The unpacked
+// destination contains no copies of old, potentially stale baked maps.
+for(const name of ['room_light','surface','contact','skin_maps'])bake(name,...cycles)
+bake('dressing')
+if(!overrides.includes('Anatomy.blend'))bake('anatomy')
+if(!overrides.includes('Knitwear.blend'))bake('knitwear')
+if(!overrides.includes('Satin.blend'))bake('gores')
+bake('panel_contact',...cycles)
+bake('drape_solve',...solvedPatterns)
 bake('bundle')
 if(flags.has('--room')&&!overrides.includes('Atelier.blend'))bake('showroom','atelier','2880','192',...(flags.has('--cpu')?['cpu']:[]))
 
 bake('audit')
 const dest=path.join(stage,'public')
 const bank=await loadStudioPack(file=>readFile(path.join(dest,file)))
+const patterns=[...tops,...bottoms].flatMap(rack=>rack.map(([id])=>id))
 const keys=[
   ...hair.flatMap((rack,s)=>rack.map(([id])=>'hair_'+s+'_'+id)),
-  ...[...tops,...bottoms].flatMap(rack=>rack.map(([id])=>'shape_'+id)),
+  ...patterns.flatMap(id=>['shape_'+id,'contact_'+id]),
   ...brows.map(([id])=>'arch_'+id),
   ...shoes.flatMap(([id])=>[id+'_0',id+'_1']),
-  ...['cotton','rib','denim','tweed','wool','cable','jersey','silk','velvet'].map(id=>'weave_'+id),
-  ...['M','F'].flatMap(g=>['avatar_'+g,'lash_'+g,'relief_'+g]),
+  ...loomNames.flatMap(id=>['weave_'+id,'surface_'+id]),
+  'studio_probe','studio_display','surface_merino','surface_welt','portrait_M','portrait_F','layers_campus','sewing_campus','gores_satin','sewing_satin',
+  ...solvedPatterns.map(id=>'drape_'+id),
+  ...['M','F'].flatMap(g=>['avatar_'+g,'lash_'+g,'relief_'+g,'anatomy_'+g]),
   'panel_shirt','waist','knit','jewels','whiskers','whisker_bed','stage'
 ]
 for(const key of keys)if(!bank.get(key)?.bytes.byteLength)throw Error('Empty or missing asset '+key)
 if(bank.size!==keys.length)throw Error('Unexpected number of assets '+bank.size)
+inspectFinish(bank)
 const blends=(await readdir(path.join(studio,'edit'))).filter(name=>name.endsWith('.blend'))
-if(blends.length!==(flags.has('--room')?18:17))throw Error('Missing editable Blender scene')
+if(blends.length!==(flags.has('--room')?21:20))throw Error('Missing editable Blender scene')
 console.log(bank.size,'verified records,',blends.length,'editable files in',path.join(studio,'edit'))
 if(flags.has('--install')){
   await mkdir(path.join(root,'public','studio'),{recursive:true})

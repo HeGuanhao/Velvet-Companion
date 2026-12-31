@@ -1,3 +1,6 @@
+import {outseam,felledStitches} from './outseam.js'
+import {knitTrim} from './knitwear.js'
+import {tailored} from './surfaces.js'
 import * as T from 'three'
 import {shoulderFold,tiedCheck,hoodRoll} from './foldedLayers.js'
 import {editTrim} from './editTrim.js'
@@ -231,6 +234,7 @@ export function finishEdges(a,mesh){
     const g=a.bottom.geometry
     const rim=openings(g,cut).find(q=>q.waist)
     pockets(a,a.bottom,cut,vertex,indices,rim)
+    if(!cut.closed)outseam(a,g,cut,vertex,indices)
     if(cut.sash)tiedCheck(a,g,vertex,indices)
     if(cut.finish==='nuit'||cut.finish==='satin'||cut.sash)
       notions(a,cut,frontPattern(a.bottom.geometry,1.02),vertex,indices)
@@ -282,7 +286,7 @@ function finishTop(a,mesh,cut,vertex,indices,pos){
         const angle=k*Math.PI*2/sides
         const pt=pts[j].clone().addScaledVector(normal,radius*Math.cos(angle))
           .addScaledVector(side,radius*Math.sin(angle))
-        vertex(pt,[[id,1]],.76+.12*Math.cos(angle),cut.lapel?3:0,0,0)
+        vertex(pt,[[id,1]],.76+.12*Math.cos(angle),cut.lapel||(neck&&tailored(cut))?3:0,0,0)
         const a=start+j*sides+k,b=start+j*sides+(k+1)%sides
         const c=start+((j+1)%count)*sides+k,d=start+((j+1)%count)*sides+(k+1)%sides
         indices.push(a,b,c,b,d,c)
@@ -322,7 +326,7 @@ function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
   geo.computeVertexNormals()
   const dye=currentColors(a.config,cut.id)
   const mat=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:cut.satin?.54:.79})
-  mat.customProgramCacheKey=()=>cut.edition?'bound-seoul-edit':cut.satin?'bound-satin':'bound-woven'
+  mat.customProgramCacheKey=()=>cut.finish==='campus'?'bound-knitwear':['cloud','cocoa'].includes(cut.finish)?'bound-roll':cut.edition?'bound-seoul-edit':cut.satin?'bound-satin':'bound-woven'
   tintEdges(mat,dye)
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,mat.userData.facing)
@@ -520,6 +524,7 @@ function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
         diffuseColor.rgb=canvas*(.96+.18*(facingWeave.a-.5)-.18*(1.-smoothstep(.0,.027,rim)))+.061*stitch;
       }
       ${cut.edition?editTrim:''}
+      ${felledStitches}
       diffuseColor.rgb*=edge.x;
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       if(abs(edge.y-5.)<.5||(edge.y>6.5&&edge.y<8.5))roughnessFactor=.30;
@@ -528,6 +533,7 @@ function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
       if(abs(edge.y-23.)<.5)roughnessFactor=.272;
       if(abs(edge.y-27.)<.5)roughnessFactor=.422;
       if(abs(edge.y-35.)<.5)roughnessFactor=.281;
+      if(abs(edge.y-69.)<.5)roughnessFactor=.367;
       if(abs(edge.y-38.)<.5)roughnessFactor=.418;
       if(abs(edge.y-28.)<.5)roughnessFactor=.24;
       if(abs(edge.y-21.)<.5)roughnessFactor=max(roughnessFactor,.715);
@@ -557,6 +563,7 @@ function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
       }
       #include <opaque_fragment>
     `)
+    knitTrim(s,cut)
   }
   const trim=a[key]=new T.SkinnedMesh(geo,mat)
   trim.name=key==='edging'?'bound-edges':'bound-pockets'

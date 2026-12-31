@@ -11,6 +11,7 @@
 - 0.4.4 的六张 GIF 与 1080p 无声合集均使用本项目的试衣间和角色渲染器。演示使用测试存档和模拟的桌面消息，背景与字幕在本地绘制，工作等待时间有缩短。视频由 Blender 视频序列编辑器输出。
 - 首尔选款与自由取景版的八款眼镜和六款包袋分别由 [optics.py](tools/blender/optics.py) 与 [bags.py](tools/blender/bags.py) 建模。斜挎包的肩带在[换装时](src/sling.js)按服装、体型与动作生成。眼影、腮红和鼻梁晒红由[妆容着色器](src/powder.js)绘制。取景与商城动图来自本项目试衣间的实际操作，另加光标和操作提示。
 - 0.4.7 首尔系列的八套服装在已有角色版型上制作，包含 [16 件独立单品](src/seoulEdit.js)、[衣褶与叠层](src/foldedLayers.js)、[立体零件](src/editDetails.js)及[分区材质](src/editFinish.js)。[款式参考页](docs/models.md#首尔系列第二辑)仅供设计时观察剪裁与配色。游戏内预览图由本项目场景渲染，不分发选款图册中的照片或第三方服装模型。
+- 0.4.8 的室内全景光照、AgX 显示查找表、织物和面部贴图在 Blender 中生成。开衫分件、缎面裙片、人体细分、静置垂坠与材质均可用[制作脚本](tools/blender)重新生成。[本版演示](docs/showcase.md)由 0.4.7 和本版发布前的 WebGL 画面同机位录制。画面按相同的动作时刻取样，动图抽帧并缩短了时长。
 - `docs/media` 中的角色图、动图和演示来自本项目 WebGL 画面。0.4.1 的 30 秒无声对比和图册用相同镜头分别渲染 0.4.0 与 0.4.1，封面与字幕在本机排版。0.4.0 的演示包含游戏内试衣间操作、按帧渲染的角色特写及桌面交互示意，标题和桌面背景在本地绘制。0.3.2 的演示和 0.4.0 的 10 秒眉眼特写无声。0.3.3 至 0.4.0 的试衣间演示使用游戏内原创配乐《午后窗边》。
 - [发型图鉴](docs/hairstyles.md)和[剪裁与服饰参考](docs/models.md#造型参考)列出了公开参考链接。图册只收录本项目的渲染结果。首尔衣橱的八款服装参考见[款式表](docs/models.md#首尔衣橱参考)，图册中的参考链接由玩家主动打开。设计时观察了 [ZEPETO 服装绑定指南](https://docs.zepeto.me/studio-guide/3d-rigging-clothing)的权重示例和[恋与深空官方画廊](https://deepspace.papegames.com/gallery?type=img)中的人像构图。发行内容未包含这些游戏的模型、人物或图像。
 - 桌面窗口使用 [Microsoft Edge WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/platforms/wpf)，分发包中含对应许可和声明。

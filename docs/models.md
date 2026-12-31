@@ -2,6 +2,14 @@
 
 按 [README 的开发步骤](../README.md#开发与扩展)启动试衣间。浏览器与 Windows 使用同一套角色和布料代码。[基础资源](../public/human)提供人体、权重和骨骼。[Blender 运行数据](../public/studio/wardrobe.vlt)提供定制造型、发丝、织物与动作。只运行游戏无需 Blender。要改模型，请先看[制作与回导步骤](blender.md)。
 
+## 已有版型的升级
+
+0.4.8 包含 42 件上装、28 件下装，各自有静置布料形变和近距遮蔽。改现有款时保留款式 ID 与染色区，参照[逐件打版计划](../TODO.md)更新。共用版型依然控制尺寸和遮挡。独立部件按衣身重新绑定，参考 [M07 开衫](../src/knitwear.js)和[香槟裙外裙](../src/biasCut.js)。制作步骤在 [Blender 指南](blender.md)。
+
+1. 修改衣身或衣片后运行 `npm.cmd run models`，核对新的 `contact_`、`drape_` 与 `shape_` 记录。更换面料时同时检查物理参数、织纹和染色，修改几何后重烘焙遮蔽。
+2. 对试穿副本安装候选资源后，以 `npm.cmd run preview:finish` 检查正面、侧面、背面、近景和配色。在衣摆收入裙腰时特别检查坐姿的侧腰，见[裙腰测试](../tests/seatedHems.js)。
+3. 复核 `npm.cmd test` 的试穿矩阵，并用 `npm.cmd run test:finish` 和 `npm.cmd run test:studio` 复测实际渲染和操作。
+
 ## 新增款式
 
 先看 [garments.js](../src/garments.js) 的 `blocks` 与 `collection`。相同剪裁只换颜色，优先在 [dyes.js](../src/dyes.js) 里提供自由配色或色组。颜色不生成商品，玩家已拥有的版型可重复换色。

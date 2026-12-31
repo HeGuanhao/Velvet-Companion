@@ -1,3 +1,4 @@
+import {finishLevel} from './surfaces.js'
 import * as T from 'three'
 import {fringeRoots,growsUp} from './forehead.js'
 import {fibreMap} from './fibres.js'
@@ -30,6 +31,7 @@ attribute vec4 growth;
 ${earShader}
 varying float softness;
 varying float emerging;
+varying vec3 mantle;
 varying vec3 axis;
 varying vec3 viewVector;
 varying vec4 hair;
@@ -124,7 +126,7 @@ void main(){
   vec3 tangent=mat3(viewMatrix*joint)*t;
   axis=tangent;
   viewVector=-mv.xyz;
-  vec3 across=normalize(cross(tangent,normalize(-mv.xyz))+vec3(.00001));
+  vec3 across=normalize(cross(tangent,isOrthographic?vec3(0.,0.,1.):normalize(-mv.xyz))+vec3(.00001));
   // Taper the wide core earlier than its outer fibres. At a grazing
   // angle even a subpixel strand keeps a narrow antialiased footprint.
   float strand=abs(fibre.w);
@@ -160,6 +162,7 @@ void main(){
   // tangent below controls two narrower, direction-dependent glints.
   vec3 shape=normalize(vec3(p.x,clamp(p.y-3.,-42.,120.),p.z+93.));
   vec3 outward=mat3(viewMatrix*joint)*shape;
+  mantle=outward;
   float envelope=.72+.39*smoothstep(-.72,.91,dot(outward,vec3(-.44,.68,.58)));
   float skylight=normalAt.w==0.?.74:abs(normalAt.w);
   // Occlusion depends on where a fibre sits in the lock. The outside
@@ -171,6 +174,7 @@ void main(){
 }`
 
 const fragmentShader=`
+uniform float finishLevel;
 uniform vec3 baseTint;
 uniform vec3 accentTint;
 uniform float blend;
@@ -179,6 +183,7 @@ uniform float coverageCompensation;
 uniform sampler2D grain;
 varying float softness;
 varying float emerging;
+varying vec3 mantle;
 varying vec3 axis;
 varying vec3 viewVector;
 varying vec4 hair;
@@ -209,15 +214,18 @@ void main(){
   }
   vec3 v=normalize(viewVector), t=normalize(axis);
   float tilt=(noise.g-.5)*.119+.043*sin(hair.w*7.)+.022*cos(hair.y*8.+hair.w);
-  vec3 key=normalize(vec3(-.48,.84,.53));
-  vec3 back=normalize(vec3(.71,.8,-.55));
+  // The window and warm rear panel live in the room. Transform them to
+  // the strand frame even when a close-up is pitched or an actor turns.
+  bool silk=finishLevel>1.5;
+  vec3 key=silk?mat3(viewMatrix)*normalize(vec3(-4.48,4.17,3.63)):normalize(vec3(-.48,.84,.53));
+  vec3 back=silk?mat3(viewMatrix)*normalize(vec3(-2.98,3.39,-7.15)):normalize(vec3(.71,.8,-.55));
   vec3 h=normalize(v+key);
   float primary=dot(t,h)+.094+tilt;
   float secondary=dot(t,h)-.176+tilt;
   float rim=dot(t,normalize(v+back))-.093+tilt;
-  float a=pow(max(0.,1.-primary*primary),91.);
-  float b=pow(max(0.,1.-secondary*secondary),19.);
-  float c=pow(max(0.,1.-rim*rim),49.);
+  float a=pow(max(0.,1.-primary*primary),silk?66.:91.);
+  float b=pow(max(0.,1.-secondary*secondary),silk?14.:19.);
+  float c=pow(max(0.,1.-rim*rim),silk?32.:49.);
   float diff=.7+.3*sqrt(max(0.,1.-pow(abs(dot(t,key)),2.)));
   float streak=mix(.42+noise.x*1.21,1.,single*.48);
   float value=hair.x*streak*(.55+.49*smoothstep(-.06,.283,hair.y));
@@ -226,6 +234,28 @@ void main(){
   light+=(vec3(.016,.010,.008)+colour*.24)*b;
   light+=(vec3(.031,.027,.029)+colour*.24)*c;
   vec3 result=pigment*value+(light+vec3(.002,.0015,.001))*value*(.49+.99*noise.r);
+  if(silk){
+    // Large lobe for dyed fibre, finer lobe for the cuticle. Suppress
+    // rear scattering inside the lock, and expose it along grazing edges.
+    vec3 n=normalize(mantle);
+    float window=smoothstep(-.45,.84,dot(n,key));
+    float front=clamp(dot(n,v),0.,1.);
+    float edgeLight=(1.-front)*(1.-front);
+    float behind=smoothstep(-.64,.71,dot(n,back));
+    float flank=dot(t,normalize(v+mat3(viewMatrix)*normalize(vec3(3.21,4.02,-3.71))))+.112+tilt;
+    float side=pow(max(0.,1.-flank*flank),28.);
+    float fibre=mix(streak,1.,.19);
+    float through=(.21+.79*behind)*(.24+edgeLight);
+    float warmth=smoothstep(.27,.99,hair.y);
+    vec3 shaft=hair.x*fibre*colour*mix(vec3(.89,.89,.94),vec3(1.20,1.12,1.06),warmth);
+    vec3 dye=sqrt(max(vec3(.002),colour));
+    vec3 reflection=a*(.23+.77*window)*vec3(.123,.118,.119);
+    reflection+=b*(.34+.66*window)*(dye*vec3(.212,.167,.137)+vec3(.017,.011,.009));
+    reflection+=through*(c+.246)*(dye*vec3(.36,.24,.148)+vec3(.102,.063,.044));
+    reflection+=side*(.117+.65*edgeLight)*vec3(.061,.063,.077);
+    reflection+=vec3(.0029,.0027,.0038);
+    result=shaft*(.82+.267*diff)+reflection*value*(.64+.81*noise.r);
+  }
   // Small hairs let the colour of the skin below show through.
   vec3 warm=vec3(.114,.073,.060)+.64*colour;
   result=mix(result,warm,pow(max(0.,emerging),1.44)*(.54+.23*noise.g));
@@ -242,13 +272,20 @@ function shoulderProfile(actor,origin,profile,outer,ridge){
   if(ridge)ridge.fill(-198)
   for(const slot of [profile,outer])for(const p of slot)p.set(-136,-84)
   const point=new T.Vector3()
-  for(const mesh of actor.root.children){
+  // Raised collars sit under the garment mesh, not at the scene root.
+  // Include the live fitted trim just once when routing the long guides.
+  const layers=actor.root.children.slice()
+  if(finishLevel.value>1&&actor.edging?.parent?.visible&&!layers.includes(actor.edging))layers.push(actor.edging)
+  for(const mesh of layers){
     if(!mesh.visible||!mesh.isSkinnedMesh||!mesh.geometry)continue
     const a=mesh.geometry.attributes.position
     for(let i=0;i<a.count;i++){
       point.fromBufferAttribute(a,i).sub(origin).multiplyScalar(1000)
       const x=Math.abs(point.x)
       if(x<24||x>183)continue
+      // Use the broad surface below a lock. A pocket, button or the end
+      // of a necktie should never prop up all the hair over the upper chest.
+      if(mesh===actor.edging&&point.y< -398)continue
       // Sample the highest seam at each distance from the neck. Share the
       // rest-pose profile between the two sides to prevent a one-sided step.
       if(ridge&&point.y< -88&&point.y> -198&&point.z< -38&&point.z> -198){
@@ -403,7 +440,7 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
   paths.needsUpdate=true
   const ridge=guides.some(g=>g.shoulder)?new Float32Array(9):null
   const uniforms={
-    paths:{value:paths}, grain:{value:fibreMap()}, segments:{value:steps},
+    finishLevel,paths:{value:paths}, grain:{value:fibreMap()}, segments:{value:steps},
     brushEnd:{value:0},
     head:{value:new T.Matrix4()},shoulders:{value:new T.Matrix4()},origin:{value:new T.Vector3()},
     headFit:{value:new T.Vector3(1,1,0)},
@@ -418,6 +455,23 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
     depthWrite:true,transparent:true,forceSinglePass:true})
   const mesh=new T.Mesh(geo,mat)
   mesh.name='waves'
+  // Only the central two fibres in each lock cast a silhouette. The
+  // outer highlights and loose wisps stay under the pixel budget.
+  const shadow=new T.ShaderMaterial({
+    vertexShader,uniforms:{...uniforms,pixelMM:{value:.16},lod:{value:.97}},
+    fragmentShader:`
+      varying float softness;
+      varying vec4 hair;
+      varying vec4 sampleAt;
+      void main(){
+        if(sampleAt.w<.18||abs(hair.z)>.91||softness<.54)discard;
+        gl_FragColor=vec4(1.);
+      }
+    `,
+    side:T.DoubleSide,blending:T.NoBlending,colorWrite:false
+  })
+  mesh.customDepthMaterial=shadow
+  geo.addEventListener('dispose',()=>shadow.dispose())
   mesh.renderOrder=3
   mesh.frustumCulled=false
   mesh.userData.counts=counts
@@ -468,9 +522,17 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
     const cp=new T.Vector3(),data=actor.root.getObjectByName('body').material.userData
     data.hairDensity.value=density
     data.hairSize.value.set(uniforms.headFit.value.x,uniforms.headFit.value.y,uniforms.volume.value,uniforms.headFit.value.z)
-    mesh.onBeforeRender=(renderer,scene,camera)=>{
+    function updateGroom(){
       uniforms.head.value.multiplyMatrices(head.matrixWorld,hBind)
       uniforms.shoulders.value.multiplyMatrices(torso.matrixWorld,tBind)
+    }
+    mesh.onBeforeShadow=()=>{
+      updateGroom()
+      geo.instanceCount=rows*2
+      geo.setDrawRange(...ranges[1])
+    }
+    mesh.onBeforeRender=(renderer,scene,camera)=>{
+      updateGroom()
       cp.setFromMatrixPosition(head.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
       const scale=renderer.domElement.height*camera.projectionMatrix.elements[5]/(-cp.z*2)
       const detail=scale<410?0:scale<740?1:scale<1260?2:scale<2080?3:4

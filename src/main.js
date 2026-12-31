@@ -1,3 +1,4 @@
+import {lightingSwitch} from './lightCompare.js'
 import {shopEntry,newShop,shopLook,duePieces,shopKinds,sales} from './boutique.js'
 import {storeSwitch,shopPanel,marketResults,shopBar} from './market.js'
 import {accentFor,applyAccent} from './beautyEdit.js'
@@ -1153,6 +1154,7 @@ async function boot(){
     }else recovery=null
     engine=await studio(canvas,looks,!!session?.getItem('velvet-retry'),smallCheck)
     controls()
+    if(new URLSearchParams(location.search).has('compareLight'))lightingSwitch(engine.light,draw)
     if(recovery)options()
     session?.removeItem('velvet-backup')
     setTimeout(()=>session?.removeItem('velvet-retry'),60000)

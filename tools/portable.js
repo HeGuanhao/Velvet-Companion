@@ -9,6 +9,7 @@ import {thumbnailKeys} from './thumbnail-keys.js'
 import { presets } from '../src/looks.js'
 import {garments} from '../src/garments.js'
 import {brows} from '../src/vanity.js'
+const lab=process.argv.includes('--surfaces')
 const files={}
 function pack(path){
   files[path]=null
@@ -17,7 +18,7 @@ const manifest=JSON.parse(await readFile('public/human/manifest.json','utf-8'))
 const items=JSON.parse(await readFile('public/human/pieces.json','utf-8'))
 const keep=new Set(['high-poly','teeth_base','tongue01',...presets.flatMap(p=>[p.eyebrows,p.eyelashes]),
   'long01','short04',...brows.map(a=>a[0]),...shoes.map(a=>a[0])])
-for(const key of thumbnailKeys)pack('thumbs/'+key+'.webp')
+if(!lab)for(const key of thumbnailKeys)pack('thumbs/'+key+'.webp')
 manifest.proxies=manifest.proxies.filter(p=>keep.has(p.id))
 delete manifest.mobileTextures
 manifest.skins=manifest.skins.filter(s=>presets.some(p=>p.skin===s.id))
@@ -35,24 +36,25 @@ for (const p of [...manifest.proxies,...items]){
 for(const [id] of [...tops.flat(),...bottoms.flat()])if(!items.some(q=>q.id===(garments[id].source||id)))throw Error(id)
 for (const [eye] of eyes) pack('human/eyes/'+eye+'.webp')
 for (const look of presets) pack('human/skins/'+look.skin+'_2k.webp')
-for (const path of ['studio/wardrobe.vlt','human/pieces.json','human/body.glb.gz','human/shapes.bin.gz','atelier.png','audio/afternoon-window.mp3'])pack(path)
-const result=await build({entryPoints:['src/main.js'],bundle:true,platform:'browser',format:'iife',write:false,minify:true,target:'es2022'})
+for (const path of ['studio/wardrobe.vlt','human/pieces.json','human/body.glb.gz','human/shapes.bin.gz','atelier.png',...(lab?[]:['audio/afternoon-window.mp3'])])pack(path)
+const entry=lab?'tools/finishPreview.js':'src/main.js'
+const result=await build({entryPoints:[entry],bundle:true,platform:'browser',format:'iife',write:false,minify:true,target:'es2022'})
 const code=result.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
-const styles=['style','market']
+const styles=lab?['tools/finishPreview']:['src/style','src/market']
 const notices=[]
 for(const key of ['humanforge/LICENSE','humanforge/LICENSE.ASSETS.md','three/LICENSE','fflate/LICENSE','lucide/LICENSE']){
   notices.push(key+'\n\n'+await readFile('node_modules/'+key,'utf8'))
 }
 const noticesText=notices.join('\n\n----------------------------------------\n\n')
 const icon='data:image/svg+xml;base64,'+(await readFile('public/velvet.svg')).toString('base64')
-let template=(await readFile('index.html','utf8')).replaceAll('./velvet.svg',icon)
+let template=(await readFile(lab?'tools/finishPreview.html':'index.html','utf8')).replaceAll('./velvet.svg',icon)
 for(const name of styles){
-  const path='src/'+name+'.css',link='<link rel="stylesheet" href="./'+path+'">'
+  const path=name+'.css',link='<link rel="stylesheet" href="./'+path+'">'
   if(!template.includes(link))throw Error('Missing stylesheet link: '+path)
   const css=await readFile(path,'utf8')
   template=template.replace(link,()=>'<style>'+css+'</style>')
 }
-const [before,after,extra]=template.split('<script type="module" src="./src/main.js"></script>')
+const [before,after,extra]=template.split('<script type="module" src="./'+entry+'"></script>')
 if(after===undefined||extra!==undefined)throw Error('Expected one application script in index.html')
 
 // Preserve JSON.stringify's key order and payload, but do not retain every
@@ -72,7 +74,7 @@ async function* page(){
 }
 await mkdir('preview',{recursive:true})
 await writeFile('preview/THIRD-PARTY.txt',noticesText)
-const output='preview/Velvet.html'
+const output=lab?'preview/Velvet-Bake-Studio.html':'preview/Velvet.html'
 const temp=output+'.'+randomUUID()+'.tmp'
 const stream=createWriteStream(temp,{flags:'wx'})
 let created=false
