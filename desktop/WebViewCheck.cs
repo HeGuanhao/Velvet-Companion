@@ -76,9 +76,13 @@ internal sealed class WebViewCheck {
         }
     }
 
-    internal async Task<string> Script(CoreWebView2 core,string name,string code) {
+    internal async Task<string> Script(CoreWebView2 core,string name,string code,bool waitForFirstFrame=false) {
         string result=null;
-        await Step(name,async delegate {result=await core.ExecuteScriptAsync(code);});
+        // A cold software renderer can still have the first WebGL draws
+        // queued after the host receives the mode message. Only that probe
+        // gets a longer deadline, within the same 300s process watchdog.
+        int seconds=software && waitForFirstFrame ? 105 : 45;
+        await Step(name,async delegate {result=await core.ExecuteScriptAsync(code);},seconds);
         return result;
     }
 }

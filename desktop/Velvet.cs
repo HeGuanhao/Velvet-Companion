@@ -478,11 +478,14 @@ class Velvet : Window {
         }
     }
     async Task Verify(){
-        var renderer=await Evaluate("identify renderer",@"(() => {
+        var renderer=await probe.Script(view.CoreWebView2,"identify renderer",@"(() => {
             const gl=document.getElementById('stage').getContext('webgl2');
+            if(!gl || gl.isContextLost())return null;
             const debug=gl.getExtension('WEBGL_debug_renderer_info');
             return gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-        })()");
+        })()",waitForFirstFrame:true);
+        if(String.IsNullOrEmpty(renderer) || renderer=="null" || renderer=="\"\"")
+            throw new Exception("No active WebGL renderer at startup");
         probe.Log("renderer "+renderer);
         await Evaluate("observe test responses",@"(() => {
             window.addEventListener('error',()=>window.checkReason='script error');

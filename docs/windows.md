@@ -65,7 +65,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\desktop\test-migration
 
 脚本通过 [WebView2 初始化选项](../desktop/WebViewCheck.cs) 为同一测试目录中的旧版数据写入程序和游戏请求 WARP。实际使用的图形后端以输出中的 `renderer` 为准。云端运行机也可能使用 SwiftShader。测试等待角度显示与本机保存回执一致，验证姿势切换后的角度，检查 WebGL 状态、画布大小以及每次启动的 10 张网页截图。丢失渲染上下文、单色截图或检查未完成都会使预演失败。
 
-每个进程仍有 300 秒上限。每隔 15 秒输出最近进度，单次脚本调用限时 45 秒，单次截图限时 60 秒。失败时先看末尾的阶段名称和耗时。测试目录中的 `first-check.log` 与 `second-check.log` 记录两次启动，首次截图另存至 `first-frames`，第二次截图保留在测试目录根部。预演不会上传模拟存档或浏览器缓存。
+每个进程仍有 300 秒上限。每隔 15 秒输出最近进度，单次脚本调用限时 45 秒，单次截图限时 60 秒。仅在软件渲染测试中，首次查询渲染器会等待首帧队列，最多 105 秒。WebGL 上下文丢失或渲染器名称为空都会导致检查失败。失败时先看末尾的阶段名称和耗时。测试目录中的 `first-check.log` 与 `second-check.log` 记录两次启动，首次截图另存至 `first-frames`，第二次截图保留在测试目录根部。预演不会上传模拟存档或浏览器缓存。
 
 ```powershell
 $work = New-Item -ItemType Directory -Force -Path .work\native-check
