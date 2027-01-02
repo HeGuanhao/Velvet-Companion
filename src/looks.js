@@ -2,7 +2,8 @@ import {normalSpread} from './vanity.js'
 export const names = ['伊芙', '祁川']
 export const presets = [
   {
-    build:0, muscleTone:0, waistFit:0, chestFit:0, thighFit:0, calfFit:0, volume:.37, pose:'idle', gender:0, age:.129, weight:.433, height:.66, muscle:.36, proportions:.88,
+    build:0, shoulderFit:0, hipFit:0, armFit:0, forearmFit:0, palmFit:0,
+    muscleTone:0, waistFit:0, chestFit:0, thighFit:0, calfFit:0, volume:.37, pose:'idle', gender:0, age:.129, weight:.433, height:.66, muscle:.36, proportions:.88,
     cupSize:.56, firmness:.64, asian:.513, caucasian:.427, african:.06,
     complexion:'satin', skinTexture:.54, skin:'young_caucasian_female2', skinTint:'#f3d4c5', eyes:'#6d4026',
     eyebrows:'eyebrow005', eyebrowColor:'#302022', eyebrowDensity:1, eyelashes:'eyelashes04',
@@ -23,9 +24,10 @@ export const presets = [
     }
   },
   {
-    build:0, muscleTone:0, waistFit:0, chestFit:0, thighFit:0, calfFit:0, volume:.49, pose:'idle', taper:.76, gender:1, age:.082, weight:.45, height:.68, muscle:.61, proportions:.94,
+    build:0, shoulderFit:0, hipFit:0, armFit:0, forearmFit:0, palmFit:0,
+    muscleTone:0, waistFit:0, chestFit:0, thighFit:0, calfFit:0, volume:.49, pose:'idle', taper:.76, gender:1, age:.082, weight:.45, height:.68, muscle:.61, proportions:.94,
     asian:.624, caucasian:.331, african:.045,
-    complexion:'natural', skinTexture:.7, skin:'young_caucasian_male2', skinTint:'#ead5c7', eyes:'#465d5b',
+    complexion:'natural', skinTexture:.7, skin:'young_caucasian_male2', skinTint:'#ead5c7', eyes:'#796d4e',
     eyebrows:'eyebrow012', eyebrowColor:'#201a1a', eyebrowDensity:1, eyelashes:'eyelashes01',
     beard:'shadow', beardColor:'#352823', stubble:.82, lipColor:'#874f46', lipAmount:.33, blushColor:'#b77567', blushAmount:.1,
     shadowColor:'#673d49', shadowAmount:.177, lowerShadowSpread:normalSpread, lowerShadowColor:'#996854', lowerShadowAmount:.085,

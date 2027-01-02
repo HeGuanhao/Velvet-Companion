@@ -160,7 +160,7 @@ internal sealed class ProfileTests {
             &&Convert.ToDouble(p.looks[1]["lowerShadowAmount"])==0,"legacy jaw and lower eye");
         Assert(Convert.ToDouble(p.looks[1]["hairMix"])==0,"legacy hair");
         Assert((string)p.looks[1]["beard"]=="none","no unrequested beard on upgrade");
-        foreach(var k in new[]{"chestFit","thighFit","calfFit"})
+        foreach(var k in new[]{"chestFit","thighFit","calfFit","shoulderFit","hipFit","armFit","forearmFit","palmFit"})
             Assert(p.looks[1].ContainsKey(k)&&Convert.ToDouble(p.looks[1][k])==0,"neutral legacy size "+k);
         Ask("checkin");
         Ask("checkin",null,1,false);
@@ -183,6 +183,7 @@ internal sealed class ProfileTests {
         Ask("claim",null,1,false);
         var trial=new {gender=1,hair="flow_37",clothes=new[]{"top_suit","bottom_tailored","shoes03"},
             chestFit=-.42,thighFit=1.23,calfFit=-.64,muscleTone=-.52,
+            shoulderFit=-.39,hipFit=.27,armFit=.21,forearmFit=-1.16,palmFit=1.12,
             eyewear="glint",handbag="courier",watch="classic",workRole="show",
             earrings=false,earStyle="drop",necklace=true,chainStyle="coin",
             blushStyle="sun",shadowStyle="halo",lowerShadowStyle="wide",lowerShadowSpread=.86,
@@ -231,6 +232,9 @@ internal sealed class ProfileTests {
             &&(string)look["shadowColor"]=="#885e71"&&(string)look["lowerShadowColor"]=="#bf8395","individual eye colours");
         Assert(Convert.ToDouble(look["chestFit"])==-.42&&Convert.ToDouble(look["thighFit"])==1
             &&Convert.ToDouble(look["calfFit"])==-.64,"saved body sliders and bounds");
+        Assert(Convert.ToDouble(look["shoulderFit"])==-.39&&Convert.ToDouble(look["hipFit"])==.27
+            &&Convert.ToDouble(look["armFit"])==.21&&Convert.ToDouble(look["forearmFit"])==-1
+            &&Convert.ToDouble(look["palmFit"])==1,"cast measurements and bounds");
         var face=(Row)look["detail"];
         Assert(Convert.ToDouble(face["sculpt"])==.57&&Convert.ToDouble(face["orbitDepth"])==-.54,"facial sculpt");
         Assert((string)look["complexion"]=="weathered"&&Convert.ToDouble(look["skinTexture"])==.63,"complexion");

@@ -6,29 +6,41 @@ import {garments} from './garments.js'
 
 const {lerp,smoothstep}=MathUtils,tau=Math.PI*2
 export const pleatCount=24
-// Horizontal floor plan of one folded panel. Two very close ridges give the
-// fold a soft edge and the return is darker as it tucks beneath the next one.
-const ridge=[0,.07,.14,.73,.8,.89,.95,1]
-const height=[.08,.12,.33,.90,1,.94,.44,.12]
-export const pleatSides=pleatCount*ridge.length
-// Ten soft gores on the satin skirt, twelve opposed pairs on the
-// school skirt. All profiles retain the same ring order for sitting.
-const boxAngles=[0,.09,.102,.129,.166,.186,.246,.39,.5,.61,.754,.814,.834,.871,.898,.91]
-const boxDepth=[.06,.08,.31,.84,.97,1,.97,.94,.94,.94,.97,1,.97,.84,.31,.08]
+export const pleatSides=pleatCount*8
+// Each pair of arrays describes one repeat in plan. Leave the last column
+// short of 1 since it joins the next repeat. Monotone angles preserve the
+// opaque hem facing when the seated skirt is fitted to the same folds.
+const accordion={
+  angle:[.043,.134,.364,.457,.543,.636,.866,.957],
+  depth:[.035,.184,.826,.987,.987,.826,.184,.035],
+  waist:.915,hem:.547,spread:.054,relief:.023,release:.25
+}
+const box={
+  angle:[.019,.084,.111,.132,.171,.206,.278,.414,.586,.722,.794,.829,.868,.889,.916,.981],
+  depth:[.05,.066,.22,.735,.96,1,.966,.932,.932,.966,1,.96,.735,.22,.066,.05],
+  waist:.932,hem:.604,spread:.056,relief:.029,release:.38
+}
+const midnight={
+  angle:[.026,.089,.132,.214,.336,.485,.637,.759,.816,.864,.923,.967],
+  depth:[.066,.14,.266,.446,.584,.706,.847,.974,1,.925,.479,.117],
+  waist:.91,hem:.603,spread:.043,relief:.025,release:.33
+}
+const profileFor=cut=>cut==='box'?box:cut==='midnight'?midnight:accordion
+export const pleatProfile=cut=>cut.id==='bottom_midnight'?'midnight':cut.pleat
 export function foldAngle(i,cut){
   if(cut==='gore')return tau*i/pleatSides
-  if(cut==='box')return tau*(Math.floor(i/16)+boxAngles[i%16])/12
-  return tau*(Math.floor(i/ridge.length)+ridge[i%ridge.length])/pleatCount
+  const {angle}=profileFor(cut),n=angle.length
+  return tau*(Math.floor(i/n)+angle[i%n])*n/pleatSides
 }
 export function foldHeight(i,cut){
   if(cut==='gore'){
     const phase=10*tau*i/pleatSides
     return .54+.39*Math.cos(phase)-.064*Math.cos(2*phase)
   }
-  if(cut==='box')return boxDepth[i%16]
-  return height[i%ridge.length]
+  const {depth}=profileFor(cut)
+  return depth[i%depth.length]
 }
-export const skirtHem=cut=>cut==='gore'?.374:cut==='box'?.604:.547
+export const skirtHem=cut=>cut==='gore'?.374:profileFor(cut).hem
 
 // Slice the lining after body fitting. Carry both endpoints of each edge
 // through the angular interpolation, preserving the weights on both legs.
@@ -70,25 +82,37 @@ export function fitPleats(a,mesh,cut){
     edges.push(p.getY(x)<p.getY(z)?[x,z]:[z,x])
   }
   const pos=[],uv=[],shade=[],weights=[],indices=[],ids=[],frames=[]
-  const profile=cut.pleat,draft=biasCut(a,profile)
+  const profile=pleatProfile(cut),draft=biasCut(a,profile)
+  const shape=profile==='gore'?{waist:.925,spread:.132,relief:.046,release:.31}:profileFor(profile)
   const rows=draft?.rows??24,n=draft?.sides??pleatSides
-  const hem=draft?.hem??skirtHem(profile),top=draft?.top??(profile===true?.906:.925)
+  const hem=draft?.hem??skirtHem(profile),top=draft?.top??shape.waist
   const seam=[],grain=[]
-  const outer=garments[a.config.clothes[0]].trench
-  const cuff=a.rest.Neck.point.y-.364-.307
-  const spread=profile==='gore'?.132:profile==='box'?.056:.051
-  const amplitude=profile==='gore'?.046:profile==='box'?.028:.019
+  const upper=garments[a.config.clothes[0]],outer=upper.trench
+  let cuff=a.rest.Neck.point.y-.364-.307
+  // A closed blazer also covers the upper pleats. Measure only triangles
+  // in the fitted shell, as the import retains unused source vertices.
+  const jacket=upper.repair==='coat'||upper.repair==='vent'
+  if(jacket){
+    const g=a.root.getObjectByName('clothes-'+a.config.clothes[0]).geometry
+    const p=g.attributes.position
+    let edge=Infinity
+    for(const i of g.index.array){
+      if(Math.abs(p.getX(i))<.224&&p.getY(i)>.57)edge=Math.min(edge,p.getY(i))
+    }
+    if(Number.isFinite(edge))cuff=edge
+  }
+  const {spread,relief,release}=shape
   for(let j=0;j<=rows+2;j++){
     const t=Math.min(1,j/rows),y=lerp(top,hem,t)
-    const ring=section(g,edges,Math.max(y,profile==='box'?.692:.614))
+    const ring=section(g,edges,Math.max(y,cut.pleat==='box'?.692:.614))
     if(!ring)return
     let k=1
     const flare=smoothstep(t,0,.28)*.31+t*.69
     // The weight of a coat presses down the pleats underneath. Let
     // them spring open gradually only below its hem. A long open coat
     // retains the shallow vertical folds visible between the facings.
-    const free=!outer?1:outer==='long'?0:smoothstep(cuff-y,-.016,.207)
-    const strength=(smoothstep(t,0,.31)*.60+t*.40)*lerp(.22,1,free)
+    const free=jacket?smoothstep(cuff-y,.004,.135):!outer?1:outer==='long'?0:smoothstep(cuff-y,-.016,.207)
+    const strength=(smoothstep(t,0,release)*.60+t*.40)*lerp(.22,1,free)
     for(let i=0;i<n;i++){
       const node=draft?.nodes[Math.min(j,rows)*n+i]
       let angle=node?.angle??foldAngle(i,profile)
@@ -101,8 +125,8 @@ export function fitPleats(a,mesh,cut){
       const fold=foldHeight(i,profile)
       const x=lerp(l.x,r.x,blend),z=lerp(l.z,r.z,blend)
       const offset=node?dressBias(node,Math.hypot(x,z-.024),t,free)
-        :.002+spread*flare*t*free+amplitude*fold*strength
-      const depth=offset-(j>rows?(j-rows)*.0023:0)
+        :.0034+spread*flare*t*free+relief*fold*strength
+      const depth=offset-(j>rows?(j-rows)*.0023:0)-(jacket?.004*(1-free):0)
       const xx=x+Math.sin(angle)*depth
       const zz=z+Math.cos(angle)*depth
       const yy=y+(node?node.delta:t*.002*(1-fold))+(j===rows+2?.015:0)
@@ -138,21 +162,18 @@ export function fitPleats(a,mesh,cut){
       }
     }
   }
-  if(draft){
-    // Stitch the inside of a blind hem to the *previous shaped course*.
-    // A vertical return protrudes through a flare as soon as a fold runs
-    // on the bias. Reuse the identical skin influences on the turned edge.
-    for(let i=0;i<n;i++){
-      const a=(rows-1)*n+i,b=(rows+2)*n+i
-      const x=pos[3*a],z=pos[3*a+2]-.024
-      const pull=1-.0047/Math.max(.1,Math.hypot(x,z))
-      pos[3*b]=x*pull
-      pos[3*b+1]=pos[3*a+1]
-      pos[3*b+2]=.024+z*pull
-      for(let h=0;h<4;h++){
-        weights[4*b+h]=weights[4*a+h]
-        ids[4*b+h]=ids[4*a+h]
-      }
+  // Sew the return into the previous shaped course. Copy the complete
+  // skinning here so the turned allowance stays inside a flaring hem.
+  for(let i=0;i<n;i++){
+    const a=(rows-1)*n+i,b=(rows+2)*n+i
+    const x=pos[3*a],z=pos[3*a+2]-.024
+    const pull=1-.0047/Math.max(.1,Math.hypot(x,z))
+    pos[3*b]=x*pull
+    pos[3*b+1]=pos[3*a+1]
+    pos[3*b+2]=.024+z*pull
+    for(let h=0;h<4;h++){
+      weights[4*b+h]=weights[4*a+h]
+      ids[4*b+h]=ids[4*a+h]
     }
   }
   const geo=new BufferGeometry()

@@ -1,5 +1,7 @@
 import {Quaternion,MathUtils,Vector3} from 'three'
 
+import {settleStance} from './phrasing.js'
+
 // Blender actions are relative to the authored rest axes. Convert to each
 // player's own joint frame; length and location always come from their body.
 const tracks=new WeakMap()
@@ -79,4 +81,5 @@ export function applyStance(actor,id,time){
     joint.quaternion.copy(from).multiply(tmp).multiply(to)
     k+=4
   }
+  settleStance(actor,id,f/last)
 }

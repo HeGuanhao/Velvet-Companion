@@ -2,35 +2,15 @@
 
 在衣帽间点「发型」，可切到正面、左右两侧、背面和发顶。拖动角色可连续旋转，滚轮可以切换半身和面部特写。切换同一角色的发型会保留观察角度，方便比较。发色支持混色、挑染和渐变。
 
-## 0.4.3 的 21 款发型
+## 0.4.9 的 21 款发型
 
-[实机转头演示](media/atelier-043.mp4)从第 8 秒开始展示发型。下图按衣柜中的顺序排列。每款都可以在游戏里调整发色与蓬松度。
+![伊芙的轻柔长发和祁川的分缝微卷近景转一圈](media/portraits-049.gif)
 
-### 祁川
+这两款默认发型使用[角色包里的引导线](../tools/blender/live/README.md)。切到其他款式沿用衣柜的发束和配色，调整脸型和耳朵后仍可换回默认发型。
 
-正面看三七侧分的发际线和自然短发的前刺，转到耳侧看鬓角。束发和松影卷烫可以从背面比较后颈的长度和收束。
+![换装时试用不同发型和墨镜](media/closet-049.gif)
 
-[![祁川的 11 款男发，正面、侧面与背面](media/hair-m-043.jpg)](media/hair-m-043.jpg)
-
-### 伊芙
-
-轻柔长发和法式大波浪可以从正面对照发根和肩前的发束。转到侧后方，观察飒爽高马尾的扎点，以及缎带半扎卷的上下两层。
-
-[![伊芙的 10 款女发，正面、侧面与背面](media/hair-f-043.jpg)](media/hair-f-043.jpg)
-
-## 历史版本
-
-**0.4.1 发顶对照**　[十款女发一览](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Hair-0.4.1.jpg)　·　[新旧版本对照图册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Portraits-0.4.1.html)　·　[转头演示](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.1/Velvet-Portraits-0.4.1.mp4)
-
-图册下载后用浏览器打开，点「伊芙 · 发顶」。每款有 9 个角度，可以放大查看发根。女 01 轻柔长发从正面看分缝，女 02 法式大波浪从斜前方看弧度。选「头顶」后切换款式，可以在相同角度比较中分、侧分和扎发。
-
-**0.4.0 四面图**　[祁川 11 款](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/Velvet-M-Grooms.html)　·　[伊芙 10 款](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.4.0/Velvet-F-Grooms.html)
-
-两本图册按衣柜顺序排版。先浏览正面，再向下看斜前、侧面和背面，点开图片可看原图。0.4.0 重做了 21 款发束，旧存档的款号、购买记录和发色仍然有效。捏脸时可以用「露眉预览」暂时收起刘海。
-
-旧版 [0.3.2 离线图鉴](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Hair-0.3.2.html)按角色分别编号，男 01 至 11，女 01 至 10。点「四面总览」可并排比较正面、45 度、90 度和背面，再点任意角度打开单款。每款有九个角度，左右两侧可切换小耳、默认耳型和大耳。点「耳周特写」可看耳饰和鬓角如何跟着移动。全册共 399 张实机图，另有[四面图手册](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Lookbook-0.3.2.pdf)和[转身视频](https://github.com/HeGuanhao/Velvet-Companion/releases/download/v0.3.2/Velvet-Styles-0.3.2.mp4)。参考照片只用于观察造型，原图留在各来源网站。
-
-下表中的 04C 等编号对应各款的造型参考，点来源可查看原网页。
+[查看上一版的发型对照和历史素材](https://github.com/HeGuanhao/Velvet-Companion/blob/v0.4.8/docs/hairstyles.md)
 
 ## 祁川
 
@@ -72,7 +52,7 @@
 ## 新增款式后如何检查
 
 1. 在 `src/catalog.js` 添加稳定的编号与名称，在 `src/wardrobe.js` 填分组。男性和女性的同名编号分别计入衣柜。
-2. 男款在 [barber.js](../src/barber.js) 登记，独立剪裁可放在 [cuts](../src/cuts) 目录。以 [三七侧分](../src/cuts/sidePart.js) 为例，`shape` 按左右两侧生成发束，可复用两鬓、内层和过渡发束。`shape.rim` 在耳廓定位后微调轮廓。女款从 [layers.js](../src/layers.js) 接入。引导线坐标以双眼高度为零点，单位为毫米。超过肩部的发型还要启用衣领避让。
+2. 变更默认发型时，在角色工程检查发根、发际线和引导线，再重新导出角色包。新增衣柜款式时，男款在 [barber.js](../src/barber.js) 登记，独立剪裁可放在 [cuts](../src/cuts) 目录。以 [三七侧分](../src/cuts/sidePart.js) 为例，`shape` 按左右两侧生成发束，可复用两鬓、内层和过渡发束。`shape.rim` 在耳廓定位后微调轮廓。女款从 [layers.js](../src/layers.js) 接入。引导线坐标以双眼高度为零点，单位为毫米。超过肩部的发型还要启用衣领避让。
    在 `grooms.js` 用 `sideburn` 标记耳前小束，`barber.js` 的 `behindEar` 标记耳后小束。[earContour.js](../src/earContour.js) 按左右耳的 `_MH` 顶点追踪耳廓，给发束分配跟随位置。披发可用 `tuck` 指定挂耳的一侧，扎发用 `up` 标记。调整头宽、耳朵大小和朝向后，检查两边的鬓角、耳轮上缘和耳后发根。
 
    [parting.js](../src/parting.js) 调整额前分缝和发束走向。齐刘海沿用原有轮廓。男款的 `nape` 控制后颈长度，[nape.js](../src/nape.js) 让耳后斜线接入后颈中央，束发则单独向发结收拢。

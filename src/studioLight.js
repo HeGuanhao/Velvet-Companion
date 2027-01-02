@@ -254,20 +254,34 @@ export function studioLight(renderer,scene,camera,lamps,sky,originalRoom,lowPowe
   Object.assign(sun.shadow.camera,{left:-1.26,right:1.26,top:2.05,bottom:-.49,near:.2,far:13})
   // Balanced with the high-contrast AgX plate. Keep some of the
   // existing ACES toe so wool and black hair retain their colour.
-  const values={strength:1.04,exposure:1.14,indirect:.514}
-  let floor=null,optics=null,room=null,mode=lowPower?0:2,live=-1,cheap=lowPower
+  const values={strength:.95,exposure:1.135,indirect:.532}
+  let floor=null,optics=null,room=null,mode=lowPower?0:2,live=-2,cheap=lowPower
   function point(l,color,power,x,y,z){
     l.color.setHex(color);l.intensity=power;l.position.set(x,y,z)
   }
   function apply(next){
     if(next===live)return
-    sun.castShadow=next!==0&&!cheap
-    if(next===0){
+    sun.castShadow=next>0&&!cheap
+    if(next<=0){
       renderer.toneMapping=T.NoToneMapping
       renderer.toneMappingExposure=1
       scene.environment=originalRoom()
       scene.environmentIntensity=.28
       for(const args of base)point(...args)
+      if(next===-1){
+        // The transparent desktop needs neither the HDR compositor nor
+        // another shadow map. Keep the window direction and a soft rim.
+        // The direct pass uses a single exposure curve. No HDR target or
+        // screen-space filtering of transparent desktop pixels.
+        renderer.toneMapping=T.ACESFilmicToneMapping
+        renderer.toneMappingExposure=1.005
+        scene.environmentIntensity=.247
+        point(key,0xfff7f2,2.22,-4.48,5.32,3.63)
+        point(fill,0xfff2ee,.581,2.93,1.63,4.64)
+        point(sun,0xffdec2,1.44,-2.98,3.39,-7.15)
+        point(edge,0xffefea,.602,3.21,4.02,-3.71)
+        point(sky,0xf5f7ff,.415,0,1,0)
+      }
       Object.assign(key.shadow,{radius:3.5,intensity:.55,normalBias:.002,bias:-.00015})
     }else{
       if(!optics&&!cheap){
@@ -285,17 +299,17 @@ export function studioLight(renderer,scene,camera,lamps,sky,originalRoom,lowPowe
       scene.environmentIntensity=cheap?.36:values.indirect
       // Blender looks along +Y, Three's camera along -Z. A warm sun at
       // (-2.98,7.15,3.39) hits the rear-left edge, not the front of the face.
-      point(key,0xfff9f7,2.51,-4.48,5.32,3.63)
-      point(fill,0xdfefff,.498,2.93,1.63,4.64)
+      point(key,0xfff8f5,2.42,-4.48,5.32,3.63)
+      point(fill,0xf0eff7,.624,2.93,1.63,4.64)
       point(sun,0xffe4c6,1.82,-2.98,3.39,-7.15)
       point(edge,0xfff4f1,.728,3.21,4.02,-3.71)
       point(sky,0xeaf2ff,.418,0,1,0)
-      Object.assign(key.shadow,{radius:3.32,intensity:.835,normalBias:.0011,bias:-.000065})
+      Object.assign(key.shadow,{radius:3.04,intensity:.79,normalBias:.0022,bias:-.00015})
     }
     live=next
   }
   function reset(){
-    live=-1
+    live=-2
     floor?.dispose();floor=null
     room?.dispose();room=null
     optics?.dispose();optics=null
@@ -305,7 +319,7 @@ export function studioLight(renderer,scene,camera,lamps,sky,originalRoom,lowPowe
   // Restore it even if a render target allocation fails during a zoom.
   const selected=[]
   function render(pet=false){
-    const next=pet?0:mode
+    const next=pet?-1:mode
     try{
       if(!pet&&!cheap){
         for(const a of cast){
@@ -330,8 +344,43 @@ export function studioLight(renderer,scene,camera,lamps,sky,originalRoom,lowPowe
       selected.length=0
     }
   }
+  // Keep the key's angle constant. A millimetre-wide shadow texel made
+  // a crosshatch on brows and foreheads; move the orthographic window
+  // with the lens instead of allocating a second large texture per face.
+  const centre=new T.Vector3(),dir=new T.Vector3(),offset=new T.Vector3()
+  const originalKey=base[0].slice(3),windowKey=[-4.48,5.32,3.63]
+  function focusShadow(next){
+    const lens=key.shadow.camera
+    if(next>0&&!cheap){
+      camera.getWorldDirection(dir)
+      const depth=camera.position.z/Math.max(.2,-dir.z)
+      const height=2*depth/camera.projectionMatrix.elements[5]
+      const scale=Math.max(height,Math.min(camera.aspect,2.2)*height*.74)
+      const zoom=T.MathUtils.clamp(1.76/scale,1,3.15)
+      const mix=T.MathUtils.smoothstep(zoom,1,1.6)
+      centre.copy(camera.position).addScaledVector(dir,depth)
+      // Make room for paired faces at portrait distance.
+      lens.zoom=cast.every(a=>a.root.visible)&&cast.length>1?Math.min(zoom,1.94):zoom
+      // A chin-sized occluder should leave a soft transition across the
+      // neck, even when the local map has zoomed well into the face.
+      key.shadow.radius=T.MathUtils.lerp(3.04,5.88,mix)
+      key.shadow.intensity=T.MathUtils.lerp(.79,.635,mix)
+      key.shadow.normalBias=T.MathUtils.lerp(.00225,.00142,mix)*Math.min(1.42,1536/key.shadow.mapSize.x)
+      key.shadow.bias=T.MathUtils.lerp(-.000155,-.000094,mix)
+      centre.lerpVectors(offset.set(0,1.15,0),centre,mix)
+    }else{
+      centre.set(0,1.15,0)
+      lens.zoom=1
+    }
+    // Reconstruct from the stored base to avoid accumulating float drift.
+    const anchor=next===0?originalKey:windowKey
+    key.position.fromArray(anchor).add(centre).y-=1.15
+    key.target.position.copy(centre)
+    lens.updateProjectionMatrix()
+  }
   function draw(next){
     apply(next)
+    focusShadow(next)
     for(const a of cast)if(a.hair)a.hair.castShadow=!!(next>0&&optics)
     if(next>0&&optics){
       try{
@@ -346,6 +395,7 @@ export function studioLight(renderer,scene,camera,lamps,sky,originalRoom,lowPowe
       reset()
       for(const a of cast)if(a.hair)a.hair.castShadow=false
       apply(0)
+      focusShadow(0)
     }
     renderer.render(scene,camera)
   }

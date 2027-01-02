@@ -1,8 +1,8 @@
 import {Vector3} from 'three'
 import {workPose} from './workMotion.js'
-import {fittingPose} from './fitting.js'
+import {fittingPose,turnJoint} from './fitting.js'
 import {carryPose} from './wearables.js'
-import {plantFeet} from './standing.js'
+import {plantFeet,followTread} from './standing.js'
 import {applyStance} from './choreography.js'
 import {moveArm,presentHand} from './motion.js'
 export {gestures,gestureAt} from './motion.js'
@@ -60,12 +60,53 @@ function fitContact(a,pose){
   gradeShirt(a)
 }
 
+// Place the response in the torso before reaching with the arm. Keep
+// seated contacts, waist, work props and the hand on the shirt anchored.
+function bodyAnswer(a,p,g){
+  if(!g?.cue||p.seated||p.id==='hip'||a.config.workRole||a.fitting)return
+  const {id,t,blend,cue}=g
+  const d=Math.PI/180
+  const gather=Math.sin(2*Math.PI*t)*blend
+  const settle=blend*Math.sin(Math.PI*t)
+  if(id==='spin'){
+    // Look into the turn, lift the trailing foot and settle onto the
+    // other forefoot. Never alter a seated pair or the stored shoe plant.
+    turnJoint(a,'Spine',.014*settle,.141*gather,.029*gather)
+    turnJoint(a,'Spine2',-.016*settle,.096*gather,-.021*gather)
+    if(p.id==='idle'||p.id==='relaxed'){
+      const beat=cue.turn*Math.PI*4
+      for(const [side,k] of [['Left',1],['Right',-1]]){
+        const lift=Math.max(0,k*Math.sin(beat))**2*blend
+        const pivot=k*Math.cos(beat)*blend
+        turnJoint(a,side+'UpLeg',-.094*lift,.081*pivot,.018*k*lift)
+        turnJoint(a,side+'Leg',.217*lift,0,0)
+        turnJoint(a,side+'Foot',-.096*lift,.097*pivot,.008*k*lift)
+      }
+      if(blend>0)followTread(a)
+    }
+    return
+  }
+  if(id==='thanks')return
+  const turn=id==='look'||id==='distant'||id==='listen'||id==='focus'
+  const bow=id==='exhale'||id==='nod'||id==='rest'
+  const hand=cue.arm||0
+  const yaw=cue.yaw*d*(turn?.24:.068)-.035*hand
+  const pitch=cue.pitch*d*(bow?.29:.071)-.011*gather
+  const roll=.12*cue.roll*d+.021*hand
+  turnJoint(a,'Spine2',pitch,yaw,roll)
+  if(hand&&!a.worn.handbag){
+    turnJoint(a,'LeftArm',.046*hand,0,.026*hand)
+    turnJoint(a,'LeftForeArm',-.036*gather,.031*hand,0)
+  }
+}
+
 export function poseBody(a,reaction,time){
   const m=a.male,hips=a.rest.Hips.point, p=poseFor(a.config)
   const v=(...q)=>new Vector3(...q)
   applyStance(a,p.seated&&lowerCut(a.config).paired?'skirt':p.id,time)
   if(!p.seated)plantFeet(a,p)
   releaseContact(a,p)
+  bodyAnswer(a,p,reaction)
   if(!p.seated&&a.gathered)foldCloth(a,false)
   if(p.seated){
     const skirt=lowerCut(a.config).paired
@@ -126,7 +167,7 @@ export function poseBody(a,reaction,time){
   }else if(p.id==='cover'){
     reach(a,'Right',v(-.20,hips.y+.012,.153),v(-1,0,-.94))
   }else if(p.id==='salute'||p.id==='peace'){
-    presentHand(a,p,p.id==='peace'?'peace':'wave')
+    presentHand(a,p,p.id==='peace'?'peace':'wave',time)
   }
   if(reaction?.id==='exhale'&&!p.seated){
     const angle=reaction.cue.shoulder*Math.PI/180

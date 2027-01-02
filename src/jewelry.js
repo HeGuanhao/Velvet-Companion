@@ -69,12 +69,18 @@ function neckline(actor,pendant){
   const patch=new Surface(new T.Vector3(0,-215,0),new T.Vector3(0,0,1),300,263)
   const inverse=pendant.matrixWorld.clone().invert(),transform=new T.Matrix4()
   const sample=new T.Vector3()
-  for(const mesh of [actor.root.getObjectByName('body'),...wornUpper(actor)]){
+  const skin=actor.model?.skin.mesh
+  for(const mesh of [skin??actor.root.getObjectByName('body'),...wornUpper(actor)]){
     transform.multiplyMatrices(inverse,mesh.matrixWorld)
     patch.add({
-      geometry:mesh.geometry,
+      material:skin?mesh.material:null,
+      // The portrait and body meet just above the collar. Recover the
+      // unmasked neckline from the bind mesh for this contact pass.
+      geometry:mesh===skin?{attributes:mesh.geometry.attributes,index:{
+        array:actor.model.asset.buffers['skin.t'],count:actor.model.asset.buffers['skin.t'].length
+      }}:mesh.geometry,
       getVertexPosition(i,p){return mesh.getVertexPosition(i,p).applyMatrix4(transform)}
-    },p=>p.y>actor.eyeY-.383&&p.y<actor.eyeY-.058&&Math.abs(p.x)<.142&&p.z>-.049)
+    },p=>p.y>actor.eyeY-.383&&p.y<actor.eyeY-.058&&Math.abs(p.x)<.142&&p.z>(skin?-.15:-.049))
   }
   return (x,y)=>Math.max(-143,-patch.gap(sample.set(x,y,0)))
 }
@@ -84,9 +90,9 @@ function neckline(actor,pendant){
 // with an unrelated shoulder triangle. The final two links turn into the
 // visible front chain, keeping their pitch continuous across the shoulder.
 function collarArc(actor,pendant,height){
-  const body=actor.root.getObjectByName('body')
+  const body=actor.model?.skin.mesh??actor.root.getObjectByName('body')
   const inverse=pendant.matrixWorld.clone().invert().multiply(body.matrixWorld)
-  const positions=body.geometry.attributes.position,ix=actor.baseIndex
+  const positions=body.geometry.attributes.position,ix=actor.model?.asset.buffers['skin.t']??actor.baseIndex
   const m=actor.male,level=-height+(m?12:9)
   const memo=new Array(positions.count)
   const point=i=>{
@@ -95,7 +101,12 @@ function collarArc(actor,pendant,height){
     if(dy<.065||dy>.222||Math.abs(positions.getX(i))>.142)return memo[i]=null
     return memo[i]=body.getVertexPosition(i,new T.Vector3()).applyMatrix4(inverse)
   }
-  const cuts=[]
+  const cuts=[],sides=[]
+  if(actor.model)for(const sign of [-1,1]){
+    const view=new Surface(new T.Vector3(0,-height,-106),new T.Vector3(sign,0,0),198,119)
+    const cache=[]
+    sides.push({view,map:(i,p)=>cache[i]??=view.project(p,new T.Vector3())})
+  }
   function cross(p,q){
     if((p.y<level)===(q.y<level))return
     const t=(level-p.y)/(q.y-p.y)
@@ -106,6 +117,7 @@ function collarArc(actor,pendant,height){
     const a=point(ix[i]);if(!a)continue
     const b=point(ix[i+1]),c=point(ix[i+2]);if(!b||!c)continue
     cross(a,b);cross(b,c);cross(c,a)
+    for(const {view,map} of sides)view.triangle(map(ix[i],a),map(ix[i+1],b),map(ix[i+2],c))
   }
   const x=c=>c[0],z=c=>c[1]
   const low=Math.min(...cuts.map(z)),high=Math.max(...cuts.map(z))
@@ -125,20 +137,66 @@ function collarArc(actor,pendant,height){
       const [t,b]=polar[j-1],[u,c]=polar[j]
       if(u-t<1.07)r=T.MathUtils.lerp(b,c,(angle-t)/(u-t))
     }
-    const d=T.MathUtils.clamp(r,m?41:32,m?77:62)+2.32
+    const d=T.MathUtils.clamp(r,m?41:32,m?77:62)+(actor.model?3.75:2.32)
     return [cx+Math.sin(angle)*d,level,cz-Math.cos(angle)*d]
   }
-  return {back:at(0),side(s,front){
+  return {back:at(0),keep(p,surface,k){
+    const patch=sides[+(p.x>cx)].view
+    const side=patch.gap(p)
+    if(!Number.isFinite(side))return
+    const front=p.z>cz+20?p.z-surface(p.x,p.y):-Infinity
+    if(front>side&&Math.abs(p.x-cx)<(m?49:36)){
+      p.z+=k*T.MathUtils.clamp(1.78-front,0,2.5)
+    }else if(p.z>cz-31&&front<2.7){
+      p.addScaledVector(patch.n,k*T.MathUtils.clamp(2.26-side,0,2.5))
+    }
+  },side(s,front){
     const arc=[.38,.79,1.22,1.53].map(t=>at(s*t))
     // Keep a stand collar between the chain and the viewer at the back.
     arc[1][1]-=.29
     arc[2][1]-=1.28
     const last=arc[3]
-    last[0]=T.MathUtils.lerp(last[0],front[0],.28)
+    last[0]=actor.model?s*Math.max(Math.abs(last[0]),Math.abs(front[0])+1.1):T.MathUtils.lerp(last[0],front[0],.28)
     last[1]=T.MathUtils.lerp(last[1],front[1],.48)
     last[2]=Math.min(front[2]-3.5,T.MathUtils.lerp(last[2],front[2],.26))
+    if(actor.model){
+      // Extra stations wrap the thin outer wall close to the ears.
+      arc.splice(2,0,at(s*1.014))
+      arc.splice(4,0,at(s*1.405))
+      // Begin the descent behind the side of the neck. Two lengths part
+      // gradually at this point instead of doubling up over the shoulder.
+      for(let j=0;j<arc.length;j++){
+        const u=(j+1)/arc.length
+        arc[j][1]=T.MathUtils.lerp(level,front[1],u*u*.93)
+      }
+    }
     return arc
   }}
+}
+
+// Walk a smooth arc around the sides of the moving throat. A single
+// straight segment between the horizontal collar ring and the hanging
+// front makes a right angle, especially with the shorter double chain.
+function softenArc(ctrl,collar,surface){
+  const path=new T.CatmullRomCurve3(ctrl.map(p=>new T.Vector3(...p)),true)
+  path.arcLengthDivisions=360
+  const n=120,ring=path.getSpacedPoints(n).slice(0,n),mid=n/2
+  const d=new T.Vector3(),old=ring.map(p=>p.clone())
+  // Preserve the front pendant and the rise over a fitted lapel. Only
+  // relax the curves over the nape and sides, projecting back outside
+  // the skin after each pass. The result is cached for this outfit/pose.
+  for(let pass=0;pass<52;pass++){
+    for(let i=0;i<n;i++)old[i].copy(ring[i])
+    for(let i=0;i<ring.length;i++){
+      const weight=T.MathUtils.smoothstep(Math.abs(i-mid)/mid,.21,.43)
+      if(weight===0)continue
+      const p=ring[i]
+      d.addVectors(old[(i+n-1)%n],old[(i+1)%n]).multiplyScalar(.5)
+      p.lerp(d,.73*weight)
+      collar.keep(p,surface,weight)
+    }
+  }
+  return [...ring.map(p=>p.toArray()),ring[0].toArray()]
 }
 
 function drapeChains(actor,pendant){
@@ -149,7 +207,7 @@ function drapeChains(actor,pendant){
   const open=['top_shirt','top_jacket','top_blouse','top_cardigan'].includes(actor.config.clothes[0])
   const suit=/suit|tux/.test(actor.config.clothes[0])
   const choice=actor.config.chainStyle
-  const width=m?open?48:59:51
+  const width=m?open?48:59:actor.model?47:51
   const height=m?(open||suit?147:138):134
   const collar=collarArc(actor,pendant,height)
   for(const k of choice==='plain'?[0]:choice==='coin'?[1]:[0,1]){
@@ -163,10 +221,14 @@ function drapeChains(actor,pendant){
       // A moving shoulder drags the tips of a collar more than it moves
       // the sternum. Sample diagonally as well as across the centreline.
       let z=Math.max(back,surface(x,y))
-      for(const s of [-1,1])z=Math.max(z,
+      if(actor.model){
+        for(const s of [-1,1])z=Math.max(z,
+          surface(x+s*1.55,y),surface(x,y+s*1.85),
+          surface(x+s*2.2,y+1.8)-.72,surface(x+s*2.2,y-1.8)-.72)
+      }else for(const s of [-1,1])z=Math.max(z,
         surface(x+s*3,y),surface(x,y+s*3.9),
         surface(x+s*5.4,y+4)-.9,surface(x+s*5.4,y-4)-.9)
-      const allowance=m?2.56+2.87*u*u:2.19+2.16*u*u
+      const allowance=actor.model?(m?1.68:1.48)+1.04*u*u:m?2.56+2.87*u*u:2.19+2.16*u*u
       points.push([x,y,z+allowance])
     }
     // A chain spans hollows. Constrain the slope first, then smooth without
@@ -175,7 +237,7 @@ function drapeChains(actor,pendant){
       points.reverse()
       for(let i=1;i<points.length;i++){
         const [x,y,z]=points[i-1],p=points[i]
-        p[2]=Math.max(p[2],z-.89*Math.hypot(x-p[0],y-p[1]))
+        p[2]=Math.max(p[2],z-(actor.model?1.43:.89)*Math.hypot(x-p[0],y-p[1]))
       }
     }
     for(let pass=0;pass<9;pass++){
@@ -185,8 +247,10 @@ function drapeChains(actor,pendant){
       }
     }
     const [x,y,z]=points[30]
-    const line=chain(pendant,[collar.back,...collar.side(-1,points[0]),...points,
-      ...collar.side(1,points[60]).reverse(),collar.back],m?1.07:.91,mat,block)
+    const arch=[collar.back,...collar.side(-1,points[0]),...points,
+      ...collar.side(1,points[60]).reverse()]
+    const path=actor.model?softenArc(arch,collar,surface):[...arch,collar.back]
+    const line=chain(pendant,path,m?1.07:.91,mat,block)
     line.castShadow=true
     if(k){
       const kind=choice==='coin'?(m?'medal_0':'medal_1'):m?'tag':'pear'
@@ -268,10 +332,10 @@ export function adorn(actor){
   place(lobes,'Head')
   // Stable MakeHuman IDs locate the two piercings even across UV splits.
   // Attach the pivot to the actual surface normal after every ear morph.
-  const {position:p,normal:n}=actor.root.getObjectByName('body').geometry.attributes
+  const {position:p,normal:n}=(actor.model?.face.geo??actor.root.getObjectByName('body').geometry).attributes
   const origin=actor.eyes.geometry.boundingBox.max.z
   const out=new T.Vector3()
-  actor.earVertices??=[5464,12063,5453,12052].map(id=>actor.vertexIds.indexOf(id))
+  actor.earVertices=actor.model?.ears??[5464,12063,5453,12052].map(id=>actor.vertexIds.indexOf(id))
   for(const mount of actor.jewelry.mounts){
     const {sign,upper,pivot}=mount
     const j=actor.earVertices[(sign>0?1:0)+(upper?2:0)]
@@ -283,7 +347,7 @@ export function adorn(actor){
     mount.vertex=j
   }
   const key=[actor.config.clothes[0],actor.config.chainStyle,actor.config.build,actor.config.waistFit,actor.config.taper,actor.config.chestFit,
-    actor.config.detail.neckWidth,actor.config.detail.neckLength,actor.eyeY,origin,actor.config.cupSize,actor.config.firmness,actor.config.muscleTone].join('/')
+    actor.config.shoulderFit,actor.config.armFit,actor.config.detail.neckWidth,actor.config.detail.neckLength,actor.eyeY,origin,actor.config.cupSize,actor.config.firmness,actor.config.muscleTone].join('/')
   if(actor.jewelry.fit!==key){
     clearChains(actor.jewelry)
     actor.jewelry.fit=key

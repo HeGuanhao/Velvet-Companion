@@ -49,6 +49,16 @@ function handFrame(a,key,axis,normal){
   return {across:tangent,rotation:basis(axis,tangent).multiply(basis(toward,across).invert())}
 }
 
+// A lifted hand passes through a forward pointing, thumb-up position.
+// Directly slerping a hanging palm into an upright one changes branches
+// close to 180 degrees and can invert the fingers in just one frame.
+export function neutralReach(a,side){
+  const key=side+'Hand',k=side==='Left'?1:-1
+  const axis=v(-.079*k,.163,.984).normalize()
+  const {rotation}=handFrame(a,key,axis,v(k,.075,.109))
+  return a.root.getWorldQuaternion(new Quaternion()).multiply(rotation).multiply(a.rest[key].w)
+}
+
 // Articulate the hand in a palm-local frame. Each phalanx has its own
 // cumulative bend so a closed finger curves into the hand instead of
 // spinning all three bones around the wrist.
@@ -107,7 +117,7 @@ export function poseHand(a,side,axis,palm,form='wave',flex=0){
         set(finger,k+1,axis.clone().multiplyScalar(up).addScaledVector(across,out).addScaledVector(n,-front))
         continue
       }
-      const t=bend[k]+flex*(.48+k*.29)
+      const t=bend[k]+flex*(.48+k*.29)*(wave?(.76+i*.17):1)
       if(peace&&closed){
         // Follow the same hinge through 180 degrees. Directly aiming
         // each tip at its opposite axis can flip the distal phalanx.
@@ -136,7 +146,7 @@ const sideFor=kind=>kind==='floor'||kind.startsWith('belt/')||(kind.startsWith('
 // Use the actual outer shell. Broad bind-space windows reject sleeves,
 // the other arm and any portion of hair hanging in front of the body.
 function target(a,kind){
-  const h=a.rest.Hips.point.y,body=a.root.getObjectByName('body')
+  const h=a.rest.Hips.point.y,body=handSurface(a)
   const [,lower]=a.fabric
   if(kind.startsWith('chest/')){
     const side=sideFor(kind),s=side==='Right'?-1:1
@@ -146,7 +156,7 @@ function target(a,kind){
     const axis=v(-s,.36,-.07).normalize()
     const torso=p=>Math.abs(p.x)<(a.male?.206:.16)&&p.y>h+.1&&p.y<h+.59&&p.z>-.018
     const map=new Surface(anchor,n,.49,96).add(body,torso)
-    for(const layer of [...wornUpper(a),a.welts,a.detailMesh.mesh])if(layer?.geometry.index)map.add(layer,torso)
+    for(const layer of [...wornUpper(a),a.welts,a.model?null:a.detailMesh.mesh])if(layer?.geometry.index)map.add(layer,torso)
     const goal=map.place(anchor.clone(),a.male?.024:.022).addScaledVector(axis,a.male?-.089:-.076)
     return {goal,n,axis,pole:v(s,-1,-.15),gap:p=>map.gap(p)}
   }
@@ -213,9 +223,13 @@ function curl(a,key,kind,axis,n,across){
   }
 }
 
+// Use the currently dressed skin when there is a welded character. Its
+// finger and palm IDs differ from the original fitting cage.
+export const handSurface=a=>a.model?.skin.mesh??a.root.getObjectByName('body')
+
 export function handSamples(a,key){
   if(a.handProbes?.[key])return a.handProbes[key]
-  const body=a.root.getObjectByName('body')
+  const body=handSurface(a)
   const {skinIndex,skinWeight}=body.geometry.attributes
   const samples=[]
   for(const i of new Set(body.geometry.index.array)){
@@ -245,11 +259,21 @@ function hipSurface(a,s){
   const sleeve=p=>side(p)&&Math.abs(p.x)<.238
   for(const layer of [a.bottom,a.welts,a.pleats])if(layer)patch.add(layer,side)
   for(const layer of wornUpper(a))patch.add(layer,sleeve)
+  if(a.tails){
+    // These panels are generated below the sewn belt independently of
+    // the jacket. Fit them before sampling the side, including the pocket.
+    if(!fit.tailReady){
+      a.root.updateMatrixWorld(true)
+      a.tails.drape(false)
+      fit.tailReady=true
+    }
+    patch.add(a.tails.mesh,side,false)
+  }
   return fit[key]=patch
 }
 
 export function fingerGap(a,name){
-  const s=name==='Left'?1:-1,body=a.root.getObjectByName('body')
+  const s=name==='Left'?1:-1,body=handSurface(a)
   const patch=hipSurface(a,s),temp=v()
   let gap=Infinity
   for(const [i] of handSamples(a,name+'Hand')){
@@ -262,6 +286,10 @@ export function fingerGap(a,name){
 
 export function clearHands(a,pose){
   if(pose.seated)return
+  // The fitting-room camera rotates the scene root. Refresh the inverse
+  // bind on the nested skin before testing a cached flank on the first
+  // frame after a turn. Bone-only updates leave the previous inverse here.
+  if(a.model)a.root.updateMatrixWorld(true)
   for(const [name,s] of [['Left',1],['Right',-1]]){
     if((s>0&&pose.id==='hip')||(s<0&&['salute','peace','runway'].includes(pose.id)))continue
     const arm=name+'Arm',lower=name+'ForeArm'
@@ -287,7 +315,7 @@ export function clearHands(a,pose){
 export function clearance(a,kind){
   const key=sideFor(kind)+'Hand'
   const {gap}=a.contactCache.get(kind)
-  const body=a.root.getObjectByName('body'),temp=v()
+  const body=handSurface(a),temp=v()
   a.root.updateMatrixWorld(true)
   let palm=Infinity,min=Infinity
   for(const [i,base] of handSamples(a,key)){
@@ -303,7 +331,7 @@ export function clearance(a,kind){
 // adjusting the elbow. Only runs on first use of an outfit / pose pair.
 function seatPalm(a,kind,key,place){
   const data=a.contactCache.get(kind)
-  const {goal,axis,n,gap}=data,body=a.root.getObjectByName('body')
+  const {goal,axis,n,gap}=data,body=handSurface(a)
   a.root.updateMatrixWorld(true)
   const origin=goal.clone(),baseAxis=axis.clone()
   const anchor=goal.clone().addScaledVector(axis,.072)
@@ -351,7 +379,7 @@ function seatPalm(a,kind,key,place){
 // and PIP flexion. Stop at the first contact and cache the result.
 function settleFingers(a,kind,key){
   const data=a.contactCache.get(kind)
-  const body=a.root.getObjectByName('body'),{skinIndex,skinWeight}=body.geometry.attributes
+  const body=handSurface(a),{skinIndex,skinWeight}=body.geometry.attributes
   const sets=a.digitProbes??={}
   if(!sets[key]){
     sets[key]=['Thumb','Index','Middle','Ring','Pinky'].map(f=>{

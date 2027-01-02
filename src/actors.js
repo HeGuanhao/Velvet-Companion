@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { loadHumanPackage, HumanAvatar, DEFAULT_HUMAN } from 'humanforge/human'
+import {readCast,fitCast} from './cast/library.js'
+import {dressCast,animateCast,tintCast} from './cast/player.js'
 import {fitAccessories,clearAccessories,settleAccessories} from './wearables.js'
 import {prepareStage} from './choreography.js'
 import {poseBody,poseFor} from './poses.js'
@@ -9,6 +11,7 @@ import {fitLayers, drape, physique, restoreLining} from './fit.js'
 import {binary,loadTexture} from './assets.js'
 import {loadStudioPack} from './library.js'
 import {formDriver} from './figure.js'
+import {cutGeometry,setHair} from './cast/groom.js'
 import {sculptHair} from './hair.js'
 import {cutTails,removeTails} from './tails.js'
 import {pinShirt,unpinShirt} from './shirts.js'
@@ -51,9 +54,11 @@ function renderPackage(pkg){
 const deg = T.MathUtils.degToRad
 const v = (x=0, y=0, z=0)=>new T.Vector3(x,y,z)
 export async function loadActors(looks=presets,library=loadStudioPack) {
-  const [pkg,atelier]=await Promise.all([
-    loadHumanPackage('./human',{fetch:binary,loadTexture}),library?.()
+  const [pkg,atelier,cast]=await Promise.all([
+    loadHumanPackage('./human',{fetch:binary,loadTexture}),library?.(),
+    library===loadStudioPack?Promise.all(['F','M'].map(k=>readCast(k))):null
   ])
+  pkg.cast=cast
   pkg.atelier=atelier
   pkg.manifest.proxies.push(...JSON.parse(new TextDecoder().decode(await binary('./human/pieces.json'))))
   return Promise.all(looks.map(async config=>{
@@ -66,6 +71,7 @@ export async function loadActors(looks=presets,library=loadStudioPack) {
 export class Actor {
   constructor(pkg) {
     this.atelier=pkg.atelier
+    this.library=pkg.cast
     installLoom(this.atelier)
     this.neutralDetails={}
     this.baseIndex=pkg.body.index
@@ -90,6 +96,7 @@ export class Actor {
     unpinShirt(this)
     restoreLining(this)
     this.form.apply(config)
+    fitCast(this.form.base,this.library?.[config.gender],config)
     const base=physique(config)
     const baseEyes=eyes.some(([id])=>id===config.eyes)?config.eyes:'grey'
     const hairProxy=config.gender?'short04':'long01'
@@ -133,10 +140,11 @@ export class Actor {
     pinShirt(this)
     fitFootwear(this)
     refineFace(this)
-    facialHair(this)
+    if(!this.library)facialHair(this)
+    if(this.roll)fitRoll(this,body)
+    dressCast(this)
     this.groom()
     fitAccessories(this)
-    if(this.roll)fitRoll(this,body)
     this.pose()
   }
   // The vanity mirror can pin the fringe out of the way. Do not write a
@@ -151,7 +159,9 @@ export class Actor {
     const {config,root}=this
     const id=this.browView?(this.male?'culturalibre_hair_02':'rehmanpolanski_hair_bun_brown'):config.hair
     if(this.hair?.userData.style!==id||this.hair?.userData.male!==this.male){
-      const next=sculptHair(this.male,id,this.atelier)
+      const asset=this.library?.[+this.male]
+      const use=asset&&id===(this.male?'short04':'long01')
+      const next=use?cutGeometry(this.male,id,asset):sculptHair(this.male,id,this.atelier)
       this.hair?.removeFromParent()
       this.hair?.geometry.dispose()
       this.hair?.material.dispose()
@@ -161,11 +171,16 @@ export class Actor {
     hair.visible=!!config.hair
     if(hair.parent!==root)root.add(hair)
     hair.setActor(this,['long01','culturalibre_hair_01','flow_glam','flow_lob','flow_tail','flow_half','ponytail01'].includes(id))
+    if(this.model)setHair(this,this.model,false)
     adorn(this)
   }
-  touchWhiskers(look){updateWhiskers(this,look)}
+  touchWhiskers(look){
+    if(this.model)tintCast(this,look)
+    else updateWhiskers(this,look)
+  }
   adjustVolume(){
     this.hair.setVolume(this)
+    tintCast(this,this.config)
     if(this.ribbon)alignBow(this)
   }
   // Pose in bind-pose coordinates, independent of each bone's local axes.
@@ -184,6 +199,7 @@ export class Actor {
     turnWrists(this,poseFor(this.config),reaction)
     expression(this,time,idle,reaction)
     drape(this)
+    animateCast(this)
     this.hair.setTime(time)
     this.root.updateMatrixWorld(true)
     this.tails?.drape(this.gathered)

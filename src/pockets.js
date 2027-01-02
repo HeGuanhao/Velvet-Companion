@@ -1,18 +1,19 @@
 import {bindWaistband,button} from './waistband.js'
+import {denimPocket,denimTurnup,pocketMouth,utilityPocket,ventFacing} from './patterns/lowerExtras.js'
 import {Vector3,MathUtils} from 'three'
 const {lerp}=MathUtils
 
 // Intersect a horizontal ray with the fitted panels. This follows the actual
 // thigh on a broad or a narrow avatar, including when the fabric is graded
 // independently of the legs. Source weights also anchor the sewn-on parts.
-function surface(a,g){
+function surface(a,g,fullLength){
   const hip=a.rest.Hips.point.y,p=g.attributes.position,ix=g.index.array
   const bins=new Map(),cell=y=>Math.floor(y*50)
   for(let k=0;k<ix.length;k+=3){
     const i=ix[k],j=ix[k+1],l=ix[k+2]
     const lo=Math.min(p.getY(i),p.getY(j),p.getY(l))
     const hi=Math.max(p.getY(i),p.getY(j),p.getY(l))
-    if(hi<hip-.565||hi===lo)continue
+    if((!fullLength&&hi<hip-.565)||hi===lo)continue
     for(let h=cell(lo);h<=cell(hi);h++){
       if(!bins.has(h))bins.set(h,[])
       bins.get(h).push(k)
@@ -23,7 +24,13 @@ function surface(a,g){
     const n=side>0?'Left':'Right'
     const start=a.rest[n+'UpLeg'].point,end=a.rest[n+'Leg'].point
     const t=MathUtils.clamp((start.y-y)/(start.y-end.y),0,1)
-    const ox=waist?0:lerp(start.x,end.x,t)*.92,oz=waist?.024:lerp(.024,end.z,t)
+    let ox=waist?0:lerp(start.x,end.x,t)*.92,oz=waist?.024:lerp(.024,end.z,t)
+    if(fullLength&&y<end.y&&!waist){
+      const foot=a.rest[n+'Foot'].point
+      const f=MathUtils.clamp((end.y-y)/(end.y-foot.y),0,1)
+      ox=lerp(end.x,foot.x,f)
+      oz=lerp(end.z,foot.z,f)
+    }
     const dx=side*Math.sin(theta),dz=Math.cos(theta)
     let best=0,source
     for(const k of bins.get(cell(y))||[]){
@@ -41,7 +48,10 @@ function surface(a,g){
       const distance=dx*(px-ox)+dz*(pz-oz)
       if(distance<=best||(!waist&&side*px<.006))continue
       best=distance
-      source=[[i,1-s-r],[j,s],[l,r]]
+      // Tolerate rays on a shared triangle edge without carrying negative
+      // barycentric weights into the attached pocket or turned hem.
+      const u=Math.max(0,1-s-r),v=Math.max(0,s),w=Math.max(0,r),sum=u+v+w
+      source=[[i,u/sum],[j,v/sum],[l,w/sum]]
     }
     if(!source)return
     return {q:new Vector3(ox+dx*(best+lift*.001),y,oz+dz*(best+lift*.001)),source,dx,dz}
@@ -79,31 +89,34 @@ export function pockets(a,mesh,cut,vertex,indices,rim){
   // Skirts carry a continuous, lined hem. The cut on a box skirt is
   // the hidden lining, with no separate rolled trouser cuffs.
   if(!cut.closed)turnHem(mesh.geometry,vertex,indices)
-  if(cut.cut==='stretch'||(cut.closed&&!rim))return
-  const sample=surface(a,mesh.geometry)
+  const vent=cut.id==='bottom_pencil'||cut.id==='bottom_nuit'
+  if(cut.cut==='stretch'||(cut.closed&&!rim&&!vent))return
+  const sample=surface(a,mesh.geometry,cut.id==='bottom_indigo')
   bindWaistband(a,mesh,cut,rim,sample,vertex,indices)
+  const hip=a.rest.Hips.point.y*1000
+  if(vent)ventFacing(sample,hip,vertex,indices)
   if(cut.closed)return
-  const denim=cut.yarn==='denim',short=cut.paired||!!cut.aboveKnee
-  const hip=a.rest.Hips.point.y
-  const top=a.lining?71:a.ring.length?
-    Math.max(-28,(hip-Math.max(...a.ring.map(r=>r.body.y)))*1000+36):52
-  const xScale=a.male?1:.92
+  if(cut.id==='bottom_shorts'||cut.id==='bottom_indigo')
+    denimTurnup(a,mesh.geometry,cut,sample,vertex,indices)
+  const denim=cut.yarn==='denim'
+  const cover=a.lining?(a.male?71:66):-36
+  const front=pocketMouth(cut,hip,cover)
   for(const side of [-1,1]){
     // u runs around the thigh and v runs down it. Sew the border back
     // to the supporting cloth so no paper-thin faces show at the side.
-    const sew=(kind,w,h,shape)=>{
+    const sew=(kind,w,h,shape,depth)=>{
       const grid=[]
       for(let j=0;j<=h;j++)for(let i=0;i<=w;i++){
         const u=i/w,v=j/h
         const [theta,y,lift,shade]=shape(u,v)
-        const point=sample(side,theta,y*xScale,lift)
+        const point=sample(side,theta,y,lift)
         if(!point)return
         grid.push({...point,shade,u,v,lift})
       }
       const start=grid.map(({q,source,shade,u,v})=>vertex(q,source,shade,kind,u,v))
       function border(i,j){
         const p=grid[i],q=grid[j]
-        const wall=v=>vertex(v.q.clone().addScaledVector(new Vector3(v.dx,0,v.dz),-(v.lift+.5)*.001),
+        const wall=v=>vertex(v.q.clone().addScaledVector(new Vector3(v.dx,0,v.dz),-(depth??v.lift+.5)*.001),
           v.source,.38,kind,v.u,v.v)
         const x=wall(p),y=wall(q)
         indices.push(start[i],x,start[j],x,y,start[j])
@@ -117,11 +130,6 @@ export function pockets(a,mesh,cut,vertex,indices,rim){
     }
     const roll=u=>Math.sin(Math.PI*u)
     // Slanted front opening, a separate dark pocket bag and turned welt.
-    const front=(s,t)=>{
-      const u=t,theta=denim?.03+1.395*u:.42+.98*u
-      const y=lerp(top,short?135:159,denim?.15*u+.85*Math.sin(1.47*u):u)
-      return [theta-(s-.5)*.101,y+(s-.5)*6,1.9+2.6*roll(s),.66+roll(s)*.29]
-    }
     sew(6,5,17,front)
     sew(11,2,17,(s,t)=>{
       const [ang,y]=front(1,t)
@@ -130,39 +138,15 @@ export function pockets(a,mesh,cut,vertex,indices,rim){
     if(denim){
       for(const end of [.048,.965]){
         const [theta,y]=front(.5,end)
-        button(a.atelier?.get('waist'),'Rivet',sample(side,theta,y*xScale,4.2),1,vertex,indices)
+        button(a.atelier?.get('waist'),'Rivet',sample(side,theta,y,4.2),1,vertex,indices)
       }
-      // Five-sided rear patch pocket with a fold at the opening.
-      const base=Math.max(top+8,49)
-      const patch=(u,v)=>[2.42+1.067*u+.075*v*(1-u),
-        base+8*u+v*(short?96:132)-(short?27:51)*Math.abs(u-.55)*v**4,
-        1.8+1.4*roll(u)+2.*roll(v),.66+.096*roll(u)]
-      sew(12,16,15,patch)
-      sew(12,16,3,(s,t)=>{
-        const [x,y,h]=patch(s,t*.112)
-        return [x,y,h+1.3+roll(t),.74]
-      })
+      denimPocket(cut,hip,cover,sew,front,side)
     }else{
-      const base=Math.max(top+19,57)
+      const base=Math.max(cover+19,a.male?65:54)
       sew(6,13,4,(u,v)=>[2.39+1.01*u,base+10*u+v*17,2.1+1.6*roll(v),.77+.15*roll(v)])
       sew(11,13,2,(u,v)=>[2.37+1.05*u,base+10*u+v*4-1,2.4,.44])
-      if(a.male)button(a.atelier?.get('waist'),'Horn',sample(side,2.85,(base+27)*xScale,1.5),.67,vertex,indices)
+      if(a.male)button(a.atelier?.get('waist'),'Horn',sample(side,2.85,base+27,1.5),.67,vertex,indices)
     }
-    if(cut.leg==='utility'||cut.leg==='ranger'){
-      // Box pocket, bellow gussets, hanging webbing and a separate flap.
-      const box=(u,v)=>[.73+1.59*u,209+157*v,
-        4+10*roll(u)*(.73+.47*roll(v))+3.3*Math.sin(3*Math.PI*u),.81+.119*roll(u)]
-      sew(9,24,16,box)
-      for(const c of [.18,.78])sew(9,4,13,(s,t)=>{
-        const [x,y,h]=box(c+s*.075,.04+.92*t)
-        return [x,y,h+1.6*roll(s)+1.7,.72+.18*roll(s)]
-      })
-      sew(9,24,7,(u,v)=>{
-        const [x,y,h]=box(u,v*.28)
-        return [x,y-9+v*11*(1-Math.abs(2*u-1)),h+4.8+v*2.4,.98-.06*v]
-      })
-      sew(4,4,12,(u,v)=>[1.46+.126*u,222+96*v,17+1.9*roll(u),.81+.17*roll(u)])
-      sew(7,6,4,(u,v)=>[1.41+.219*u,252+13*v,20+1.8*roll(u),.74+.18*roll(v)])
-    }
+    if(cut.leg==='utility'||cut.leg==='ranger')utilityPocket(cut,sew)
   }
 }

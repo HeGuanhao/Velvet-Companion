@@ -46,18 +46,18 @@ export function fitAccessories(a){
 // Move the optical plane just beyond the closest part of the fitted face,
 // then bend the little pad arms into contact without distorting the lenses.
 function fitFrames(a,glasses){
-  const head=a.rest.Head,inv=head.w.clone().invert(),origin=a.eyes.geometry.boundingBox.max.z
-  const p=a.root.getObjectByName('body').geometry.attributes.position
+  const head=a.rest.Head,inv=head.w.clone().invert(),origin=a.model?a.model.asset.meta.origin[2]*.001:a.eyes.geometry.boundingBox.max.z
+  const p=(a.model?.face.geo??a.root.getObjectByName('body').geometry).attributes.position
   const [r,l]=a.earVertices
   const width=clamp((p.getX(l)-p.getX(r))/.149,.93,1.13)
   const reach=clamp((origin-(p.getZ(l)+p.getZ(r))*.5)/.085,.94,1.15)
   const geo=glasses.children[0].geometry,pos=geo.attributes.position
   const sport=a.config.eyewear==='surf'
-  const height=a.eyeY+(sport?.0005:-.0021)
+  const height=(a.model?a.model.asset.meta.origin[1]*.001:a.eyeY)+(sport?.0005:-.0021)
   let offset=.006
   if(!sport&&a.detailMesh){
     const surface=new Surface(v(0,height,origin),v(0,0,1),.15,151)
-      .add(a.detailMesh,q=>Math.abs(q.y-height)<.05&&q.z>origin-.055,false)
+      .add(a.model?{geometry:a.model.face.geo}:a.detailMesh,q=>Math.abs(q.y-height)<.05&&q.z>origin-.055,false)
     const pad=new Float32Array(pos.count),q=v()
     let front=-.001,stop=-.006
     for(let i=0;i<pos.count;i++){
@@ -109,10 +109,15 @@ export function carryPose(a,p,time){
   const trench=!!garments[a.config.clothes[0]].trench
   const width=.299+.019*size+.015*(a.config.build||0)+(trench?.033:0)
   const lift=a.fitting?.bagLift||0
-  const sway=Math.sin(time*1.72)*.006
-  reach(a,'Left',v(hip.x+width+.026*Math.sin(lift*Math.PI),hip.y-.024+lift*.076,.102+sway+lift*.147),v(.71,-.24,-1.03))
+  // The handle follows the hand. Give the bag a delayed swing about
+  // that handle; never translate it away from the finger contact.
+  const phase=1.72*time+.19*Math.sin(.82*time)
+  const sway=Math.sin(phase)*.008+.002*Math.sin(phase*2-.38)
+  const t=a.fitting?.kind==='handbag'?(time-a.fitting.at)/a.fitting.seconds:0
+  const drag=Math.sin(2*Math.PI*t)*Math.sin(Math.PI*t)**2
+  reach(a,'Left',v(hip.x+width+.032*Math.sin(lift*Math.PI),hip.y-.024+lift*.084,.102+sway+lift*.147-.014*drag),v(.71,-.24,-1.03))
   const bag=a.worn.handbag
-  bag.rotation.set(.017*Math.sin(1.72*time)-.067*lift,1.426-.294*lift,-.069-.099*lift,'YXZ')
+  bag.rotation.set(.023*Math.sin(phase-.45)-.067*lift+.044*drag,1.426-.294*lift-.068*drag,-.069-.099*lift,'YXZ')
   const local=(x,y,z)=>v(x,y,z).applyQuaternion(bag.quaternion)
   if(clutch(a.config.handbag))poseHand(a,'Left',local(-.339,-1,.44),local(a.male?0:.10,-.07,-1),'clutch')
   else poseHand(a,'Left',local(-.339,-1,.04),local(0,-.07,-1),'grip')
@@ -120,7 +125,7 @@ export function carryPose(a,p,time){
 // Fit the flat base against the real palm, after finger curls, IK and
 // body shaping. Restrict the search to the handful of supporting bones.
 function palmSamples(a){
-  const mesh=a.root.getObjectByName('body')
+  const mesh=a.model?.skin.mesh??a.root.getObjectByName('body')
   const {skinIndex,skinWeight}=mesh.geometry.attributes
   const keep=new Set(a.avatar.bones.flatMap((b,i)=>/LeftHand(Middle|Ring|Index|Pinky)?[12]?$/.test(b.name)?[i]:[]))
   const pad=[]
@@ -132,7 +137,7 @@ function palmSamples(a){
   return pad
 }
 function supportCup(a,cup){
-  const mesh=a.root.getObjectByName('body')
+  const mesh=a.model?.skin.mesh??a.root.getObjectByName('body')
   const pos=cup.position.copy(point(a,'LeftHandMiddle1')).add(v(-.007,0,.003))
   const q=v()
   let height=-Infinity

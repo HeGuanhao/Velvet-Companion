@@ -93,10 +93,10 @@ const racing=male=>`
   float stripe=insert*arm;
   float stripe2=(1.-smoothstep(.0018,.0018+aa,abs(seamDist+.0046)))*arm;
   float cap=ridgeAt(abs(yoke)-.031,.0029)*(1.-arm);
-  float panel=ax-.152-.033*cos((down-.25)*15.);
+  float panel=ax-${male?'.152-.033*cos((down-.25)*15.)':'.099-.031*smoothstep(1.064,1.206,y)-.028*(1.-smoothstep(.927,1.051,y))-.037*smoothstep(1.21,1.278,y)'};
   // The side insert belongs to the trunk. End it below the armhole
   // instead of letting the light fabric wrap around the inner biceps.
-  float gusset=(1.-smoothstep(${male?'.171,.211':'.148,.178'},ax))*smoothstep(.20,.251,down);
+  float gusset=(1.-smoothstep(${male?'.171,.211':'.148,.178'},ax))*smoothstep(${male?'.20,.251':'.16,.202'},down);
   float flank=smoothstep(-.001,.001,panel)*gusset;
   float sidePanel=flank*(1.-smoothstep(.09,.126,abs(z-.022)));
   float border=ridgeAt(panel+.004,.0025)*gusset;

@@ -218,6 +218,35 @@ export function earUniforms(){
   }
 }
 
+// The legacy styles are measured from the eyes. Find their equivalent
+// helix, tragus and temple landmarks on the neutral sculpt once. Store
+// vertex IDs so the fitted contour follows each edit to the ear, too.
+function portraitLandmarks(c){
+  if(c.asset.earLandmarks)return c.asset.earLandmarks
+  const p=c.face.geo.attributes.local
+  function closest(x,y,z){
+    let best=-1,cost=Infinity
+    for(let i=0;i<p.count;i++){
+      const sq=(p.getX(i)-x)**2+(p.getY(i)-y)**2+(p.getZ(i)-z)**2
+      if(sq<cost){best=i;cost=sq}
+    }
+    return best
+  }
+  const rim=[
+    [74,-33,-79],[74,-25,-79],[75,-18,-79],[77,-12,-81],
+    [81,-6,-84],[84,-3,-89],[86,0,-95],[87,-2,-102],
+    [89,-5,-108],[90,-10,-112],[90,-16,-114],[89,-23,-114],
+    [88,-29,-111],[86,-35,-106],[84,-42,-104],[82,-47,-100],
+    [81,-51,-94],[78,-54,-89],[76,-52,-83],[74,-46,-79],[73,-40,-79]
+  ]
+  const adjust=c.asset.meta.character==='M'?0:1
+  const sides=[-1,1]
+  const indices=sides.map(side=>rim.map(([x,y,z])=>closest(side*(x-adjust*3),y,z-adjust)))
+  const temple=[[-1,0],[1,0],[-1,1],[1,1]].map(([s,k])=>
+    closest(s*((k?67:71)-adjust*2),k?-31:-24,k?-115:-71))
+  return c.asset.earLandmarks={indices,temple}
+}
+
 function landmarks(actor){
   const index=id=>actor.vertexIds.indexOf(id)
   actor.templeVertices=temples.map(index)
@@ -256,9 +285,11 @@ function silhouette(points,box,depth,span,offset,cover){
 }
 
 export function fitEars(actor,positions,{headFit,origin,earFit,earBox,earDepth,earSpan},cover){
-  const indices=actor.earIndices??=landmarks(actor)
+  const cast=actor.model&&portraitLandmarks(actor.model)
+  const indices=cast?.indices??(actor.earIndices??=landmarks(actor))
+  if(cast)positions=actor.model.face.geo.attributes.position
   const m=actor.male
-  for(const [k,j] of actor.templeVertices.entries()){
+  for(const [k,j] of (cast?.temple??actor.templeVertices).entries()){
     const p=earFit.value[k],s=k%2?1:-1
     if(j<0){p.set(0,0,0);continue}
     const front=k<2

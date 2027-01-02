@@ -7,7 +7,7 @@ const {smoothstep,lerp}=MathUtils
 // filament to a different triangle, or doing ray casts while animating.
 const columns=133, rows=65
 function depth(actor,origin){
-  const g=actor.detailMesh.geometry
+  const g=actor.model?.face.geo??actor.detailMesh.geometry
   const p=g.attributes.position,ix=g.index.array
   const z=new Float32Array(columns*rows).fill(-99)
   const X=i=>p.getX(i)*1000+66, Y=i=>(p.getY(i)-origin.y)*1000-15, Z=i=>(p.getZ(i)-origin.z)*1000

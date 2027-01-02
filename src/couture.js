@@ -113,5 +113,8 @@ export function garmentSculpt(actor,g,id,indices,stay){
     pos[k+2]+=shape[j+2]*scale
   }
   g.userData.sculpt=block.header.id
+  // Canonical coordinates survive a different subdivision count when a
+  // measurement, sleeve cuff or hem moves through a source triangle.
+  g.userData.flatRef=pattern.points
   g.userData.pattern=null
 }

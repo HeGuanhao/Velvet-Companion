@@ -8,7 +8,7 @@ import {presets} from '/src/looks.js'
 import {hair,tops,bottoms,shoes} from '/src/catalog.js'
 import {finishEdges} from '/src/edging.js'
 import {faces} from '/src/faces.js'
-import {showPortrait} from '/src/portrait.js'
+import {castLOD} from '/src/cast/player.js'
 import {brows,beards} from '/src/vanity.js'
 import {accessorySlots,ornaments,jewelryThumb} from '/src/accessories.js'
 import {products} from '/src/game.js'
@@ -18,7 +18,17 @@ import {jewel} from '/src/goldsmith.js'
 import {boutique,shopLook} from '/src/boutique.js'
 import {verifyThumbnails,sets,editionArt} from '/tools/thumbnail-keys.js'
 const canvas=document.querySelector('canvas')
-const {actors,renderer,scene,camera}=await studio(canvas)
+const {actors,renderer,scene,camera,light}=await studio(canvas)
+light.setMode(1)
+function focus(a){
+  camera.updateMatrixWorld()
+  castLOD(a,camera,canvas.height,false)
+  a.hair.material.alphaToCoverage=msaa
+}
+function portrait(a){
+  focus(a)
+  light.render()
+}
 renderer.setPixelRatio(1)
 renderer.setSize(336,336,false)
 const results={}
@@ -34,13 +44,13 @@ const readFrame=()=>{
 for(const [i,a] of actors.entries()){
   actors.forEach(b=>{b.root.visible=b===a;b.shadow.forEach(s=>s.visible=false)})
   if(!i){
-    // Render the actual right eyebrow on a transparent background. Skin and
+    // The slit style opens on the positive X side. Render that eyebrow on a transparent background. Skin and
     // framing hair are excluded so the silhouettes stay easy to compare.
     renderer.setSize(264,96,false)
     for(const [id] of brows){
       await a.dress({...presets[i],eyebrows:id,eyebrowColor:'#422a2c',eyebrowDensity:1})
       for(const [name,b] of Object.entries(a.bones))b.quaternion.copy(a.rest[name].q)
-      const mesh=a.archStrands,holder=mesh.parent
+      const mesh=a.model.brow.mesh,holder=mesh.parent
       a.root.add(mesh)
       const prior=a.root.children.filter(c=>c.visible)
       for(const c of prior)c.visible=c===mesh
@@ -49,7 +59,7 @@ for(const [i,a] of actors.entries()){
       const box=new T.Box3(),pt=new T.Vector3()
       for(let j=0;j<mesh.geometry.attributes.position.count;j++){
         mesh.getVertexPosition(j,pt).applyMatrix4(mesh.matrixWorld)
-        if(pt.x<0)box.expandByPoint(pt)
+        if(pt.x>0)box.expandByPoint(pt)
       }
       const center=box.getCenter(pt),w=Math.max(.058,box.max.x-box.min.x+.008),h=w*96/264
       const close=new T.OrthographicCamera(-w/2,w/2,h/2,-h/2,.01,4)
@@ -67,16 +77,17 @@ for(const [i,a] of actors.entries()){
       await a.dress({...structuredClone(presets[i]),beard,stubble:.95,earrings:false,necklace:false,hair:'flow_back'})
       a.root.rotation.y=-.20
       a.pose(.3)
-      showPortrait(a,true)
-      a.detailMesh.mesh.material.userData.nearLevel.value=1
+
+
       const p=a.bones.Head.getWorldPosition(new T.Vector3())
       const q=a.bones.Head.getWorldQuaternion(new T.Quaternion()).multiply(a.rest.Head.w.clone().invert())
-      p.add(new T.Vector3(0,a.eyeY-.071,a.eyes.geometry.boundingBox.max.z)
+      p.add(new T.Vector3(0,a.eyeY-.077,a.eyes.geometry.boundingBox.max.z)
         .sub(a.rest.Head.point).applyQuaternion(q))
-      const close=new T.OrthographicCamera(-.076,.076,.076,-.076,.02,4)
-      close.position.copy(p)
-      close.position.z+=1
-      renderer.render(scene,close)
+      camera.fov=12
+      camera.position.copy(p)
+      camera.position.z+=.069/Math.tan(Math.PI/30)
+      camera.updateProjectionMatrix()
+      portrait(a)
       results['beard-'+beard]=canvas.toDataURL('image/webp',.94).split(',')[1]
     }
   }
@@ -85,19 +96,18 @@ for(const [i,a] of actors.entries()){
     look.detail={...look.detail,...detail}
     // Pin the same unobstructed hairstyle and expression for comparison.
     await a.dress({...look,necklace:false,earrings:false,hair:i?'flow_back':'rehmanpolanski_hair_bun_brown'})
-    a.root.rotation.y=i?-.085:.078
+    a.root.rotation.y=i?.089:-.096
     a.pose(.29)
-    showPortrait(a,true)
-    a.detailMesh.mesh.material.userData.nearLevel.value=.83
+
+
     camera.fov=18
-    camera.position.set(0,a.eyeY-.014,.996)
+    camera.position.set(0,a.eyeY-.014,1.026)
     camera.updateProjectionMatrix()
-    a.hair.material.alphaToCoverage=msaa
-    renderer.render(scene,camera)
+    portrait(a)
     results[id]=canvas.toDataURL('image/webp',.932).split(',')[1]
   }
-  showPortrait(a,false)
-  a.detailMesh.mesh.material.userData.nearLevel.value=0
+
+
   for(const [key] of hair[i]){
     await a.dress({...presets[i],hair:key})
     a.root.rotation.y=({flow_tail:1.07,flow_mid:.18,flow_37:.46,flow_crop:-.24,flow_back:.77,
@@ -108,12 +118,12 @@ for(const [i,a] of actors.entries()){
     const long=['flow_tail','flow_glam','flow_lob','long01','culturalibre_hair_01','ponytail01','flow_half'].includes(key)
     camera.position.set(0,a.eyeY-(long?.058:.03),long?1.5:1.19)
     camera.updateProjectionMatrix()
-    a.hair.material.alphaToCoverage=msaa
+    focus(a)
     a.hair.visible=false
-    renderer.render(scene,camera)
+    light.render()
     const before=readFrame()
     a.hair.visible=true
-    renderer.render(scene,camera)
+    light.render()
     const after=readFrame()
     let changed=0
     for(let i=0;i<after.length;i+=4)
@@ -173,11 +183,11 @@ for(const [i,a] of actors.entries()){
     await a.dress(c)
     a.root.rotation.y=item.accent?0:-.14
     a.pose(.31)
-    const center=new T.Vector3(0,a.rest.Hips.point.y+.075,.084)
-    let span=1.32
+    const center=new T.Vector3(0,a.rest.Hips.point.y+(i?.126:.100),.084)
+    let span=i?1.416:1.36
     if(item.accent){
-      showPortrait(a,true)
-      a.detailMesh.mesh.material.userData.nearLevel.value=1
+
+
       const eye=item.view==='eyes'
       center.set(0,a.eyeY-(eye?.002:.021),.12)
       span=eye?.168:.205
@@ -187,7 +197,7 @@ for(const [i,a] of actors.entries()){
     camera.position.z+=span/(2*Math.tan(Math.PI/20))
     camera.lookAt(center)
     camera.updateProjectionMatrix()
-    renderer.render(scene,camera)
+    portrait(a)
     results[item.art]=canvas.toDataURL('image/webp',.95).split(',')[1]
     camera.rotation.set(0,0,0)
   }
@@ -197,13 +207,13 @@ for(const [i,a] of actors.entries()){
     await a.dress(c)
     a.root.rotation.y=-.2
     a.pose(key==='coffee'?1.2:key==='show'?6.42:0)
-    const center=new T.Vector3(0,a.rest.Hips.point.y+.061,.09)
+    const center=new T.Vector3(0,a.rest.Hips.point.y+(i?.126:.10),.09)
     camera.fov=18
     camera.position.copy(center)
-    camera.position.z+=4.24
+    camera.position.z+=i?4.515:4.322
     camera.lookAt(center)
     camera.updateProjectionMatrix()
-    renderer.render(scene,camera)
+    portrait(a)
     results['set-'+i+'-'+key]=canvas.toDataURL('image/webp',.937).split(',')[1]
     camera.rotation.set(0,0,0)
   }

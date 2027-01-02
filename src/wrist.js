@@ -13,7 +13,8 @@ const local=(a,name)=>a.root.worldToLocal(a.bones['Right'+name].getWorldPosition
 // watch-band width, even when the joint itself has not moved. Keep only
 // the local skin edges so we can measure a posed section at very low cost.
 function section(a){
-  const mesh=a.root.getObjectByName('body')
+  const mesh=a.model?.skin.mesh??a.root.getObjectByName('body')
+  const surface=a.model?.asset.cut.body??a.baseIndex
   const {position:p,skinIndex,skinWeight}=mesh.geometry.attributes
   const keys=new Set(['RightHand','RightForeArm'].map(id=>a.avatar.bones.indexOf(a.bones[id])))
   const wrist=a.rest.RightHand.point,up=a.rest.RightForeArm.point.clone().sub(wrist).normalize()
@@ -25,8 +26,8 @@ function section(a){
     for(let j=i*4;j<i*4+4;j++)if(keys.has(skinIndex.array[j]))weight+=skinWeight.array[j]
     if(weight>.65)patch.set(i,v())
   }
-  for(let j=0;j<a.baseIndex.length;j+=3)for(let k=0;k<3;k++){
-    const i=a.baseIndex[j+k],l=a.baseIndex[j+(k+1)%3]
+  for(let j=0;j<surface.length;j+=3)for(let k=0;k<3;k++){
+    const i=surface[j+k],l=surface[j+(k+1)%3]
     if(!patch.has(i)||!patch.has(l))continue
     const id=Math.min(i,l)*p.count+Math.max(i,l)
     if(!visited.has(id))edges.push([patch.get(i),patch.get(l)])

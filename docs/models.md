@@ -1,14 +1,14 @@
 # 角色、衣柜与穿模检查
 
-按 [README 的开发步骤](../README.md#开发与扩展)启动试衣间。浏览器与 Windows 使用同一套角色和布料代码。[基础资源](../public/human)提供人体、权重和骨骼。[Blender 运行数据](../public/studio/wardrobe.vlt)提供定制造型、发丝、织物与动作。只运行游戏无需 Blender。要改模型，请先看[制作与回导步骤](blender.md)。
+按 [README 的开发步骤](../README.md#开发与扩展)启动试衣间。网页和 Windows 使用相同的角色包。[伊芙](../public/studio/cast-F.vlt)和[祁川](../public/studio/cast-M.vlt)包含可见的身体、头部、眼睛、眉睫、默认发型引导线和形变。保留[适配网格和骨架](../public/human)用于旧衣柜、动作与体型控制。[衣柜包](../public/studio/wardrobe.vlt)提供衣物、发束、织物及动作数据。详见[角色导出](../tools/blender/live/README.md)和[衣柜回导](blender.md)。
 
 ## 已有版型的升级
 
-0.4.8 包含 42 件上装、28 件下装，各自有静置布料形变和近距遮蔽。改现有款时保留款式 ID 与染色区，参照[逐件打版计划](../TODO.md)更新。共用版型依然控制尺寸和遮挡。独立部件按衣身重新绑定，参考 [M07 开衫](../src/knitwear.js)和[香槟裙外裙](../src/biasCut.js)。制作步骤在 [Blender 指南](blender.md)。
+0.4.9 沿用的衣柜包含 42 件上装、28 件下装，各自有静置布料形变和近距遮蔽。改现有款时保留款式 ID 与染色区，参照[逐件打版计划](../TODO.md)更新。共用版型依然控制尺寸和遮挡。独立部件按衣身重新绑定，参考 [M07 开衫](../src/knitwear.js)和[香槟裙外裙](../src/biasCut.js)。制作步骤在 [Blender 指南](blender.md)。
 
 1. 修改衣身或衣片后运行 `npm.cmd run models`，核对新的 `contact_`、`drape_` 与 `shape_` 记录。更换面料时同时检查物理参数、织纹和染色，修改几何后重烘焙遮蔽。
 2. 对试穿副本安装候选资源后，以 `npm.cmd run preview:finish` 检查正面、侧面、背面、近景和配色。在衣摆收入裙腰时特别检查坐姿的侧腰，见[裙腰测试](../tests/seatedHems.js)。
-3. 复核 `npm.cmd test` 的试穿矩阵，并用 `npm.cmd run test:finish` 和 `npm.cmd run test:studio` 复测实际渲染和操作。
+3. 运行 `npm.cmd run test:cast:all` 检查两位新角色的衣柜组合，运行 `npm.cmd test` 检查旧版型的贴合与游戏规则。用 `npm.cmd run test:finish` 和 `npm.cmd run test:studio` 复测实际渲染和操作。
 
 ## 新增款式
 
@@ -55,7 +55,7 @@ garment('bottom_city','都市直筒裤','#514c48',1,'trousers','cotton',{
 
 ## 共用的贴合与遮挡流程
 
-1. [actors.js](../src/actors.js) 先还原姿势、装配人体和服装。[fit.js](../src/fit.js) 同步体型变化，按截面找到腰头，处理塞衣、外套覆盖和露肤边界。只移除确定被衣物覆盖的面，开领和裁短时恢复完整三角形。
+1. [actors.js](../src/actors.js) 先还原姿势、装配人体和服装。[fit.js](../src/fit.js) 同步体型变化，按截面找到腰头，处理塞衣、外套覆盖和露肤边界。只移除确定被衣物覆盖的面，开领和裁短时恢复完整三角形。 [角色表面](../src/cast/surface.js)将衣柜的遮挡转换到新身体，按新头颈的接缝配重。
 2. [subdivide.js](../src/subdivide.js) 与 [drape.js](../src/drape.js) 在弯折、裁口等位置细分并插值骨骼权重。织纹沿布片坐标走。肘、膝和坐姿产生的压缩交给局部形变，裤线、侧缝、口袋和脚口分别处理。[clothLOD.js](../src/clothLOD.js) 在近景细分衣片，关联 UV 切口两侧的同位顶点，保留各自的纹理坐标。检查低粗糙度面料时，旋转肩背和袖管，观察高光过渡。
 3. [surface.js](../src/surface.js) 用空间索引在当前姿势上查询身体、腰头和腿部表面。[clearance.js](../src/clearance.js) 根据布料厚度确定间距，以放量限制最大位移，按软硬程度平滑邻点。立领增加一段从上胸指向颈部的采样轴，避免躯干轴向后穿出颈部。修正从姿势空间反算回衣片，附加部件按锚点跟随。换姿势前撤销前一份修正，同次装配按姿势缓存，重新装配时清空。
 4. [contacts.js](../src/contacts.js) 分别处理掌心、手指、腰侧、膝盖和地面的接触。项链使用 [jewelry.js](../src/jewelry.js) 采样上衣和立体领片。新增突出领结或围巾时应检查它是否进入可采样的表面。
@@ -74,9 +74,9 @@ garment('bottom_city','都市直筒裤','#514c48',1,'trousers','cotton',{
 
 ## 发型、脸部和动作
 
-- [figure.js](../src/figure.js) 在原始身体上叠加角色雕形和体型，随后计算捏脸与穿搭。默认脸见 [looks.js](../src/looks.js)，预设和定妆见 [faces.js](../src/faces.js)。变更捏脸字段时要同时检查网页存档、[Windows 规则](../desktop/ProfileRules.cs) 和预览撤销。
-- [portrait.js](../src/portrait.js) 根据脸部在屏幕上的大小切换网格。[eyelids.js](../src/eyelids.js)、[iris.js](../src/iris.js) 和 [facialHair.js](../src/facialHair.js) 处理眼睑、瞳孔反光和毛发。拉近检查双眼皮、下睑与睫毛，拉远检查眉毛和胡须的轮廓。闭眼、抬眉、微笑和极端嘴唇参数要分别观察。
-- [hair.js](../src/hair.js) 读取 [Blender 发束](../src/groomData.js)。[earContour.js](../src/earContour.js) 追踪耳廓，[filaments.js](../src/filaments.js) 处理发梢、肩部接触和远景覆盖。新发型制作和检查见[发型图鉴](hairstyles.md)。
+- [默认造型](../src/looks.js)与[定妆](../src/faces.js)共用捏脸字段。[角色加载器](../src/cast/library.js)检查形变与网格数据，[角色装配](../src/cast/player.js)负责连接骨架、头部与身体。修改字段时同步检查网页存档、[Windows 规则](../desktop/ProfileRules.cs)和预览撤销。
+- [面部细分](../src/cast/portrait.js)依据脸在屏幕上的大小切换三档细节，边界与颈部保持连接。[眼睑](../src/cast/lids.js)与[材质](../src/cast/finish.js)处理睑缘、肤色、妆容和眼睛。检查近景和远景的轮廓，特别留意眨眼、转头和极端捏脸值。
+- [发束与眉毛](../src/cast/groom.js)处理两款定版发型和眉形。[hair.js](../src/hair.js) 读取衣柜发型，[earContour.js](../src/earContour.js) 追踪耳廓，[filaments.js](../src/filaments.js) 处理发梢、肩部接触与远景覆盖。见[发型图鉴](hairstyles.md)。
 - [choreography.js](../src/choreography.js) 读取 Blender 的骨骼姿势与互动节奏。[poses.js](../src/poses.js)、[motion.js](../src/motion.js) 和 [standing.js](../src/standing.js) 将动作应用到实际身形。手掌、指尖和脚底的最终位置还受衣物与接触约束影响。测试默认与极限体型，留意动作中间帧、桌面窗口边缘和恢复待机的衔接。
 
 ## 查看基础网格

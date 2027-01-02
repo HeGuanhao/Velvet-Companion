@@ -8,6 +8,7 @@ const {sin,cos,PI,abs,max,min}=Math
 const {lerp,smoothstep:s,clamp}=MathUtils
 const v=()=>new Vector3()
 const turn=PI*2
+const hemReturn=t=>t>.978?.978+(1-t)*.63:t
 
 // At the waist the grain leaves the belt on a slight tangent, then
 // relaxes into a vertical fall. A smoothstep with a flat start gives a
@@ -15,6 +16,56 @@ const turn=PI*2
 function coatEase(d){
   const t=clamp(d/.205,0,1)
   return 1-(1-t)**2*(.96+.61*t)
+}
+
+// Draft the long skirt as two fronts continuing into the two back panels.
+// Share the centre row down to the vent pivot. Below it one return folds
+// under its own panel and the opposite one continues across as an underlap.
+function dusterPanels(rows,part,point,idx){
+  const half=44,pivot=Math.round(rows*.55),spine=[]
+  for(const side of [1,-1]){
+    let previous
+    for(let j=0;j<=rows;j++){
+      const row=[],t=j/rows,open=s(j,pivot,rows)
+      const d=hemReturn(t)
+      const hem=t>.982
+      const r=.002-(hem?.003:0)
+      const add=(angle,radius,shade,warp=angle)=>{
+        // Retain the unspread warp at each lip. Its two stitch rows must
+        // follow the edge of the vent instead of crossing the underlap.
+        row.push(point('main',[side>0?angle:turn-angle,d,radius,shade*(hem?.69:.98),
+          0,side>0?warp:turn-warp]))
+      }
+      for(let k=0;k<=half;k++){
+        if(k===half&&side<0&&j<=pivot){
+          row.push(spine[j])
+          continue
+        }
+        const phi=lerp(part,PI,k/half)
+        const vent=open*s(phi,PI-.26,PI)
+        // The 96 mm side-back seams reach the belt at +/-2.49 radians.
+        const join=k===34
+        const shade=k===0?.76:join?.91:k===half&&j>pivot?.89:1
+        add(phi-.031*vent,r+side*.00085*vent-(join?.0012:0),shade,phi)
+      }
+      if(j<=pivot)spine[j]=row[half]
+      else{
+        const edge=PI-.031*open
+        add(edge+.003,r-.0011,.83,PI+.006)
+        add(edge+.003,r-.0029,.65,PI+.016)
+        add(edge+(side>0?-.043:.087),r-(side>0?.0038:.0058),.76,PI+(side>0?.062:.105))
+      }
+      if(j)for(let k=1;k<row.length;k++){
+        const a=previous[k-1]??previous[half],b=previous[k]
+        const c=row[k-1],e=row[k]
+        // A single triangular fan starts each turned edge at the pivot.
+        if(b===undefined)side>0?idx.push(a,c,e):idx.push(a,e,c)
+        else if(side>0)idx.push(a,c,b,b,c,e)
+        else idx.push(a,b,c,b,e,c)
+      }
+      previous=row
+    }
+  }
 }
 
 // A belted coat cannot be skinned to both legs. Sample the real seam
@@ -159,28 +210,29 @@ export function cutTails(a){
     [side,{index,delta:v()}])):null
   const room=apron?null:coatRoom(a,drop)
   const n=open?76:32
+  const point=(tone,[angle,y,r,shade=1,dy=0,warp=angle])=>{
+    const i=vertices.length,d=drop*y
+    // Hang the side seam from the widest part of the hip. Avoid
+    // copying every small change of leg width down into the gabardine.
+    const hang=s(d,.119,drop*.98)
+    const span=apron?.187*scale:max((open?.205:.210)*scale,sizes.width+.009)-hang*(open?.004:.003)
+    const depth=apron?.136*scale:max(.139*scale,sizes.depth+.018)-hang*.006
+    const fold=(.0034+.0026*hang)*(sin(angle*10+.28*sin(d*6))+.54*sin(angle*17-1.27*d))
+    vertices.push({angle,d,r,dy,span,depth,fold,shade,tone})
+    points.push(0,0,0)
+    cols.push(1,1,1)
+    uv.push(warp*.18,d)
+    return i
+  }
   const grid=(rows,columns,tone,sample)=>{
     for(let j=0;j<=rows;j++)for(let k=0;k<=columns;k++){
-      const i=vertices.length,u=k/columns,t=j/rows
-      const [angle,y,r,shade=1,dy=0]=sample(u,t)
-      const d=drop*y
-      // Hang the side seam from the widest part of the hip. Avoid
-      // copying every small change of leg width down into the gabardine.
-      const hang=s(d,.119,drop*.98)
-      const span=apron?.187*scale:max((open?.205:.210)*scale,sizes.width+.009)-hang*(open?.004:.003)
-      const depth=apron?.136*scale:max(.139*scale,sizes.depth+.018)-hang*.006
-      const fold=(.0034+.0026*hang)*(sin(angle*10+.28*sin(d*6))+.54*sin(angle*17-1.27*d))
-      vertices.push({angle,d,r,dy,span,depth,fold,shade,tone})
-      points.push(0,0,0)
-      cols.push(1,1,1)
-      uv.push(angle*.18,d)
+      const i=point(tone,sample(k/columns,j/rows))
       if(j&&k){
         const b=i-columns-1
         idx.push(b-1,i-1,b,b,i-1,i)
       }
     }
   }
-  const height=(t)=>t>.978?.978+(1-t)*.63:t
   if(apron){
     grid(32,48,'main',(u,t)=>[(u-.5)*2.104,.978*t,.013,.975-.13*t**16])
     grid(11,84,'trim',(u,t)=>[turn*u,0,.014+.002*sin(PI*t)-.013*(2*t-1)**10,.885,.022-t*.047])
@@ -194,10 +246,11 @@ export function cutTails(a){
       grid(4,16,'trim',(u,t)=>[side*(.015+.54*u),.278+.026*t,.025+.005*sin(PI*u),.91])
     }
   }else{
-  grid(n,88,'main',(u,t)=>{
+  if(open)dusterPanels(n,part,point,idx)
+  else grid(n,88,'main',(u,t)=>{
     const edge=min(u,1-u),phi=lerp(part,turn-part,u)
     const shade=(edge<.005?.76:1)*(t>.982?.69:.98)
-    return [phi,height(t),.002-(t>.982?.003:0),shade]
+    return [phi,hemReturn(t),.002-(t>.982?.003:0),shade]
   })
   // Turned facings, a hem return, and slanted welt pockets.
   for(const side of [-1,1]){
@@ -269,7 +322,8 @@ export function cutTails(a){
       float seam=1.-smoothstep(.0004,.0014+edge,vent);
       float stitch=1.-smoothstep(.00034,.00085+edge,abs(vent-.004));
       float thread=cos(clothUV.y*1365.)*(1.-smoothstep(.84,3.4,fwidth(clothUV.y)*1365.));
-      diffuseColor.rgb*=1.+(-.16*seam+stitch*(.035+thread*.09))*(1.-smoothstep(.0018,.011,edge));
+      float backSeam=smoothstep(.0001,.004,clothUV.y)*(1.-smoothstep(.0018,.011,edge));
+      diffuseColor.rgb*=1.+(-.16*seam+stitch*(.035+thread*.09))*backSeam;
     `)
   }
   const mesh=new Mesh(g,m)
@@ -305,7 +359,10 @@ export function cutTails(a){
     const hull=seated&&!apron&&(open||!a.seatSkirt?.visible)?seatDepth(a):null
     if(!seated)room?.sample(hip)
     const step=clamp((legL.z-legR.z)*.53,-.135,.135)
-    const shift=(legL.x+legR.x)*.5-hip.x
+    // A long free hem follows the midpoint of both knees. In an oblique
+    // stance, shifting only the nearer panel flares its side seam.
+    const kneeShift=(legL.x+legR.x)*.5-hip.x
+    const shift=open&&!apron?clamp(kneeShift*1.12,-.058,.058):kneeShift*.64
     for(let i=0;i<vertices.length;i++){
       const {angle,d,r,dy,span,depth,fold,tone}=vertices[i]
       const side=angle<PI?1:-1,front=cos(angle)
@@ -322,7 +379,7 @@ export function cutTails(a){
       const arc=angle+side*(open?.037:0)*tip*max(0,front)
       const ripple=fold*dropMix
       const power=apron||seated?1:(open?.855:.815)
-      let x=Math.sign(sin(arc))*abs(sin(arc))**power*(span+ripple)+hip.x+shift*settle*.64
+      let x=Math.sign(sin(arc))*abs(sin(arc))**power*(span+ripple)+hip.x+shift*settle
       let z=Math.sign(cos(arc))*abs(cos(arc))**power*(depth+ripple)+hip.z+.004+step*settle*sin(arc)
       let y=hip.y+(apron&&a.male?.147:.116)-d+.006*sin(angle*6)*tip
       if(!apron&&!seated){

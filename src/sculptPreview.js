@@ -1,3 +1,5 @@
+import {sculptCast} from './cast/player.js'
+import {fitCast} from './cast/library.js'
 import {HumanAvatar} from 'humanforge/human'
 import {physique} from './fit.js'
 import {opening} from './iris.js'
@@ -25,6 +27,7 @@ export async function previewFace(actor,key){
   const config=actor.config,request=actor.request=Symbol()
   const base=physique(config)
   actor.form.apply(config)
+  fitCast(actor.form.base,actor.model?.asset,config)
   for(const k in base.detail)actor.neutralDetails[k]=0
   await source.setConfig({...actor.avatar.getConfig(),detail:{...actor.neutralDetails,...base.detail},
     clothes:[],hair:null,eyebrows:null,eyelashes:null})
@@ -57,6 +60,7 @@ export async function previewFace(actor,key){
   previous.set(current)
   actor.scrubbing=true
   refreshPortrait(actor,body)
+  sculptCast(actor)
   for(const mesh of [actor.archStrands,actor.whiskers,actor.lashes]){
     mesh?.userData.refit?.(current,previous)
   }

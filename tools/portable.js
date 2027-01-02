@@ -36,12 +36,12 @@ for (const p of [...manifest.proxies,...items]){
 for(const [id] of [...tops.flat(),...bottoms.flat()])if(!items.some(q=>q.id===(garments[id].source||id)))throw Error(id)
 for (const [eye] of eyes) pack('human/eyes/'+eye+'.webp')
 for (const look of presets) pack('human/skins/'+look.skin+'_2k.webp')
-for (const path of ['studio/wardrobe.vlt','human/pieces.json','human/body.glb.gz','human/shapes.bin.gz','atelier.png',...(lab?[]:['audio/afternoon-window.mp3'])])pack(path)
+for (const path of ['studio/wardrobe.vlt','studio/cast-F.vlt','studio/cast-M.vlt','human/pieces.json','human/body.glb.gz','human/shapes.bin.gz','atelier.png',...(lab?[]:['audio/afternoon-window.mp3'])])pack(path)
 const entry=lab?'tools/finishPreview.js':'src/main.js'
 const result=await build({entryPoints:[entry],bundle:true,platform:'browser',format:'iife',write:false,minify:true,target:'es2022'})
 const code=result.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
 const styles=lab?['tools/finishPreview']:['src/style','src/market']
-const notices=[]
+const notices=['Velvet portraits · Adapted from Google GNM. Character shapes, wardrobe bindings and detail levels modified for Velvet.\n\n'+await readFile('public/studio/GNM-LICENSE.txt','utf8')]
 for(const key of ['humanforge/LICENSE','humanforge/LICENSE.ASSETS.md','three/LICENSE','fflate/LICENSE','lucide/LICENSE']){
   notices.push(key+'\n\n'+await readFile('node_modules/'+key,'utf8'))
 }

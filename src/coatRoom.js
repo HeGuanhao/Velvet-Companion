@@ -10,7 +10,7 @@ export function coatRoom(a,drop){
   const points=[],pt=new Vector3()
   const axis=a.rest.Hips.point,turn=2*PI
   const top=.137,bottom=top-drop-.075
-  for(const mesh of [a.bottom,a.welts]){
+  for(const mesh of [a.bottom,a.welts,a.pleats]){
     if(!mesh?.geometry.index)continue
     const cells=new Map(),p=mesh.geometry.attributes.position
     for(const i of new Set(mesh.geometry.index.array)){

@@ -5,7 +5,7 @@ import {poseFor} from './poses.js'
 import {tailor,foldCloth} from './drape.js'
 import {garments,lowerCut,bareCalf,legOpening} from './garments.js'
 import {biasCut} from './biasCut.js'
-import {fitPleats,pleatSides,foldAngle,foldHeight,skirtHem} from './pleats.js'
+import {fitPleats,pleatSides,foldAngle,foldHeight,skirtHem,pleatProfile} from './pleats.js'
 import {releasePatterns} from './subdivide.js'
 import {sealHem,seatFacing} from './lining.js'
 import {legProfile} from './legFit.js'
@@ -707,7 +707,7 @@ function tailorSkirt(a,warp){
     [.039,.949,.366,.172,.091,.042],[.041,.929,.385,.165,.080,.043],
     [.046,.909,.401,.160,.077,.049],
   ]
-  const pleated=lowerCut(a.config).pleat
+  const pleated=pleatProfile(lowerCut(a.config))
   const draft=biasCut(a,pleated),seam=[],contact=[]
   const n=draft?.sides??(pleated?pleatSides:96),m=46,pts=[],col=[],tri=[],uv=[],frame=[],originCloth=[]
   const origin=a.rest.Hips.point

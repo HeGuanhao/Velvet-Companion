@@ -30,12 +30,20 @@ export class Surface {
       if(skinned)mesh.getVertexPosition(i,tmp)
       return memo[i]=this.project(tmp,new Vector3())
     }
-    for(let k=0;k<index.count;k+=3){
-      const a=point(index.array[k]);if(!a)continue
-      const b=point(index.array[k+1]);if(!b)continue
-      const c=point(index.array[k+2]);if(!c)continue
-      this.triangle(a,b,c)
+    // Garments can share a mesh with optional details such as a tie.
+    // A hidden group cannot support a chain, a bag strap or a hand.
+    const range=(start,end)=>{
+      for(let k=start;k<end;k+=3){
+        const a=point(index.array[k]);if(!a)continue
+        const b=point(index.array[k+1]);if(!b)continue
+        const c=point(index.array[k+2]);if(!c)continue
+        this.triangle(a,b,c)
+      }
     }
+    if(Array.isArray(mesh.material)&&mesh.geometry.groups?.length){
+      for(const {start,count,materialIndex} of mesh.geometry.groups)
+        if(mesh.material[materialIndex]?.visible)range(start,Math.min(start+count,index.count))
+    }else range(0,index.count)
     return this
   }
   triangle(a,b,c){

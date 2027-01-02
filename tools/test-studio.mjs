@@ -313,6 +313,15 @@ try{
   await check(1,false,null,'stars')
   await hit('stopPreview')
   await check(1,false)
+  await hit('tab:6')
+  const bodyEdits={shoulderFit:-17,hipFit:28,armFit:24,forearmFit:-14,palmFit:12}
+  for(const [key,value] of Object.entries(bodyEdits)){
+    const slider=page.locator('[data-build="'+key+'"]')
+    await slider.fill(String(value))
+    await page.waitForFunction(k=>!window.inspectStudio().busy&&
+      document.querySelector('[data-build="'+k+'"]').nextElementSibling.value!==undefined,key)
+  }
+  await check(1,false)
   await hit('tab:5')
   for(const item of ['eyewear:surf','watch:classic','handbag:ivory']){
     await hit('accessory:'+item)
@@ -341,6 +350,7 @@ try{
   assert.equal(saved.watch,'classic')
   assert.equal(saved.eyebrows,'eyebrow013')
   assert.equal(saved.eyebrowDensity,1.5)
+  for(const [k,v] of Object.entries(bodyEdits))assert.equal(saved[k],v/100,k)
 
   // Personal clothes and shift timer both survive a relaunch.
   await page.reload()

@@ -307,7 +307,7 @@ function finishTop(a,mesh,cut,vertex,indices,pos){
     apronHarness(a,project,frontPattern(g,neck,true),frontPattern(g,neck,false,true),vertex,indices)
   }
   notions(a,cut,project,vertex,indices)
-  if(cut.trench||cut.hood)notions(a,cut,frontPattern(g,a.rest.Neck.point.y,false,true),vertex,indices,true)
+  if(cut.trench||cut.hood||cut.sailor)notions(a,cut,frontPattern(g,a.rest.Neck.point.y,false,true),vertex,indices,true)
 }
 function assemble(a,mesh,key,cut,{indices,pos,weights,bones,info,ties}){
   if(a[key]){

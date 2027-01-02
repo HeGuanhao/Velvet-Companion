@@ -3,7 +3,7 @@
 // here are metres in avatar space, except for the Blender ring positions.
 import {BufferGeometry,Float32BufferAttribute,Mesh,MeshStandardMaterial,Matrix4,
   DoubleSide,Vector3,MathUtils,DynamicDrawUsage} from 'three'
-import {handSamples} from './contacts.js'
+import {handSamples,handSurface} from './contacts.js'
 import {Surface} from './surface.js'
 import {wornUpper} from './shirts.js'
 
@@ -34,9 +34,10 @@ leather.onBeforeCompile=webbing.onBeforeCompile
 function fitRoute(a){
   const hip=a.rest.Hips.point.y,neck=a.rest.Neck.point.y
   const shoulder=-Math.abs(a.rest.RightArm.point.x)*(a.male?.579:.65)
-  const body=a.root.getObjectByName('body')
+  const body=handSurface(a)
+  const triangles=a.model?.asset.cut.body??a.baseIndex
   const layers=[{geometry:{attributes:body.geometry.attributes,
-    index:{array:a.baseIndex,count:a.baseIndex.length}}},...wornUpper(a),a.fabric[1].mesh]
+    index:{array:triangles,count:triangles.length}}},...wornUpper(a),a.fabric[1].mesh]
   // The skin under a cut-out or open jacket must also support the strap.
   function depth(sign){
     const patch=new Surface(v(0,(hip+neck)*.5,0),v(0,0,sign),.79,187)
@@ -136,7 +137,7 @@ function poseClearance(a,points,normals){
   // Fit the return run around the flank, not across the near sleeve.
   const side=new Surface(v(.14,hip+.17,0),v(1,0,0),.58,128)
   const near=p=>p.y>hip+.055&&p.y<neck+.032&&Math.abs(p.x)<(a.male?.218:.174)
-  for(const mesh of [a.root.getObjectByName('body'),...wornUpper(a)]){
+  for(const mesh of [handSurface(a),...wornUpper(a)]){
     front.add(mesh,near)
     back.add(mesh,near)
     top.add(mesh,p=>near(p)&&p.y>neck-.177&&p.x<-.052)
@@ -162,7 +163,7 @@ function poseClearance(a,points,normals){
 function panelOffset(a,bag){
   const hip=a.rest.Hips.point.y
   const panel=new Surface(bag.position,v(0,0,1).transformDirection(bag.matrix),.33,89)
-  const body=a.root.getObjectByName('body')
+  const body=handSurface(a)
   for(const mesh of [body,...wornUpper(a),a.fabric[1].mesh]){
     const {skinIndex:ids,skinWeight:weights}=mesh.geometry.attributes
     const arms=mesh.skeleton?.bones.map(b=>/Arm|Hand|Finger/.test(b.name))||[]
@@ -185,7 +186,7 @@ function panelOffset(a,bag){
   if(a.config.pose==='hip'){
     const inv=bag.matrix.clone().invert()
     for(const [i] of handSamples(a,'LeftHand')){
-      body.getVertexPosition(i,sample).applyMatrix4(inv)
+      handSurface(a).getVertexPosition(i,sample).applyMatrix4(inv)
       if(Math.abs(sample.x)<(a.config.handbag==='crescent'?126:108)&&Math.abs(sample.y)<80)
         offset=Math.max(offset,(sample.z+34)*.001)
     }

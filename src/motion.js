@@ -1,4 +1,5 @@
 import {MathUtils,Quaternion,Vector3} from 'three'
+import {cuePhase,shapeCue} from './phrasing.js'
 import {performanceCue} from './choreography.js'
 import {poseHand,reach,touch} from './contacts.js'
 
@@ -47,7 +48,8 @@ export function gestureAt(a,now){
   if(!g)return null
   const t=clamp((now-g.at)/g.seconds,0,1)
   const blend=pulse(t,0,.286,.7,1)
-  return {...g,t,blend,cue:performanceCue(a,g.id,t)}
+  const cue=performanceCue(a,g.id,cuePhase(g.id,t))
+  return {...g,t,blend,cue:shapeCue(cue,g.id,t,a.male)}
 }
 
 export function idleAt(a,now){
@@ -78,13 +80,15 @@ function raised(a,g,pose,side,hold){
     // A small roll follows the main wrist motion, with less excursion
     // at the elbow when starting from an already raised arm.
     const held=pose.id==='peace'||pose.id==='salute'
-    palm.x+=s*.27*flick
-    palm.y+=.062*flick
+    wrist.z+=.018*flick
+    palm.x+=s*.38*flick
+    palm.y+=.105*flick
     pole.x+=s*(held?.044:.086)*flick
   }else if(id==='peace'){
     wrist.x-=s*.039
     wrist.y-=.009
-    axis.x=-s*(.21+flick)
+    axis.x=-s*(.19+flick)
+    axis.z+=.051*flick
     palm.x=-s*.07
     pole.x=s*.43
   }else if(id==='offer'){
@@ -116,11 +120,22 @@ function raised(a,g,pose,side,hold){
   wrist.z+=(cue.reach||0)*.001
   return {wrist,axis,palm,pole,flex:cue.curl||0}
 }
-export function presentHand(a,pose,id){
+export function presentHand(a,pose,id,time){
+  const p=2*PI*time/12
+  const live=id==='wave'
+  const breathe=Math.sin(3*p-.39)
+  const follow=Math.cos(2*p+.14)
+  const tilt=live?.087*Math.sin(4*p+.62)+.054*follow:.058*follow
+  const loose=live?.051+.032*Math.sin(4*p-.11):.009+.008*breathe
   const side=pose.seated?'Left':'Right'
   const {wrist,axis,palm,pole}=raised(a,{t:.45,id},pose,side,true)
+  wrist.y+=.0065*breathe
+  wrist.x+=follow*(live?.012:.006)
+  wrist.z+=.0075*Math.sin(2*p+.14)
+  axis.x+=tilt
+  palm.x+=.45*tilt
   reach(a,side,wrist,pole)
-  poseHand(a,side,axis,palm,id)
+  poseHand(a,side,axis,palm,id,loose)
 }
 export function moveArm(a,pose,g){
   if(!g?.cue||g.cue.arm<=0)return
@@ -138,7 +153,7 @@ export function moveArm(a,pose,g){
     touch(a,tag)
     const data=a.contactCache.get(tag)
     end=data.goal
-    pole=data.pole
+    pole=data.pole.clone()
   }else{
     const target=raised(a,g,pose,side,false)
     end=target.wrist
@@ -147,14 +162,18 @@ export function moveArm(a,pose,g){
   }
   const q1=wrist.getWorldQuaternion(new Quaternion())
   const handBlend=cue.hand
+  // The outbound sweep clears the ribs and the sleeve. On the return
+  // the elbow drops first and the wrist takes a narrower, lower path.
+  const back=rise(t,.51,.73)
   const bend=point(a,side+'Arm')
   const original=start.clone().sub(shoulder).normalize()
   const guide=elbow.sub(shoulder)
   guide.addScaledVector(original,-guide.dot(original)).normalize()
   const travel=start.lerp(end,blend),arc=cue.arc
-  travel.x+=s*arc*(chest?.075:.061)
+  travel.x+=s*arc*((chest?.076:.067)-.012*back)
   travel.z+=arc*(pose.seated?.094:chest?.141:id==='tip'?.151:.112)
-  travel.y+=arc*(id==='tip'?.026:.005-.023*rise(t,.36,.64))
+  travel.y+=arc*((id==='tip'?.028:.012)-.034*back)
+  travel.z+=arc*((id==='offer'?.013:.005)-.016*back)
   const direction=travel.clone().sub(bend).normalize()
   guide.lerp(pole,rise(blend,0,.85)).addScaledVector(v(s,0,-.14),arc*.32)
   // Deflect the elbow gradually before the pole approaches the arm axis.
@@ -174,7 +193,14 @@ export function moveArm(a,pose,g){
       wrist.quaternion.premultiply(new Quaternion().slerp(bend,(1-limit/angle)*arc*(1.57-.57*arc)))
     }
   }
-  for(const [b,q] of fingers)b.quaternion.slerp(q,1-handBlend)
+  for(const [b,q] of fingers){
+    // Index and thumb lead the fan on opening. Fold the little finger
+    // first, without changing the authored pinch or the contact pose.
+    const order=b===a.bones[key+'Pinky1']?.19:b===a.bones[key+'Ring1']?.12:
+      b===a.bones[key+'Index1']||b===a.bones[key+'Thumb1']?-.09:0
+    const delay=chest?0:order*handBlend*(1-handBlend)
+    b.quaternion.slerp(q,1-handBlend+delay)
+  }
 }
 
 // Eye darts lead head turns. An asymmetric closing/opening curve gives short
@@ -211,6 +237,40 @@ export function expression(a,seconds,idle,g){
     blink=id==='wink'?blink*(1-b):Math.max(blink,c.blink)
     x+=c.gazeX*.001
     y+=c.gazeY*.001
+  }
+  // Let the pupils arrive before the head. This layer stays independent
+  // of the duration and the fitting anchor calculations.
+  if(!g&&a.fitting){
+    const f=a.fitting, u=clamp((seconds-f.at)/f.seconds,0,1)
+    const forward=pulse(u,.004,.122,.592,.85)
+    const side=a.config.pose==='sit'?1:-1
+    const glance=f.kind==='shoe'?[-5.7,8.4]:f.kind==='handbag'?[6.8,6.8]:
+      f.kind==='watch'?[-3.1,7.1]:f.kind==='trousers'?[side*2.2,7.8]:
+      f.kind==='hair'?[side*4.2,-4.6]:f.kind==='eyewear'?[side*3.6,-1.2]:
+      f.kind==='earrings'?[side*4.4,1.3]:[side*1.7,5.8]
+    x+=forward*glance[0]*.001
+    y+=forward*glance[1]*.001
+    blink=Math.max(blink,.74*pulse(u,.762,.807,.816,.89))
+    smile+=.104*pulse(u,.31,.611,.694,.97)
+  }else if(!g&&a.config.workRole){
+    const work=Math.max(0,seconds-(a.workStart||0))
+    const role=a.config.workRole
+    if(role==='coffee'){
+      const t=work%8.2
+      const greet=pulse(t,1.72,2.69,4.63,5.52)
+      x+=.0047*(1-greet)
+      y+=.0059*(1-greet)
+      smile+=.205*greet
+    }else if(role==='photo'){
+      const t=work%12.4
+      x+=.0065*(pulse(t,.38,1.63,4.47,5.4)-pulse(t,6.38,7.5,10.21,11.4))
+      smile+=.126*pulse(t,1.41,2.46,4.51,5.67)
+      brow+=.127*pulse(t,7.01,7.91,9.72,10.79)
+    }else if(role==='show'){
+      const t=work%10.4
+      x-=.0074*pulse(t,4.8,5.94,7.65,8.44)
+      smile+=.147*pulse(t,5.2,6.64,7.4,8.75)
+    }
   }
   // Additive movement after the authored stance. Neck and head share
   // the larger turns; grounded hands and the floor solve remain unchanged.

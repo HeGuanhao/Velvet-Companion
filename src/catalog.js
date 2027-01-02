@@ -21,6 +21,7 @@ export const tones=['#fff7f5','#f7ede8','#f1d8bd','#e2bea1','#cc9f82','#986954']
 // lower bounds are embedded in the desktop save validator.
 export const bodySliders=[
   ['build','胖瘦'],['chestFit','胸围'],['waistFit','腰围'],['taper','倒三角',0],
+  ['shoulderFit','肩宽'],['hipFit','胯宽'],['armFit','上臂粗细'],['forearmFit','前臂粗细'],['palmFit','手掌大小'],
   ['thighFit','大腿粗细'],['calfFit','小腿粗细'],['muscleTone','肌肉线条']
 ]
 export const bodyMinimum=Object.fromEntries(bodySliders.map(([key,,min=-1])=>[key,min]))

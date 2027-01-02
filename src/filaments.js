@@ -18,6 +18,7 @@ uniform vec3 origin;
 uniform vec2 drape;
 uniform float gathered;
 uniform float brushEnd;
+uniform float groom;
 uniform vec3 headFit;
 uniform vec2 garment[24];
 uniform vec2 outerEdge[24];
@@ -137,7 +138,17 @@ void main(){
   terminal=max(bound,brushEnd*smoothstep(49.,99.,-p.y));
   tipStart=mix(tipStart,.805-.028*wide+.059*sin(seed*3.3),terminal);
   tipStart=mix(tipStart,.946,bound);
+  if(groom>.5)tipStart=mix(.621-.076*wide,.822,terminal);
   float fade=smoothstep(-.045,.108,along)*(1.-smoothstep(tipStart,1.,along));
+  if(groom>.5){
+    // A spray of narrower strands softens the roots. The flow near a
+    // crossing part must survive dilution, especially at portrait zoom.
+    fade*=mix(1.,.96-.21*along,1.-smoothstep(.2,.46,strand));
+    float rim=smoothstep(-72.,-24.,p.z)*smoothstep(-25.,25.,p.y);
+    float growthPad=mix(1.,groom>1.5?2.6:1.65,rim);
+    float rooted=min(1.,along*55./growthPad);
+    fade*=smoothstep(-.34,1.,rooted);
+  }
   // Negative widths mark upward-growing hairline locks. Stagger their
   // emergence so that the thicker cores do not outline a hard cut edge.
   if(fibre.w<0.)fade*=smoothstep(-.019,.072+.046*wide+.096*hash(seed),along);
@@ -180,6 +191,7 @@ uniform vec3 accentTint;
 uniform float blend;
 uniform float mixMode;
 uniform float coverageCompensation;
+uniform float groom;
 uniform sampler2D grain;
 varying float softness;
 varying float emerging;
@@ -196,20 +208,21 @@ void main(){
   if(mixMode>1.5)ratio=smoothstep(.8,1.16,hair.y*.8+blend*1.16);
   else if(mixMode>.5)ratio=smoothstep(-.064,.064,blend*1.13-.065-sampleAt.y);
   vec3 colour=sampleAt.z<0.?vec3(.059,.049,.057):mix(baseTint,accentTint,ratio);
+  if(groom>.5)colour*=mix(vec3(1.07,.89,.78),vec3(.52,.62,.65),step(1.5,groom))+.32*smoothstep(.09,.45,max(max(colour.r,colour.g),colour.b));
   float single=1.-smoothstep(.15,.68,sampleAt.w);
   float edge=abs(hair.z);
   float cover=1.-smoothstep(.26+.37*noise.b,1.04,edge);
-  float taper=mix(.538+.28*noise.b+.091*single,.79+.15*noise.b,terminal);
+  float taper=groom>.5?.737+.211*noise.b:mix(.538+.28*noise.b+.091*single,.79+.15*noise.b,terminal);
   float tips=1.-smoothstep(taper,1.,hair.y);
   float root=smoothstep(-.091,.101,hair.y);
   float opacity=cover*mix(.38+.81*noise.b,1.,single)*tips*root;
   float alpha=min(1.,opacity*1.31)*min(1.,softness*1.19);
   // MSAA converts alpha to a sample mask and blending applies it a
   // second time. Compensate only when fibres fall below a screen pixel.
-  alpha=mix(alpha,sqrt(alpha),coverageCompensation);
+  alpha=mix(alpha,sqrt(alpha),groom>.5?max(.42,coverageCompensation):coverageCompensation);
   if(alpha<.048)discard;
   if(sampleAt.w>.32&&softness>.71){
-    alpha=smoothstep(.085,.685,alpha);
+    alpha=groom>.5?smoothstep(.065,.965,alpha):smoothstep(.085,.685,alpha);
     if(alpha<.049)discard;
   }
   vec3 v=normalize(viewVector), t=normalize(axis);
@@ -254,11 +267,18 @@ void main(){
     reflection+=through*(c+.246)*(dye*vec3(.36,.24,.148)+vec3(.102,.063,.044));
     reflection+=side*(.117+.65*edgeLight)*vec3(.061,.063,.077);
     reflection+=vec3(.0029,.0027,.0038);
-    result=shaft*(.82+.267*diff)+reflection*value*(.64+.81*noise.r);
+    result=shaft*(.82+.267*diff)+reflection*value*(.64+.81*noise.r)*(groom>.5?.48:1.);
   }
   // Small hairs let the colour of the skin below show through.
   vec3 warm=vec3(.114,.073,.060)+.64*colour;
   result=mix(result,warm,pow(max(0.,emerging),1.44)*(.54+.23*noise.g));
+  if(groom>.5){
+    float satin=smoothstep(-.43,.83,dot(normalize(mantle),key));
+    result*=vec3(1.13,1.055,1.002)*(.78+.24*noise.b);
+    result+=vec3(.018,.013,.010)*satin*value*(.49+.51*noise.g);
+    // Suppress opaque, needle-like roots without changing the crown.
+    alpha*=mix(.38,1.,smoothstep(-.01,.139,hair.y));
+  }
   gl_FragColor=vec4(result,alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -337,7 +357,7 @@ function shoulderProfile(actor,origin,profile,outer,ridge){
   }
 }
 
-export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimRand,cover}){
+export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimRand,cover,portrait=false}){
   const guides=baseGuides.concat(rimGuides)
   const rows=guides.length, stride=steps+2
   const columns=Math.ceil(rows/512),width=stride*columns,height=Math.min(512,rows)*3
@@ -373,7 +393,7 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
   // filaments fill the gaps and soften silhouettes in the close-up camera.
   // Include the four inner fibres even at full-body distance. These
   // carry the curved ends of locks and the denser edges of the part.
-  const levels=[7,9,12,18,34], counts=[]
+  const levels=portrait?[1,2,3,4,6]:[7,9,12,18,34], counts=[]
   const rooted=guides.map(growsUp)
   const densityLevels=guides.map(({finish,radius})=>
     finish==='loose'||finish==='baby'?2:radius<1.42?7:levels.at(-1))
@@ -400,14 +420,14 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
       anchors[cursor/2+1]=guides[id].end||anchors[cursor/2]
       settings[cursor]=id
       settings[cursor+1]=phi
-      settings[cursor+2]=reach
-      settings[cursor+3]=(rooted[id]?-1:1)*width*(finish==='fringe'?(base?.87:.57):1)
-      profile[cursor]=bow
+      settings[cursor+2]=portrait?reach*(loose?.52:.92):reach
+      settings[cursor+3]=(rooted[id]?-1:1)*width*(portrait?(loose?.76:layer===0?.96:layer===1?.659:layer===2?.327:layer===3?.355:.227):1)*(finish==='fringe'?(base?.87:.57):1)
+      profile[cursor]=portrait?(loose?.49:.76)*bow:bow
       // A proportional trim removes the entire bend from a long lock.
       // Keep its core close to the curved tip and stagger outer fibres.
       const long=guides[id].points.at(-1).y < -82
       const trim=finish==='gather'?.05:finish==='neck'?.17:finish==='fringe'?.25:id>=baseGuides.length?.55:long?(base?.28:inner?.42:.52):1
-      profile[cursor+1]=1-(1-length)*trim
+      profile[cursor+1]=1-(1-length)*(portrait?(long?.12:.46):trim)
       profile[cursor+2]=value
       const seed=rand()*95
       profile[cursor+3]=guides[id].tie?-(1+seed):finish==='gather'?seed+128:seed
@@ -440,7 +460,7 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
   paths.needsUpdate=true
   const ridge=guides.some(g=>g.shoulder)?new Float32Array(9):null
   const uniforms={
-    finishLevel,paths:{value:paths}, grain:{value:fibreMap()}, segments:{value:steps},
+    finishLevel,groom:{value:portrait?(steps>30?2:1):0},paths:{value:paths}, grain:{value:fibreMap()}, segments:{value:steps},
     brushEnd:{value:0},
     head:{value:new T.Matrix4()},shoulders:{value:new T.Matrix4()},origin:{value:new T.Vector3()},
     headFit:{value:new T.Vector3(1,1,0)},
@@ -476,7 +496,7 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
   mesh.frustumCulled=false
   mesh.userData.counts=counts
   const density=rootField(path,width,steps,rows)
-  const fitFringe=fringeRoots(guides,paths,steps)
+  const fitFringe=portrait?()=>{}:fringeRoots(guides,paths,steps)
   geo.addEventListener('dispose',()=>{paths.dispose();density.dispose()})
   mesh.setTime=time=>{uniforms.drape.value.y=time}
   mesh.setTint=look=>{
@@ -487,7 +507,7 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
     uniforms.mixMode.value=mode
   }
   mesh.setVolume=actor=>{
-    const base=actor.male?.45:.32
+    const base=actor.model?(actor.male?.49:.37):(actor.male?.45:.32)
     uniforms.volume.value=T.MathUtils.clamp(actor.config.volume??base,0,1)-base
     actor.root.getObjectByName('body').material.userData.hairSize.value.z=uniforms.volume.value
     fitFringe(actor,uniforms)
@@ -512,7 +532,14 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
     }
     uniforms.headFit.value.set(T.MathUtils.clamp(width/.072,.91,1.19),
       T.MathUtils.clamp(1+.84*(height/.111-1),.80,1.27),13.45*(actor.config.detail?.foreheadSlope||0))
-    fitEars(actor,positions,uniforms,cover)
+    if(actor.model){
+      const size=actor.model.u.cut.value
+      uniforms.origin.value.fromArray(actor.model.asset.meta.origin).multiplyScalar(.001)
+      uniforms.headFit.value.set(size.x,size.y,size.z)
+    }
+    if(portrait){
+      for(const box of uniforms.earBox.value)box.w=0
+    }else fitEars(actor,positions,uniforms,cover)
     uniforms.brushEnd.value=actor.male?0:1
     uniforms.drape.value.set(loose?1:0,0)
     uniforms.gathered.value=['flow_tail','ponytail01'].includes(mesh.userData.style)?1:0
@@ -528,7 +555,7 @@ export function makeFibres(baseGuides,steps,baseRand,{guides:rimGuides,rand:rimR
     }
     mesh.onBeforeShadow=()=>{
       updateGroom()
-      geo.instanceCount=rows*2
+      geo.instanceCount=Math.min(rows*2,counts.at(-1))
       geo.setDrawRange(...ranges[1])
     }
     mesh.onBeforeRender=(renderer,scene,camera)=>{

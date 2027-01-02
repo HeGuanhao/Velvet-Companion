@@ -5,6 +5,8 @@ import {tailoring} from './tailoring.js'
 import {coastDetails,stormYoke} from './coastDetails.js'
 import {editDetails,hoodBack} from './editDetails.js'
 import {seoulDetails} from './seoulDetails.js'
+import {eveExtras} from './patterns/eveExtras.js'
+import {mensExtras} from './patterns/mensExtras.js'
 
 const {lerp,clamp,smoothstep}=MathUtils
 const tau=Math.PI*2
@@ -275,6 +277,8 @@ export function notions(a,cut,project,vertex,indices,rear=false){
       }
     }
   }
+  if(!rear&&cut.id==='top_jacket')mensExtras(cut,neck,xScale,{panel,rear})
+  if(!cut.gender&&cut.layer!=='lower'&&eveExtras(cut,neck,xScale,{panel,rear}))return
   if(rear&&cut.hood)return hoodBack(neck,xScale,panel)
   if(rear)return stormYoke(neck,xScale,panel,stud)
   const roll=(u,a=1)=>a*Math.sin(u*Math.PI)

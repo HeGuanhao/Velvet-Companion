@@ -109,7 +109,10 @@ try {
       }
       for(const i of [0,1]){
         sample(enhanced?2:1,'face',i)
-        if(enhanced&&!legacy)check(actors[i].studioBody,'high detail missing')
+        const a=actors[i],c=a.model
+        check(c?.asset.meta.character===(i?'M':'F')&&!a.avatar.body.layers.mask,'missing approved cast')
+        check(c.level===2&&c.face.mesh.geometry.index.count===16*c.face.geo.index.count,'high detail missing')
+        check(!a.detailMesh.mesh.visible,'legacy portrait visible')
         if(legacy)check(!actors[i].studioBody,'used old library as high skin')
         actors[i].config.pose='sit'
         sample(enhanced?2:1,'full',i)
@@ -121,7 +124,7 @@ try {
       }
       st.setPet(true)
       sample(2,'full',0)
-      check(lights()===1&&renderer.toneMapping===0,'desktop lighting')
+      check(lights()===1&&renderer.toneMapping!==0&&renderer.getRenderTarget()===null,'desktop lighting')
       st.setPet(false)
       canvas.style.width='461px'
       sample(enhanced?2:1,'full',1)

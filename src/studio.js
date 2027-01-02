@@ -5,6 +5,7 @@ import {workTurn} from './workMotion.js'
 import * as T from 'three'
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
 import {poseFor,gestureAt} from './poses.js'
+import {castLOD} from './cast/player.js'
 import {portraitLOD} from './portrait.js'
 import {clothLOD} from './clothLOD.js'
 import {loadActors} from './actors.js'
@@ -89,6 +90,11 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
      releaseSkin(a)
      // The inactive face levels and fitted chains are intentionally
      // detached. A later outfit or pose change will reuse or free them.
+     if(a.model){
+       allocated.add(a.model.face.geo)
+       for(const slot of a.model.face.levels||[])allocated.add(slot.fine)
+       for(const uniform of Object.values(a.model.u))if(uniform.value?.isTexture)allocated.add(uniform.value)
+     }
      if(a.detailMesh)allocated.add(a.detailMesh.geometry)
      a.detailMesh?.fine?.forEach(q=>allocated.add(q.geometry))
      a.jewelry?.fitted?.forEach(group=>group.traverse(collect))
@@ -244,7 +250,13 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
        }
        if(eyeView){
          const q=a.bones.Head.getWorldQuaternion(new T.Quaternion()).multiply(a.rest.Head.w.clone().invert())
-         const eyes=a.eyes.geometry.boundingBox.getCenter(new T.Vector3()).sub(a.rest.Head.point).applyQuaternion(q)
+         const eyes=new T.Vector3()
+         if(a.model){
+           const g=a.model.eye.geo
+           if(!g.boundingBox)g.computeBoundingBox()
+           g.boundingBox.getCenter(eyes)
+         }else a.eyes.geometry.boundingBox.getCenter(eyes)
+         eyes.sub(a.rest.Head.point).applyQuaternion(q)
          a.root.position.x-=eyes.x
          a.root.position.y+=a.eyeY-a.rest.Head.point.y-eyes.y
        }
@@ -268,8 +280,12 @@ export async function studio(canvas,looks,recovering=false,smallCheck=false){
    garmentCamera(camera,actors,feet&&moved?'studio':view,shoes?.centre,aim)
    camera.updateMatrixWorld()
    for(const a of actors)if(a.root.visible){
-     if(!shoeOnly)portraitLOD(a,camera,canvas.height)
      const pitch=canvas.height/frame
+     if(a.model){
+       const pixels=pet?Math.min(canvas.height,1.25*h):canvas.height
+       const span=2*Math.max(.1,camera.position.z)/camera.projectionMatrix.elements[5]
+       castLOD(a,camera,pixels,shoeOnly,shoeOnly?pitch:pixels/span)
+     }else if(!shoeOnly)portraitLOD(a,camera,canvas.height)
      if(!pet&&!recovering)clothLOD(a,!shoeOnly&&pitch>755,(moved||!portrait)&&pitch>670)
      else clothLOD(a,false,false)
    }
